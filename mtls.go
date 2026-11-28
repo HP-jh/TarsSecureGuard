@@ -41,6 +41,21 @@ func DefaultMTLSConfig() MTLSConfig {
 	}
 }
 
+// mtlsFilesPresent 判断证书材料是否齐备（server cert/key 必须已存在）。
+// v4.3.1 接线约定：mTLS 仅在配置显式 enabled 且文件齐备时启用，
+// 不做临时自签引导——避免回环 HTTP 部署形态被意外切换成 TLS。
+func mtlsFilesPresent(cfg MTLSConfig) bool {
+	if cfg.ServerCertPath == "" || cfg.ServerKeyPath == "" {
+		return false
+	}
+	for _, f := range []string{cfg.ServerCertPath, cfg.ServerKeyPath} {
+		if _, err := os.Stat(f); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // MTLSManager centralises certificate loading and TLS config generation.
 type MTLSManager struct {
 	cfg    MTLSConfig

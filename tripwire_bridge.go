@@ -15,13 +15,21 @@ import (
 	"github.com/HP-jh/TarsSecureGuard/tripwire"
 )
 
-// tripwireEnabled gates the detector (config.json security.tripwire.enabled)
-var tripwireEnabled = true
+// tripwireEnabled gates the detector (config.json tripwire.enabled，默认 true).
+// v4.3.1 接线：scanInbound/scanOutbound 由 handleChat 主链路调用（此前为死代码）。
+func tripwireEnabled() bool {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	if cfg.Tripwire != nil && cfg.Tripwire.Enabled != nil {
+		return *cfg.Tripwire.Enabled
+	}
+	return true
+}
 
 // scanInbound checks user prompts before they reach the model.
 // Returns (blocked bool, findings []tripwire.Finding).
 func scanInbound(text string) (bool, []tripwire.Finding) {
-	if !tripwireEnabled {
+	if !tripwireEnabled() {
 		return false, nil
 	}
 	res := tripwire.Scan(text, tripwire.ScanConfig{
@@ -42,7 +50,7 @@ func scanInbound(text string) (bool, []tripwire.Finding) {
 
 // scanOutbound checks model outputs and tool returns for data exfiltration.
 func scanOutbound(text string, src tripwire.Source) (bool, []tripwire.Finding) {
-	if !tripwireEnabled {
+	if !tripwireEnabled() {
 		return false, nil
 	}
 	res := tripwire.Scan(text, tripwire.ScanConfig{
@@ -114,7 +122,7 @@ func handleTripwireStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"enabled": tripwireEnabled,
+		"enabled": tripwireEnabled(),
 		"version": "tripwire-go-v1.0.0",
 		"modules": []string{"normalize", "injection", "exfil", "decode", "markdown"},
 	})
@@ -124,7 +132,7 @@ func handleTripwireStatus(w http.ResponseWriter, r *http.Request) {
 func doctorTripwireChecks() []doctorCheck {
 	var checks []doctorCheck
 	cat := "Prompt Injection 检测 (Tripwire)"
-	if !tripwireEnabled {
+	if !tripwireEnabled() {
 		checks = append(checks, doctorCheck{cat, "Tripwire 状态", doctorInfo,
 			"Tripwire 已禁用", "可在配置中启用 security.tripwire.enabled"})
 		return checks

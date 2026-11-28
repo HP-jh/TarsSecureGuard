@@ -11,9 +11,11 @@ package main
 // 原则：可配置（config）、可观测（metrics）、可审计（audit）
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -316,7 +318,18 @@ func dynadefMiddleware(next http.Handler) http.Handler {
 	})
 }
 
+// readBodyString 读取请求体供影子流水线/解码扰动使用。
+// v4.3.1 修复：此前为避免消费 body 直接返回 RawQuery，导致两层扫描都看不见
+// 请求体。现读出后用 NopCloser 原样回填，下游（wafScanBody 等）仍可完整读取；
+// 上限 1MB，与 maxBodyBytes 对齐。
 func readBodyString(r *http.Request) string {
-	// 简化：不从 body reader 读取（避免消费），从 URL 和 Header 推断
-	return r.URL.RawQuery
+	if r.Body == nil {
+		return ""
+	}
+	b, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		return ""
+	}
+	r.Body = io.NopCloser(bytes.NewReader(b))
+	return string(b)
 }

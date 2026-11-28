@@ -81,10 +81,19 @@ type Config struct {
 	Audit      AuditCfg      `json:"audit"`
 	// v3.8.0 职业系统扩展段（顶层键：persona）
 	V38Config
+	// v4.3.1 接线：tripwire 入站/出站扫描开关（默认 true）与零信任 mTLS（默认关，
+	// 仅当显式 enabled 且证书材料齐备时才切换 TLS 监听）
+	Tripwire *TripwireCfg `json:"tripwire"`
+	MTLS     MTLSConfig   `json:"mtls"`
 	V4101Config
 	// v4.15.1 unified install path + persistent data
 	InstallRoot string `json:"installRoot"` // empty = platform default
 	DataRoot    string `json:"dataRoot"`    // empty = platform default
+}
+
+// TripwireCfg tripwire 扫描开关（nil 或未填 = 默认启用）
+type TripwireCfg struct {
+	Enabled *bool `json:"enabled"`
 }
 
 // FirewallCfg 防火墙策略档位（passive | dynamic-ban | os-link，默认 passive）

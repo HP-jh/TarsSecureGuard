@@ -399,6 +399,18 @@ func main() {
 		IdleTimeout:       120 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
+	// v4.3.1 接线：零信任 mTLS——仅当 config.mtls.enabled 显式为 true 且
+	// server cert/key 已存在时启用 TLS 监听；否则保持回环 HTTP（默认部署不变）
+	if cfg.MTLS.Enabled && mtlsFilesPresent(cfg.MTLS) {
+		if mgr, err := NewMTLSManager(cfg.MTLS); err == nil {
+			server.TLSConfig = mgr.ServerTLS()
+			logMsg("[mtls] mTLS 已启用（证书材料齐备），监听切换为 TLS")
+			auditLog("MTLS_ENABLED", "system", "mTLS 监听已启用")
+		} else {
+			logMsg(fmt.Sprintf("[mtls] 初始化失败，保持 HTTP: %v", err))
+			auditLog("MTLS_INIT_FAIL", "system", err.Error())
+		}
+	}
 	registerServer(server) // v3.0.0 A 线：L3 drain 时关闭 listener 用
 	logMsg(fmt.Sprintf("Listening on http://127.0.0.1:%d", port))
 	// v2.0.0 模块后台工作者：随模块开关启停（context 取消即停，热重载切换无泄漏）
@@ -450,6 +462,13 @@ func main() {
 		}()
 	}
 	log.Printf("TarsSecureGuard v%s running at http://127.0.0.1:%d", version, port)
+	// v4.3.1：TLSConfig 已配置时走 TLS 监听（证书由 mTLS 管理器提供）
+	if server.TLSConfig != nil {
+		if err := server.ListenAndServeTLS("", ""); err != nil {
+			log.Fatalf("Server failed: %v", err)
+		}
+		return
+	}
 	if err := server.ListenAndServe(); err != nil {
 		log.Fatalf("Server failed: %v", err)
 	}

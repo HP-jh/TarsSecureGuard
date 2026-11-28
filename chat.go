@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/HP-jh/TarsSecureGuard/tripwire"
 )
 
 // ===================== 聊天 API =====================
@@ -198,6 +200,19 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 			req.Messages = append([]Message{{Role: "system", Content: sysPrompt}}, req.Messages...)
 		}
 	}
+	// v4.3.1 接线：tripwire 入站 prompt 注入扫描（此前 1770 行为死代码，现接主链；
+	// 高危 finding 即拒绝，fail-close 与语义护栏同哲学）
+	if lastUser := sgLastUserText(req.Messages); lastUser != "" {
+		if blocked, findings := scanInbound(lastUser); blocked {
+			auditLog("TRIPIWIRE_INBOUND_BLOCK", userFromRequestSafe(r),
+				fmt.Sprintf("findings=%d ip=%s", len(findings), clientIP(r)))
+			ipRepPenalty(clientIP(r), 15, "tripwire-inbound", "")
+			writeJSONStatus(w, http.StatusForbidden, map[string]string{
+				"error": "prompt 注入检测拦截（tripwire inbound）",
+			})
+			return
+		}
+	}
 	// PII 脱敏：在路由到后端前对消息内容脱敏
 	req.Messages = maskPIIInMessages(req.Messages)
 	// v3.0.0 B 线：语义分级分流（静态 deny / 灰区送本地小模型 / fail-close）
@@ -238,6 +253,15 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	successReq++
 	mu.Unlock()
+	// v4.3.1 接线：tripwire 出站渗漏检测（模型输出外泄面；命中即阻断不回显）
+	if blocked, findings := scanOutbound(reply, tripwire.SourceModelOutput); blocked {
+		auditLog("TRIPIWIRE_OUTBOUND_BLOCK", userFromRequestSafe(r),
+			fmt.Sprintf("findings=%d", len(findings)))
+		writeJSONStatus(w, http.StatusForbidden, map[string]string{
+			"error": "响应内容触发渗漏检测（tripwire outbound），已阻断",
+		})
+		return
+	}
 	writeJSON(w, ChatResponse{
 		Choices: []Choice{{Message: Message{Role: "assistant", Content: reply}}},
 		Model:   req.Model,
