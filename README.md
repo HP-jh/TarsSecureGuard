@@ -14,11 +14,11 @@
 
 <p>
 左边接 <b>13 种 AI 客户端</b>，右边接 <b>24 家云端模型 + 7 种本地推理运行时</b>，<br/>
-中间是一套密度很高的防护链：<b>约 4.3 万行 Go、140 个路由、99 类审计动作、476 个测试</b>，<br/>
+中间是一套密度很高的防护链：<b>约 5.6 万行 Go、161 个路由、143 类审计动作、612 个测试</b>，<br/>
 全部塞进一个 <b>10 MB、零第三方依赖</b>的单文件里。
 </p>
 
-<img alt="Version" src="https://img.shields.io/badge/version-4.3.0-success">
+<img alt="Version" src="https://img.shields.io/badge/version-5.0.0-success">
 <img alt="Go" src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
@@ -33,7 +33,7 @@
 
 > ### 📌 先说两件容易误解的事
 >
-> **一、版本号。** 号段曾自己打起来：对外到 v4.46.0，代码停在 4.36.1，徽章停在 4.7.7，多语言版停在 3.7.0。现在统一 **v4.3.0**，**只是号段重置，能力没回退**。
+> **一、版本号。** 号段曾自己打起来：对外到 v4.46.0，代码停在 4.36.1，徽章停在 4.7.7，多语言版停在 3.7.0，后来统一到 v4.3.0。v5.0.0 是实打实的能力升级（统一策略入口、资源沙箱、智能体循环、Mesh 内核、工具白名单），不是又一次改号。
 >
 > **二、下面每条能力都标了实测状态。** 没做到的地方我不藏，单独列在[《能力边界》](#-能力边界对账表)里。写这份文档的人和写代码的人是同一个，吹了也没人信。
 
@@ -114,12 +114,12 @@ GET /api/admin/audit/verify?date=2026-11-28
 ### 7️⃣ 连接广度：13 客户端 × 31 家 provider，一行 stdio 即插即护
 
 - **31 份 provider 档案**（24 云 + 7 本地），加一家 = 放一个 JSON，核心代码不动；
-- 协议翻译（Anthropic / Gemini 透传）、模型别名、粘性路由、熔断降级、两级缓存、连接池；
+- 协议翻译（Anthropic / Gemini 透传）、模型别名、熔断降级、两级缓存、连接池；
 - `--mcp-stdio` 注册一条命令，就能让任意支持 MCP 的 agent 用上全套受防护工具。
 
 ### 8️⃣ 工程密度：零依赖不是口号，是能数的
 
-- **约 4.3 万行 Go、180 个文件、140 个路由、476 个测试函数**，`go.sum` 是空的（真的零第三方依赖）；
+- **约 5.6 万行 Go、271 个文件、161 个路由、612 个测试函数**，`go.sum` 是空的（真的零第三方依赖）；
 - 纯静态编译，七个产物，安装器带 SHA256 校验；
 - **实验线不混进主构建**：`crownext/` 那 8451 行（agent 网格 / MCP 服务端 / 威胁建模 / 保险库）拆成独立 module，`replace tarssecureguard-v41/crownext => ./crownext`，主构建 `go list ./...` 只剩 16 个包；但它仍能 `cd crownext && go build ./...` 单独编译，不会躺成烂代码；
 - **零引用代码一律不留**：这一版删掉了 `kingdom/phylum`（1517 行）、`internal/errors`（199 行）、`internal/pipeline`（1013 行）和 20 个从未被调用过的函数——**不被调用的代码不该出现在能力清单里**，能数的才算；
@@ -158,7 +158,7 @@ POST /api/agent/shell   {"cmd":"kb.add","args":[...],"intent":"...","cap_token":
 | 你可能以为 | 实际是 |
 |---|---|
 | **两层 WAF 叠着，双保险** | 第一重（`waf.go`）会拦；第二重（影子流水线）只写审计、不阻断（这是设计而非缺陷：它负责攒误报证据）。它现在扫 query + UA + body，但**真阻断只有一层**。 |
-| **蜜令牌在保护你** | `injectHoneyToken` / `checkHoneyToken` 仍未接线（本版修了 body 扫描与 tripwire/mTLS，蜜令牌留待下版）。生效的是蜜罐路由与解码扰动。 |
+| **蜜令牌在保护你** | v5.0 起 `injectHoneyToken`（注入 HTML）与 `checkHoneyToken`（网关中间件校验）两头都已接线：抓取回传者会在中间件被标记并联动 IP 信誉。 |
 | **mTLS 默认开着** | 恰相反：只在 `config.mtls.enabled=true` **且**证书文件齐备时才切 TLS 监听，否则保持回环 HTTP。默认部署形态不会被意外改变。 |
 | **语义防护开箱就能挡** | 需要自备本地小模型引擎；没配时灰区一律 503。这是默认值选错，不是能力缺失。 |
 | **31 家 provider 都跑通了** | 实机常测的是 DeepSeek、Qwen、豆包、Ollama、LM Studio 这几家，其余按官方文档写、待验证。 |

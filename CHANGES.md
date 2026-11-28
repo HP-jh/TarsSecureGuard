@@ -1,3 +1,68 @@
+## v5.0.0 (2026-11-28) — 大版本重构：把写了没接的东西全部接上
+
+### 安全边界（真洞修复）
+- **安全响应头接线**：`securityHeadersMiddleware` 此前写完从未挂载，所有响应缺 X-Frame-Options / nosniff / HSTS。
+  现为 `obsMiddleware(securityHeadersMiddleware(gatewayMiddleware(mux)))`，启动时 `initSecurityHeaders(nil)`。
+- **工具白名单上线**：新增 `tools_allowlist.go`。客户端自带的 `tools` 定义不再直接透传，
+  只放行"内置工具表 + 自定义工具 + 已批准 MCP pin"三源合集；内置工具比对 schema sha256，
+  未知/篡改只丢弃并审计 `TOOL_SCHEMA_REJECT`，响应头 `X-Tool-Defs-Rejected` 给出数量。
+- **WAF 开关生效**：此前 `wafEnabled()` 从未被调用，配置里关掉 WAF 仍然全量拦截；现 `wafCheck` 首行尊重开关。
+- **WAF 编码绕过**：原文未命中时，对含编码标记的请求做最多 3 层 `perturbDecode`（URL/Base64/HTML），
+  命中返回 `编码绕过/<technique>/<rule>` 并审计 `WAF_ENCODING_BYPASS`。
+- **注入规则单一数据源**：新增 `internal/injection`，WAF、semanticguard、tripwire 三处共用同一份中英文规则，
+  不再各写一套正则。semanticguard 增加 `Score>=0.80` 静态 block。
+- **出站 mTLS 补接线**：启用 mTLS 时 `sharedTransport.TLSClientConfig` 使用 `mgr.ClientTLS()`，此前只接了入站。
+
+### 统一策略入口
+- 新增 `internal/policy`：`http / tool / shell` 三类动作共用 `Engine.Decide`，
+  产出 Allow / NeedConfirm / Deny 与稳定错误码，deny 短路、confirm 可被后续 deny 压过。
+- `gatewayMiddleware` 的 RBAC 判定与智能体工具执行都改走 `policyDecide*`，deny/confirm 写 `POLICY_DECIDE` 审计。
+
+### 智能体循环
+- 新增 `internal/agent/loop.go` 与 `/api/agent/loop`、`/api/agent/loop/resume`、`/api/agent/plans`。
+  自带独立消息/工具协议，支持白名单、单工具超时、结果 16KB 截断、`<untrusted_tool_result>` 包裹、
+  逐轮 checkpoint 与预算停止（6 轮 / 12 调用 / 200k token / 120s）。
+- `router.go` 新增 `routeChatSmartRich`，保留 usage 与 `tool_calls`；原 `TOpts` 入口委托它，行为不变。
+
+### 资源沙箱
+- 新增 `internal/sandbox`：Linux cgroup v2（memory/cpu/pids）、Windows Job Object（内存/进程数/CPU 速率），
+  其他平台显式降级。MCP server 启动后即挂约束（50% CPU / 512MB / 64 进程）。
+- 刻意不使用 `Setrlimit`：它作用于网关主进程，会把主进程额度误设成子进程上限。
+
+### Mesh 最小内核
+- 新增 `internal/mesh`：Ed25519 能力卡、签名信封、固定准入顺序（字段→截止→卡→签名/哈希→等级→nonce）、
+  24h 重放窗口。`/api/mesh/card|join|task|members` 默认关闭，`config.mesh.enabled=true` 才挂载。
+- 明确边界：只做身份/信封/准入，不做传输与调度。
+
+### 运维面
+- 新增 `/api/admin/runtime/languages`、`/api/admin/tools/catalog`、`/api/admin/kb/backup/export`、
+  `POST /api/admin/v32/pool/tune`、`/api/admin/mcp/status`。
+- `tsg doctor` 并入 LangProbe 与 Tripwire 体检项（此前已实现但从未进报告）。
+- 审计同时推 SSE，前端审计面板有实时流。
+- 模型别名表随配置加载/热重载重建（此前 `initModelAliases` 从未被调用，`modelAliases` 配置完全失效）。
+
+### 死代码处置（读过后再决定）
+- **接线**：`secheaders.go`、`langprobe.go` 报告、`chainopt.go` 职业并发、`dynadef.go` 解码扰动、
+  `pool.go` 调参、`mtls.go` 出站证书、`oidc.go` 缓存失效、`logging.go` 句柄关闭、`modules.go` 默认态。
+- **删除（已被替代/纯遗留）**：`handleSecurity`（security360 已覆盖）、`validKey/isAdminRoute/adminRouteSet`
+  （rbacCheck 已取代）、`callOpenAICompatibleWithKey`、`withConfigWrite/snapshotReader`、
+  `generateNonce/fastRand`、`extenderInstalledSummary`、`handleI18nWS`、`I18nEngine.LogKey`、
+  `llamaCppReachable`、`avCompatLog`、`verifySHA256`（薄包装，测试改调 `verifySHA256Named`）。
+- **整文件删除**：`v4101_sticky_router.go`（账户级粘滞与多密钥）。判定理由：配置里 `ProviderOverride`
+  只有一个有效密钥，多密钥从未有数据源，故障切换已由 provider 熔断承担；对应配置字段
+  `stickyRouter` / `apiKeys` 一并移除，避免留下永远不生效的旋钮。
+- 剩余 deadcode 条目为测试辅助（`secretmask_test_helpers.go` 等）、平台差异分支与库级 API，已在计划文档逐条注明理由。
+
+### 版本与文档
+- `version` → `5.0.0`，安全评分引擎同步；14 个版本锁定测试、徽章、`tauri.conf.json` 一并切换。
+- README 统计改为实测：271 文件 / 55,641 行 / 161 路由 / 612 测试 / 143 审计动作；
+  「蜜令牌未接线」的旧表述已过时，改为已接线事实。
+- 新增 ADR-0007（资源沙箱）、0008（Mesh 最小内核）、0009（智能体循环协议）。
+
+### 已知边界（不在本版）
+- Mesh 传输与调度；eBPF 真机数据；Tauri updater 默认关闭；发布 `.sig` 需要 `TSG_SIGN_KEY_B64`。
+- 配置七代结构未做物理合并，仍保留版本化段；只统一了加载入口与热重载副作用。
+
 ## v4.3.0 (2026-11-08) — 版本号重置 / 最新稳定版
 
 - **版本收敛**：main.go / crownext/security/engine.go / 14 个版本锁定测试 / 7 种语言 README 徽章，全部统一到 `4.3.0`
