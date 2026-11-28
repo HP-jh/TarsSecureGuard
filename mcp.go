@@ -148,6 +148,15 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 
 // ===================== 外部 MCP 服务器（stdio JSON-RPC 客户端） =====================
 func callExternalMCP(serverName, method, toolName string, args map[string]interface{}) (interface{}, error) {
+	return callExternalMCPOpt(serverName, method, toolName, args, false)
+}
+
+// callExternalMCPOpt 是 callExternalMCP 的可选参数版本。
+// rawList=true 时 tools/list 返回未经钉扎过滤的原始列表——仅供钉扎自身使用
+// （建立基线 / 复核定义 / 管理员批准）。审计发现：若钉扎复核也走过滤后的列表，
+// 被拦截工具的"新定义"永远拿不到，导致 /api/mcp/pins/approve 无法重新钉扎，
+// 恢复通道失效；且复核会把"新增工具"误报成"定义变更"。
+func callExternalMCPOpt(serverName, method, toolName string, args map[string]interface{}, rawList bool) (interface{}, error) {
 	if !moduleEnabledByID("mcpExternal") {
 		return nil, fmt.Errorf("外部 MCP 模块已关闭（modules.mcpExternal=false）")
 	}
@@ -217,6 +226,9 @@ func callExternalMCP(serverName, method, toolName string, args map[string]interf
 		var result map[string]interface{}
 		json.Unmarshal(resp.Result, &result)
 		rawTools, _ := result["tools"].([]interface{})
+		if rawList {
+			return map[string]interface{}{"server": serverName, "tools": rawTools}, nil
+		}
 		// R2 工具定义钉扎：过滤新增/变更定义的工具（fail-closed）
 		approved, blocked, _ := mcpPinFilter(serverName, rawTools)
 		out := map[string]interface{}{"server": serverName, "tools": approved}

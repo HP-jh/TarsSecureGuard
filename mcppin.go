@@ -123,6 +123,13 @@ func mcpPinFilter(server string, tools []interface{}) (approved []interface{}, b
 	mcpPinLoadLocked()
 
 	serverPins, hasBaseline := mcpPinBas.Servers[server]
+	// 审计修复：tools 为空时不要登记空基线。否则一次临时拉取失败（服务器没起、
+	// 输出异常）就会留下一个空基线条目，之后该服务器真正的工具全部被判为
+	// new 而永久拦截——把"暂时拿不到"错判成"已被篡改"。
+	if !hasBaseline && len(tools) == 0 {
+		mcpPinMu.Unlock()
+		return nil, nil, nil
+	}
 	if !hasBaseline {
 		serverPins = map[string]string{}
 		mcpPinBas.Servers[server] = serverPins
@@ -200,14 +207,12 @@ func mcpPinVerifyCall(server, tool string) error {
 	if knownPin != "" && cached == knownPin {
 		return nil
 	}
-	if knownPin == "" {
-		auditLog("MCP_TOOL_PIN_BLOCK", "system",
-			fmt.Sprintf("server=%s tool=%s reason=no_pin_at_call —— 未钉扎工具被拒（R2 fail-closed）", server, tool))
-		return fmt.Errorf("工具 %s@%s 未通过定义钉扎（无基线），需管理员先调用 /api/mcp/pins/approve 批准", tool, server)
-	}
 
-	// 缓存缺失：向服务器实时拉一次 tools/list 复核定义
-	tools, err := mcpFetchTools(server)
+	// 审计修复：原先 knownPin=="" 就直接拒绝，导致"服务器第一次被调用"
+	// （客户端没先列工具就直接 call）被误杀，与本文件"首次见到即建基线"的
+	// 策略自相矛盾。现在统一改为：缓存不能确认时，实时拉一次 tools/list 交给
+	// mcpPinFilter 判定——它既能建立首次基线，也能识别新增/变更并拦截。
+	tools, err := mcpFetchToolsFn(server)
 	if err != nil {
 		auditLog("MCP_TOOL_PIN_BLOCK", "system",
 			fmt.Sprintf("server=%s tool=%s reason=verify_failed err=%v —— 无法复核定义，拒绝执行", server, tool, err))
@@ -230,7 +235,7 @@ func mcpPinVerifyCall(server, tool string) error {
 // mcpPinApprove 管理员显式批准：把服务器当前定义重钉为基线。
 // tool 为空表示批准该服务器全部工具；否则只重钉指定工具。
 func mcpPinApprove(server, tool string) (int, error) {
-	tools, err := mcpFetchTools(server)
+	tools, err := mcpFetchToolsFn(server)
 	if err != nil {
 		return 0, err
 	}
@@ -259,41 +264,72 @@ func mcpPinApprove(server, tool string) (int, error) {
 			fmt.Sprintf("server=%s tool=%s old=%q new=%s —— 管理员显式批准并重钉（R2）", server, name, old, fp))
 	}
 	mcpPinPersistLocked()
-	mcpSeenFP[server] = map[string]string{}
+	// 批准后回填已验证缓存：否则下一次 tools/call 还得再拉一次 tools/list
+	seen := map[string]string{}
+	for _, raw := range tools {
+		t, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if name, _ := t["name"].(string); name != "" {
+			seen[name] = mcpToolFingerprint(t)
+		}
+	}
+	mcpSeenFP[server] = seen
 	mcpPinMu.Unlock()
 	return n, nil
 }
 
 // mcpPinSnapshot 导出当前钉扎状态（供 API/UI 展示，只读）。
 func mcpPinSnapshot() map[string]interface{} {
-	mcpPinMu.RLock()
+	// 审计修复：mcpPinLoadLocked 会写 mcpPinBas / mcpPinOK，此处必须持写锁；
+	// 原实现只在 RLock 下调用，与其它 goroutine 并发时可能触发
+	// "concurrent map writes" 的运行时致命错误。同时 updatedAt 必须在锁内取，
+	// 锁外读取是数据竞争。
+	mcpPinMu.Lock()
 	mcpPinLoadLocked()
-	out := map[string]interface{}{}
+	type pair struct{ tool, pin string }
+	raw := make(map[string][]pair, len(mcpPinBas.Servers))
 	servers := make([]string, 0, len(mcpPinBas.Servers))
-	for s := range mcpPinBas.Servers {
+	for s, tools := range mcpPinBas.Servers {
 		servers = append(servers, s)
-	}
-	sort.Strings(servers)
-	for _, s := range servers {
-		tools := mcpPinBas.Servers[s]
 		names := make([]string, 0, len(tools))
 		for t := range tools {
 			names = append(names, t)
 		}
 		sort.Strings(names)
-		var list []map[string]string
 		for _, t := range names {
-			list = append(list, map[string]string{"tool": t, "pin": tools[t]})
+			raw[s] = append(raw[s], pair{t, tools[t]})
+		}
+	}
+	updated := mcpPinBas.UpdatedAt
+	mcpPinMu.Unlock()
+
+	sort.Strings(servers)
+	out := map[string]interface{}{}
+	for _, s := range servers {
+		var list []map[string]string
+		for _, pr := range raw[s] {
+			list = append(list, map[string]string{"tool": pr.tool, "pin": pr.pin})
 		}
 		out[s] = list
 	}
-	mcpPinMu.RUnlock()
-	return map[string]interface{}{"servers": out, "updatedAt": mcpPinBas.UpdatedAt}
+	return map[string]interface{}{"servers": out, "updatedAt": updated}
 }
+
+// mcpFetchToolsFn 拉取函数的间接引用：单测可替换为假服务器，
+// 避免测试依赖外部进程。（生产路径始终是 mcpFetchTools）
+var mcpFetchToolsFn func(string) ([]interface{}, error)
+
+// init 延迟绑定：声明处直接赋值会与 callExternalMCP→mcpPinVerifyCall 形成
+// 初始化循环（Go 编译器会拒绝）。
+func init() { mcpFetchToolsFn = mcpFetchTools }
 
 // mcpFetchTools 向指定外部服务器拉取 tools/list（供钉扎过滤与批准复用）。
 func mcpFetchTools(server string) ([]interface{}, error) {
-	res, err := callExternalMCP(server, "tools/list", "", nil)
+	// 必须走 rawList：拿到未经钉扎过滤的原始定义，否则被拦截工具的
+	// 实际定义永远不可见，批准与复核都会失效。
+	res, err := callExternalMCPOpt(server, "tools/list", "", nil, true)
 	if err != nil {
 		return nil, err
 	}

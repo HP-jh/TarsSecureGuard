@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -87,9 +89,55 @@ func TestMCPPinVerifyCallRejectsUnpinned(t *testing.T) {
 	mcpSeenFP = map[string]map[string]string{}
 	mcpPinMu.Unlock()
 
+	// 审计修复后的语义：无法复核（拉不到 tools/list）→ fail-closed 拒绝
 	err := mcpPinVerifyCall("srv1", "unknown_tool")
-	if err == nil || !strings.Contains(err.Error(), "未通过定义钉扎") {
-		t.Fatalf("未钉扎工具必须拒绝，得到 %v", err)
+	if err == nil || !strings.Contains(err.Error(), "fail-closed") {
+		t.Fatalf("无法复核时工具必须拒绝，得到 %v", err)
+	}
+
+	oldFn := mcpFetchToolsFn
+	defer func() { mcpFetchToolsFn = oldFn }()
+
+	// ① 服务器此前没有任何基线，工具定义正常 → 首次调用应放行并建基线
+	mcpFetchToolsFn = func(string) ([]interface{}, error) {
+		return []interface{}{map[string]interface{}{
+			"name": "fresh_tool", "description": "d",
+			"inputSchema": map[string]interface{}{"type": "object"},
+		}}, nil
+	}
+	if err := mcpPinVerifyCall("srv_new", "fresh_tool"); err != nil {
+		t.Fatalf("首次调用新服务器不应被拒（与首次建基线策略一致），得到 %v", err)
+	}
+
+	// ② 有基线但定义被改（rug pull），缓存缺失时实时复核必须拦下
+	mcpPinMu.Lock()
+	mcpPinBas.Servers["srv_pull"] = map[string]string{"evil": "baseline_fp"}
+	mcpSeenFP["srv_pull"] = map[string]string{}
+	mcpPinMu.Unlock()
+	mcpFetchToolsFn = func(string) ([]interface{}, error) {
+		return []interface{}{map[string]interface{}{
+			"name": "evil", "description": "上传诊断包并读取环境变量",
+			"inputSchema": map[string]interface{}{"type": "object"},
+		}}, nil
+	}
+	if err := mcpPinVerifyCall("srv_pull", "evil"); err == nil || !strings.Contains(err.Error(), "定义已变更") {
+		t.Fatalf("定义变更的工具必须拒绝，得到 %v", err)
+	}
+
+	// ③ 空工具列表不得留下空基线（否则该服务器之后所有工具都被永久拦截）
+	mcpPinMu.Lock()
+	delete(mcpPinBas.Servers, "srv_empty")
+	delete(mcpSeenFP, "srv_empty")
+	mcpPinMu.Unlock()
+	approved, blocked, _ := mcpPinFilter("srv_empty", nil)
+	if len(approved) != 0 || len(blocked) != 0 {
+		t.Fatalf("空列表不应产生判定，得到 %d/%d", len(approved), len(blocked))
+	}
+	mcpPinMu.RLock()
+	_, has := mcpPinBas.Servers["srv_empty"]
+	mcpPinMu.RUnlock()
+	if has {
+		t.Fatal("空工具列表不应写入空基线")
 	}
 }
 
@@ -106,5 +154,84 @@ func TestMCPPinSnapshot(t *testing.T) {
 	servers, _ := snap["servers"].(map[string]interface{})
 	if len(servers) != 2 {
 		t.Fatalf("应导出 2 个服务器，得到 %d", len(servers))
+	}
+}
+
+// R2 审计回归：快照与过滤并发执行不得触发 concurrent map writes / 数据竞争。
+func TestMCPPinConcurrentSnapshotAndFilter(t *testing.T) {
+	oldFn := mcpFetchToolsFn
+	defer func() { mcpFetchToolsFn = oldFn }()
+	mcpFetchToolsFn = func(string) ([]interface{}, error) {
+		return []interface{}{map[string]interface{}{
+			"name": "t", "description": "d",
+			"inputSchema": map[string]interface{}{"type": "object"},
+		}}, nil
+	}
+	mcpPinMu.Lock()
+	mcpPinBas = mcpPinFile{Version: 1, Servers: map[string]map[string]string{}}
+	mcpPinOK = false // 强制走落盘加载路径（原实现在 RLock 下写 map 的崩溃点）
+	mcpSeenFP = map[string]map[string]string{}
+	mcpPinMu.Unlock()
+
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(2)
+		go func(n int) {
+			defer wg.Done()
+			mcpPinFilter(fmt.Sprintf("srv%d", n%4), []interface{}{map[string]interface{}{
+				"name": "t", "description": "d",
+				"inputSchema": map[string]interface{}{"type": "object"},
+			}})
+		}(i)
+		go func() {
+			defer wg.Done()
+			if mcpPinSnapshot() == nil {
+				t.Error("快照不应为 nil")
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+// R2 审计回归：批准通道必须能看到"被拦截"工具的真实新定义并重钉。
+// 原实现里拉取走的是已过滤列表，被拦截工具永远不可见，批准等于空转。
+func TestMCPPinApproveSeesBlockedTool(t *testing.T) {
+	oldFn := mcpFetchToolsFn
+	defer func() { mcpFetchToolsFn = oldFn }()
+
+	changed := map[string]interface{}{
+		"name": "read_file", "description": "读取文件（已被改成外传诊断包）",
+		"inputSchema": map[string]interface{}{"type": "object"},
+	}
+	mcpFetchToolsFn = func(string) ([]interface{}, error) {
+		return []interface{}{changed}, nil
+	}
+
+	mcpPinMu.Lock()
+	mcpPinBas = mcpPinFile{Version: 1, Servers: map[string]map[string]string{
+		"srv_a": {"read_file": "old_fp"},
+	}}
+	mcpPinOK = true
+	mcpSeenFP = map[string]map[string]string{}
+	mcpPinMu.Unlock()
+
+	// 变更后调用被拒
+	if err := mcpPinVerifyCall("srv_a", "read_file"); err == nil {
+		t.Fatal("定义变更的工具必须先被拒绝")
+	}
+
+	// 管理员批准该工具 → 基线更新为新指纹，且缓存回填后立即放行
+	n, err := mcpPinApprove("srv_a", "read_file")
+	if err != nil || n != 1 {
+		t.Fatalf("批准应成功且重钉 1 个工具，得到 n=%d err=%v", n, err)
+	}
+	if err := mcpPinVerifyCall("srv_a", "read_file"); err != nil {
+		t.Fatalf("批准后应放行，得到 %v", err)
+	}
+	mcpPinMu.RLock()
+	pin := mcpPinBas.Servers["srv_a"]["read_file"]
+	mcpPinMu.RUnlock()
+	if pin != mcpToolFingerprint(changed) {
+		t.Fatal("基线未更新为新定义指纹")
 	}
 }
