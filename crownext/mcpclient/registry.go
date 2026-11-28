@@ -9,18 +9,18 @@ import (
 
 // MCPToolDef defines a tool exposed by an MCP server.
 type MCPToolDef struct {
-	Name        string            `json:"name"`
-	Description string            `json:"description"`
-	InputSchema map[string]any    `json:"inputSchema"`
-	ServerName  string            `json:"server_name"`
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+	ServerName  string         `json:"server_name"`
 }
 
 // ToolPolicy defines who can call a tool and under what constraints.
 type ToolPolicy struct {
-	AllowedRoles   []string      // RBAC roles that may invoke this tool
-	MaxCallsPerMin int           // Rate limit per role
-	RequireConfirm bool          // Whether gatekeeper confirmation is required
-	AuditLevel     string        // "audit" | "none"
+	AllowedRoles   []string // RBAC roles that may invoke this tool
+	MaxCallsPerMin int      // Rate limit per role
+	RequireConfirm bool     // Whether gatekeeper confirmation is required
+	AuditLevel     string   // "audit" | "none"
 }
 
 // MCPAuditRecord tracks every tool invocation.
@@ -37,12 +37,12 @@ type MCPAuditRecord struct {
 
 // Registry tracks MCP tools, their policies, and runtime quotas.
 type Registry struct {
-	mu        sync.RWMutex
-	tools     map[string]*MCPToolDef  // key: toolName
-	policies  map[string]*ToolPolicy  // key: toolName
-	calls     map[string][]time.Time  // key: role+toolName -> recent call times
-	auditLog  []MCPAuditRecord
-	maxAudit  int
+	mu       sync.RWMutex
+	tools    map[string]*MCPToolDef // key: toolName
+	policies map[string]*ToolPolicy // key: toolName
+	calls    map[string][]time.Time // key: role+toolName -> recent call times
+	auditLog []MCPAuditRecord
+	maxAudit int
 }
 
 // NewRegistry creates a new MCP tool registry.

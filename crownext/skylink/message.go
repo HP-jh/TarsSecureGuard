@@ -17,25 +17,25 @@ type Message struct {
 	ID        string            `json:"id"`
 	FromPeer  string            `json:"from_peer"`
 	ToPeer    string            `json:"to_peer"`
-	Payload   []byte            `json:"payload"`   // encrypted
-	Nonce     []byte            `json:"nonce"`     // AES-GCM nonce
+	Payload   []byte            `json:"payload"` // encrypted
+	Nonce     []byte            `json:"nonce"`   // AES-GCM nonce
 	Timestamp time.Time         `json:"timestamp"`
 	Metadata  map[string]string `json:"metadata,omitempty"`
 }
 
 // MessagePayload is the plaintext inner structure before encryption.
 type MessagePayload struct {
-	Type    string          `json:"type"`    // e.g. "task", "heartbeat", "content_request"
+	Type    string          `json:"type"` // e.g. "task", "heartbeat", "content_request"
 	Body    json.RawMessage `json:"body"`
 	AgentID string          `json:"agent_id,omitempty"`
 }
 
 // Messenger handles encrypted device-to-device messaging.
 type Messenger struct {
-	mu        sync.RWMutex
-	keys      map[string][]byte // peerID -> shared key (32-byte)
-	outbox    chan *Message
-	handlers  map[string]MessageHandler
+	mu       sync.RWMutex
+	keys     map[string][]byte // peerID -> shared key (32-byte)
+	outbox   chan *Message
+	handlers map[string]MessageHandler
 }
 
 // MessageHandler processes decrypted messages.

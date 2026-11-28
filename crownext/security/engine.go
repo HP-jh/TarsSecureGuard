@@ -13,20 +13,20 @@ import (
 // Dimension defines a single scoring axis.
 type Dimension struct {
 	Name        string  `json:"name"`
-	Score       float64 `json:"score"`        // 0–100
-	Weight      float64 `json:"weight"`       // contribution to total
+	Score       float64 `json:"score"`  // 0–100
+	Weight      float64 `json:"weight"` // contribution to total
 	Description string  `json:"description"`
 	Details     string  `json:"details"`
 }
 
 // Report is the aggregated security evaluation result.
 type Report struct {
-	TotalScore   float64       `json:"total_score"`
-	Grade        string        `json:"grade"`       // A+/A/B/C/D/F
-	Dimensions   []Dimension   `json:"dimensions"`
-	GeneratedAt  time.Time     `json:"generated_at"`
-	Version      string        `json:"version"`
-	Recommendations []string   `json:"recommendations"`
+	TotalScore      float64     `json:"total_score"`
+	Grade           string      `json:"grade"` // A+/A/B/C/D/F
+	Dimensions      []Dimension `json:"dimensions"`
+	GeneratedAt     time.Time   `json:"generated_at"`
+	Version         string      `json:"version"`
+	Recommendations []string    `json:"recommendations"`
 }
 
 // ScoreEngine aggregates scores from multiple evaluators.
@@ -64,9 +64,9 @@ func (e *ScoreEngine) Evaluate(ctx context.Context) (*Report, error) {
 	defer e.mu.Unlock()
 
 	report := &Report{
-		Dimensions:   make([]Dimension, 0, len(e.evaluators)),
-		GeneratedAt:  time.Now(),
-		Version:      "4.3.0",
+		Dimensions:      make([]Dimension, 0, len(e.evaluators)),
+		GeneratedAt:     time.Now(),
+		Version:         "4.3.0",
 		Recommendations: make([]string, 0),
 	}
 
@@ -128,4 +128,3 @@ func scoreToGrade(s float64) string {
 func NormalizeScore(v float64) float64 {
 	return math.Round(math.Max(0, math.Min(100, v)))
 }
-

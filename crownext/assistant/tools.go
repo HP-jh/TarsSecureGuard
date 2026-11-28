@@ -12,11 +12,11 @@ import (
 
 // ToolDefinition describes a tool the assistant can invoke.
 type ToolDefinition struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description"`
-	Parameters  json.RawMessage `json:"parameters"` // JSON Schema
-	Dangerous   bool            `json:"dangerous"`  // requires confirmation
-	RequiredRBAC string         `json:"required_rbac,omitempty"` // minimum role
+	Name         string          `json:"name"`
+	Description  string          `json:"description"`
+	Parameters   json.RawMessage `json:"parameters"`              // JSON Schema
+	Dangerous    bool            `json:"dangerous"`               // requires confirmation
+	RequiredRBAC string          `json:"required_rbac,omitempty"` // minimum role
 }
 
 // ToolHandler executes a tool call.
@@ -24,8 +24,8 @@ type ToolHandler func(ctx context.Context, args map[string]interface{}) (interfa
 
 // ToolCall represents a single tool invocation request.
 type ToolCall struct {
-	ID       string                 `json:"id"`
-	Name     string                 `json:"name"`
+	ID        string                 `json:"id"`
+	Name      string                 `json:"name"`
 	Arguments map[string]interface{} `json:"arguments"`
 }
 

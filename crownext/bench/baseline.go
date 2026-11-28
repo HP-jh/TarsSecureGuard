@@ -16,11 +16,11 @@ type Baseline struct {
 
 // Regression 退化项
 type Regression struct {
-	Name        string
-	Baseline    time.Duration
-	Current     time.Duration
-	DeltaPct    float64
-	Worsened    bool
+	Name     string
+	Baseline time.Duration
+	Current  time.Duration
+	DeltaPct float64
+	Worsened bool
 }
 
 // NewBaseline 从当前 harness 创建基线

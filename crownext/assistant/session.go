@@ -13,20 +13,20 @@ import (
 
 // Message represents one turn in a conversation.
 type Message struct {
-	Role      string          `json:"role"`      // "system", "user", "assistant", "tool"
-	Content   string          `json:"content"`
-	ToolCalls []ToolCall      `json:"tool_calls,omitempty"`
-	ToolResults []ToolResult  `json:"tool_results,omitempty"`
-	Timestamp time.Time       `json:"timestamp"`
+	Role        string       `json:"role"` // "system", "user", "assistant", "tool"
+	Content     string       `json:"content"`
+	ToolCalls   []ToolCall   `json:"tool_calls,omitempty"`
+	ToolResults []ToolResult `json:"tool_results,omitempty"`
+	Timestamp   time.Time    `json:"timestamp"`
 }
 
 // Session holds the full state of an assistant conversation.
 type Session struct {
 	ID            string            `json:"id"`
 	UserID        string            `json:"user_id"`
-	Role          string            `json:"role"`          // RBAC role
-	Mode          SelectionMode     `json:"mode"`          // auto or manual
-	Provider      string            `json:"provider"`      // last used provider
+	Role          string            `json:"role"`     // RBAC role
+	Mode          SelectionMode     `json:"mode"`     // auto or manual
+	Provider      string            `json:"provider"` // last used provider
 	Messages      []Message         `json:"messages"`
 	CreatedAt     time.Time         `json:"created_at"`
 	UpdatedAt     time.Time         `json:"updated_at"`
@@ -38,8 +38,8 @@ type Session struct {
 type SessionManager struct {
 	mu       sync.RWMutex
 	sessions map[string]*Session
-	maxCtx   int           // max messages in context window
-	dataDir  string        // directory for file persistence
+	maxCtx   int    // max messages in context window
+	dataDir  string // directory for file persistence
 }
 
 // NewSessionManager creates a manager with context window limit.

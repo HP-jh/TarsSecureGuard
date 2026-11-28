@@ -13,25 +13,25 @@ import (
 
 // ProviderConfig describes an LLM endpoint.
 type ProviderConfig struct {
-	Name        string            `json:"name"`
-	BaseURL     string            `json:"base_url"`
-	APIKey      string            `json:"api_key"`
-	Model       string            `json:"model"`
-	Weight      float64           `json:"weight"`      // routing weight
-	MaxRPM      int               `json:"max_rpm"`     // max requests per minute
-	Capabilities []string         `json:"capabilities"` // e.g. "chat", "vision", "tool_use"
-	Healthy     bool              `json:"-"`
-	LastLatency time.Duration     `json:"-"`
-	LastCheck   time.Time         `json:"-"`
-	ErrCount    int               `json:"-"`
+	Name         string        `json:"name"`
+	BaseURL      string        `json:"base_url"`
+	APIKey       string        `json:"api_key"`
+	Model        string        `json:"model"`
+	Weight       float64       `json:"weight"`       // routing weight
+	MaxRPM       int           `json:"max_rpm"`      // max requests per minute
+	Capabilities []string      `json:"capabilities"` // e.g. "chat", "vision", "tool_use"
+	Healthy      bool          `json:"-"`
+	LastLatency  time.Duration `json:"-"`
+	LastCheck    time.Time     `json:"-"`
+	ErrCount     int           `json:"-"`
 }
 
 // ScoreWeights configures the routing scorer.
 type ScoreWeights struct {
-	LatencyWeight     float64 `json:"latency_weight"`
-	QuotaWeight       float64 `json:"quota_weight"`
-	CapabilityWeight  float64 `json:"capability_weight"`
-	WeightBias        float64 `json:"weight_bias"`
+	LatencyWeight    float64 `json:"latency_weight"`
+	QuotaWeight      float64 `json:"quota_weight"`
+	CapabilityWeight float64 `json:"capability_weight"`
+	WeightBias       float64 `json:"weight_bias"`
 }
 
 // DefaultScoreWeights returns balanced weights.
@@ -206,14 +206,14 @@ const (
 
 // SelectionRecord logs each model selection decision.
 type SelectionRecord struct {
-	Timestamp   time.Time       `json:"timestamp"`
-	Mode        SelectionMode   `json:"mode"`
-	Provider    string          `json:"provider"`
-	Model       string          `json:"model"`
-	Score       float64         `json:"score,omitempty"`
-	Reason      string          `json:"reason"`
-	SessionID   string          `json:"session_id"`
-	RequiredCaps []string       `json:"required_caps,omitempty"`
+	Timestamp    time.Time     `json:"timestamp"`
+	Mode         SelectionMode `json:"mode"`
+	Provider     string        `json:"provider"`
+	Model        string        `json:"model"`
+	Score        float64       `json:"score,omitempty"`
+	Reason       string        `json:"reason"`
+	SessionID    string        `json:"session_id"`
+	RequiredCaps []string      `json:"required_caps,omitempty"`
 }
 
 // SelectionAudit logs selection decisions (capped).

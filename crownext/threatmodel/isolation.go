@@ -10,10 +10,10 @@ import (
 type IsolationLevel string
 
 const (
-	IsolationNone      IsolationLevel = "none"
-	IsolationRateLimit IsolationLevel = "rate_limit"
+	IsolationNone       IsolationLevel = "none"
+	IsolationRateLimit  IsolationLevel = "rate_limit"
 	IsolationQuarantine IsolationLevel = "quarantine"
-	IsolationBlock     IsolationLevel = "block"
+	IsolationBlock      IsolationLevel = "block"
 )
 
 // QuarantineRecord tracks an isolated device.

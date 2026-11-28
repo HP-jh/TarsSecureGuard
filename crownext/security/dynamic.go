@@ -10,13 +10,13 @@ import (
 
 // DynamicProtector performs runtime anomaly detection and adaptive rate limiting.
 type DynamicProtector struct {
-	mu           sync.RWMutex
-	window       time.Duration
-	threshold    int           // requests per window before anomaly flag
-	buckets      map[string]*rateBucket
-	events       []AnomalyEvent
-	eventsHead   int           // ring buffer head for O(1) rotation
-	eventsCap    int
+	mu         sync.RWMutex
+	window     time.Duration
+	threshold  int // requests per window before anomaly flag
+	buckets    map[string]*rateBucket
+	events     []AnomalyEvent
+	eventsHead int // ring buffer head for O(1) rotation
+	eventsCap  int
 }
 
 type rateBucket struct {
@@ -146,7 +146,7 @@ func NewDynamicEvaluator(p *DynamicProtector) *DynamicEvaluator {
 	return &DynamicEvaluator{protector: p}
 }
 
-func (e *DynamicEvaluator) Name() string  { return "动态防护" }
+func (e *DynamicEvaluator) Name() string    { return "动态防护" }
 func (e *DynamicEvaluator) Weight() float64 { return 0.35 }
 
 func (e *DynamicEvaluator) Evaluate(ctx context.Context) (Dimension, error) {

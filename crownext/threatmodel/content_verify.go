@@ -30,7 +30,10 @@ func (v *ContentVerifier) Verify(data []byte, claimedCID string) error {
 }
 
 // VerifyMulti checks multiple (data, CID) pairs and returns the first mismatch.
-func (v *ContentVerifier) VerifyMulti(pairs []struct{ Data []byte; CID string }) error {
+func (v *ContentVerifier) VerifyMulti(pairs []struct {
+	Data []byte
+	CID  string
+}) error {
 	for _, p := range pairs {
 		if err := v.Verify(p.Data, p.CID); err != nil {
 			return err
@@ -41,7 +44,7 @@ func (v *ContentVerifier) VerifyMulti(pairs []struct{ Data []byte; CID string })
 
 // MerkleNode is a single node in a lightweight Merkle tree.
 type MerkleNode struct {
-	Hash  string `json:"hash"`
+	Hash  string      `json:"hash"`
 	Left  *MerkleNode `json:"left,omitempty"`
 	Right *MerkleNode `json:"right,omitempty"`
 }

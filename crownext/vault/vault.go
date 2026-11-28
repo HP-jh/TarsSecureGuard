@@ -19,15 +19,15 @@ import (
 type KeyVault struct {
 	mu       sync.RWMutex
 	basePath string
-	master   []byte   // master key (kept in protected memory when possible)
-	salt     []byte   // per-installation salt
+	master   []byte // master key (kept in protected memory when possible)
+	salt     []byte // per-installation salt
 	keys     map[string]*serviceKey
 }
 
 // serviceKey is a derived key for a specific service/module.
 type serviceKey struct {
-	name   string
-	key    []byte
+	name    string
+	key     []byte
 	created time.Time
 }
 

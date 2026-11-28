@@ -8,9 +8,9 @@ import (
 
 // EmergencyWipe coordinates secure destruction of sensitive state.
 type EmergencyWipe struct {
-	mu       sync.Mutex
-	targets  []WipeTarget
-	delay    time.Duration
+	mu      sync.Mutex
+	targets []WipeTarget
+	delay   time.Duration
 }
 
 // WipeTarget is anything that can be securely wiped.

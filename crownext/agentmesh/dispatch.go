@@ -20,21 +20,21 @@ const (
 
 // TaskEnvelope carries a task request through the agent mesh.
 type TaskEnvelope struct {
-	TaskID      string                 `json:"task_id"`
-	ParentID    string                 `json:"parent_id,omitempty"`
-	TaskType    TaskType               `json:"task_type"`
-	Payload     []byte                 `json:"payload"`
-	FromAgent   string                 `json:"from_agent"`
-	ToAgent     string                 `json:"to_agent,omitempty"`
-	Pattern     string                 `json:"pattern"` // supervisor | p2p | broadcast
-	State       TaskState              `json:"state"`
-	Result      []byte                 `json:"result,omitempty"`
-	Error       string                 `json:"error,omitempty"`
-	CreatedAt   time.Time              `json:"created_at"`
-	UpdatedAt   time.Time              `json:"updated_at"`
-	Deadline    *time.Time             `json:"deadline,omitempty"`
-	SubTasks    []string               `json:"sub_tasks,omitempty"`
-	Metadata    map[string]string      `json:"metadata,omitempty"`
+	TaskID    string            `json:"task_id"`
+	ParentID  string            `json:"parent_id,omitempty"`
+	TaskType  TaskType          `json:"task_type"`
+	Payload   []byte            `json:"payload"`
+	FromAgent string            `json:"from_agent"`
+	ToAgent   string            `json:"to_agent,omitempty"`
+	Pattern   string            `json:"pattern"` // supervisor | p2p | broadcast
+	State     TaskState         `json:"state"`
+	Result    []byte            `json:"result,omitempty"`
+	Error     string            `json:"error,omitempty"`
+	CreatedAt time.Time         `json:"created_at"`
+	UpdatedAt time.Time         `json:"updated_at"`
+	Deadline  *time.Time        `json:"deadline,omitempty"`
+	SubTasks  []string          `json:"sub_tasks,omitempty"`
+	Metadata  map[string]string `json:"metadata,omitempty"`
 }
 
 // Dispatcher routes tasks to agents and tracks their execution.

@@ -11,12 +11,12 @@ import (
 
 // MemoryProtector XORs sensitive bytes with a periodically rotated mask.
 type MemoryProtector struct {
-	mu        sync.RWMutex
-	data      []byte // XORed data
-	mask      []byte // current mask
-	interval  time.Duration
-	ticker    *time.Ticker
-	stop      chan struct{}
+	mu       sync.RWMutex
+	data     []byte // XORed data
+	mask     []byte // current mask
+	interval time.Duration
+	ticker   *time.Ticker
+	stop     chan struct{}
 }
 
 // NewMemoryProtector creates a protector with the given rotation interval.

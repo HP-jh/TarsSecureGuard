@@ -18,14 +18,20 @@ func TestContentVerifierComputeVerify(t *testing.T) {
 
 func TestContentVerifierMulti(t *testing.T) {
 	v := NewContentVerifier()
-	pairs := []struct{ Data []byte; CID string }{
+	pairs := []struct {
+		Data []byte
+		CID  string
+	}{
 		{[]byte("a"), v.ComputeCID([]byte("a"))},
 		{[]byte("b"), v.ComputeCID([]byte("b"))},
 	}
 	if err := v.VerifyMulti(pairs); err != nil {
 		t.Fatal(err)
 	}
-	badPairs := []struct{ Data []byte; CID string }{
+	badPairs := []struct {
+		Data []byte
+		CID  string
+	}{
 		{[]byte("a"), v.ComputeCID([]byte("b"))},
 	}
 	if err := v.VerifyMulti(badPairs); err == nil {

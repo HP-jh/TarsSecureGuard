@@ -18,9 +18,9 @@ func NewGuard(registry *Registry) *Guard {
 
 // InvokeResult carries the outcome of a guarded invocation.
 type InvokeResult struct {
-	Allowed    bool
-	Reason     string
-	AuditRec   MCPAuditRecord
+	Allowed     bool
+	Reason      string
+	AuditRec    MCPAuditRecord
 	NeedConfirm bool
 }
 

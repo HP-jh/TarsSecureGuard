@@ -21,9 +21,9 @@ const (
 type DeviceStatus string
 
 const (
-	StatusOnline  DeviceStatus = "online"
-	StatusOffline DeviceStatus = "offline"
-	StatusBusy    DeviceStatus = "busy"
+	StatusOnline   DeviceStatus = "online"
+	StatusOffline  DeviceStatus = "offline"
+	StatusBusy     DeviceStatus = "busy"
 	StatusLowPower DeviceStatus = "low_power"
 )
 

@@ -17,9 +17,9 @@ type TrendPoint struct {
 
 // TrendReport 趋势看板数据
 type TrendReport struct {
-	Points    []TrendPoint          `json:"points"`
+	Points    []TrendPoint            `json:"points"`
 	ByBench   map[string][]TrendPoint `json:"by_bench"`
-	Generated time.Time             `json:"generated"`
+	Generated time.Time               `json:"generated"`
 }
 
 // BuildTrend 从多个基线构建趋势报告

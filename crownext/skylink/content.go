@@ -20,8 +20,8 @@ func (c CID) String() string { return c.Hash }
 // ContentStore is a lightweight CAS (Content Addressable Storage).
 type ContentStore struct {
 	mu        sync.RWMutex
-	blocks    map[string][]byte // hash -> data
-	pins      map[string]int    // hash -> pin count
+	blocks    map[string][]byte   // hash -> data
+	pins      map[string]int      // hash -> pin count
 	providers map[string][]string // hash -> peerIDs
 }
 
@@ -138,11 +138,11 @@ func (s *ContentStore) Stats() (blocks, pinned int, totalBytes int64) {
 
 // ContentRecord is a serialisable record of content metadata.
 type ContentRecord struct {
-	CID        CID       `json:"cid"`
-	Name       string    `json:"name,omitempty"`
-	MIMEType   string    `json:"mime_type,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
-	OwnerPeer  string    `json:"owner_peer"`
-	Version    int       `json:"version"`
-	PrevCID    *CID      `json:"prev_cid,omitempty"`
+	CID       CID       `json:"cid"`
+	Name      string    `json:"name,omitempty"`
+	MIMEType  string    `json:"mime_type,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+	OwnerPeer string    `json:"owner_peer"`
+	Version   int       `json:"version"`
+	PrevCID   *CID      `json:"prev_cid,omitempty"`
 }

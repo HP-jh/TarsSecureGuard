@@ -19,22 +19,22 @@ type StaticAuditor struct {
 
 // StaticCheck is a single audit rule.
 type StaticCheck struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Category    string `json:"category"` // config/auth/network/logging
-	Severity    string `json:"severity"` // low/medium/high/critical
-	Description string `json:"description"`
+	ID          string                `json:"id"`
+	Name        string                `json:"name"`
+	Category    string                `json:"category"` // config/auth/network/logging
+	Severity    string                `json:"severity"` // low/medium/high/critical
+	Description string                `json:"description"`
 	Validate    func() (bool, string) `json:"-"`
 }
 
 // Finding is an audit result.
 type Finding struct {
-	CheckID     string `json:"check_id"`
-	Name        string `json:"name"`
-	Category    string `json:"category"`
-	Severity    string `json:"severity"`
-	Passed      bool   `json:"passed"`
-	Message     string `json:"message"`
+	CheckID  string `json:"check_id"`
+	Name     string `json:"name"`
+	Category string `json:"category"`
+	Severity string `json:"severity"`
+	Passed   bool   `json:"passed"`
+	Message  string `json:"message"`
 }
 
 // NewStaticAuditor creates a default auditor with built-in checks.

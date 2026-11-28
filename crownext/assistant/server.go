@@ -10,23 +10,23 @@ import (
 
 // Server exposes the assistant via HTTP.
 type Server struct {
-	router    *ModelRouter
-	registry  *ToolRegistry
-	sessions  *SessionManager
-	guard     *AssistantGuard
-	audit     *SelectionAudit
-	mux       *http.ServeMux
+	router   *ModelRouter
+	registry *ToolRegistry
+	sessions *SessionManager
+	guard    *AssistantGuard
+	audit    *SelectionAudit
+	mux      *http.ServeMux
 }
 
 // NewServer creates an assistant HTTP server.
 func NewServer(router *ModelRouter, registry *ToolRegistry, sessions *SessionManager, guard *AssistantGuard) *Server {
 	s := &Server{
-		router:    router,
-		registry:  registry,
-		sessions:  sessions,
-		guard:     guard,
-		audit:     NewSelectionAudit(1000),
-		mux:       http.NewServeMux(),
+		router:   router,
+		registry: registry,
+		sessions: sessions,
+		guard:    guard,
+		audit:    NewSelectionAudit(1000),
+		mux:      http.NewServeMux(),
 	}
 	s.registerRoutes()
 	return s
@@ -130,13 +130,13 @@ func (s *Server) handleChat(w http.ResponseWriter, r *http.Request) {
 
 	// Record selection audit
 	s.audit.Record(SelectionRecord{
-		Timestamp:  time.Now(),
-		Mode:       sess.Mode,
-		Provider:   provider.Name,
-		Model:      provider.Model,
-		Score:      score,
-		Reason:     reason,
-		SessionID:  sess.ID,
+		Timestamp: time.Now(),
+		Mode:      sess.Mode,
+		Provider:  provider.Name,
+		Model:     provider.Model,
+		Score:     score,
+		Reason:    reason,
+		SessionID: sess.ID,
 	})
 
 	// Build system prompt with available tools

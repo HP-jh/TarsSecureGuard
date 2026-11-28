@@ -9,9 +9,9 @@ import (
 
 // SecretStore transparently encrypts/decrypts sensitive string values.
 type SecretStore struct {
-	mu     sync.RWMutex
-	vault  *KeyVault
-	cache  map[string][]byte // decrypted cache (values are XOR-masked when at rest)
+	mu    sync.RWMutex
+	vault *KeyVault
+	cache map[string][]byte // decrypted cache (values are XOR-masked when at rest)
 }
 
 // NewSecretStore creates a store backed by a KeyVault.

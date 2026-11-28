@@ -135,7 +135,10 @@ func TestLastReport_Concurrency(t *testing.T) {
 }
 
 func TestScoreToGrade(t *testing.T) {
-	cases := []struct{ score float64; want string }{
+	cases := []struct {
+		score float64
+		want  string
+	}{
 		{100, "A+"}, {95, "A+"}, {94.9, "A"},
 		{85, "A"}, {84.9, "B"},
 		{75, "B"}, {74.9, "C"},
@@ -606,4 +609,3 @@ func TestFullEvaluation(t *testing.T) {
 		t.Logf("Recommendations: %v", report.Recommendations)
 	}
 }
-
