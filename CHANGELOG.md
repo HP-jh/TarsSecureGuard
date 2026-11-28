@@ -13,6 +13,14 @@
 - 顶层 `.go` 文件归位分析（`internal/<domain>/` 模式评估）
 
 ---
+
+## [v5.0.0-rc.1] - 2026-11-28
+
+> ## 这是什么
+
+### Release Notes
+- 详见 [TarsSecureGuard v5.0.0-rc.1（A–E 批次预发布）](https://github.com/HP-jh/TarsSecureGuard/releases/tag/v5.0.0-rc.1)
+
 ## [4.3.0] "Latest Stable" - 2026-11-08
 
 > **版本号重置**：自本版起对外版本统一收敛为 `4.3.0`，并以「最新稳定版」名义发布。
