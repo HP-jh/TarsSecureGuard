@@ -230,8 +230,7 @@ func poolReuseRatePct() float64 {
 
 // handleV32Pool GET /api/admin/v32/pool —— 连接池指标（admin.read）
 func handleV32Pool(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	writeJSON(w, poolStats())

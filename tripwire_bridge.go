@@ -72,8 +72,7 @@ func scanOutbound(text string, src tripwire.Source) (bool, []tripwire.Finding) {
 // ---------------------- HTTP API ----------------------
 
 func handleTripwireScan(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -116,8 +115,7 @@ func handleTripwireScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleTripwireStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

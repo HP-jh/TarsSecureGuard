@@ -15,8 +15,7 @@ import (
 
 // ===================== MCP 端点 =====================
 func handleMCP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var body map[string]interface{}

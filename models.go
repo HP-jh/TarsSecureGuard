@@ -412,8 +412,7 @@ func handleModels(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleModelStart(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	// v3.0.0 A 线：L2 熔断期拒绝新的本地模型加载（资源守护器释放后自动恢复）
@@ -445,8 +444,7 @@ func handleModelStart(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleModelStop(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	stopLocalModel()
@@ -458,8 +456,7 @@ func handleModelStop(w http.ResponseWriter, r *http.Request) {
 
 // handleOpenModels 在系统文件管理器中打开模型目录（供首次运行向导使用）
 func handleOpenModels(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var cmd *exec.Cmd
@@ -489,8 +486,7 @@ func handleDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleDeviceScan(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	recommendations := []map[string]interface{}{
@@ -509,8 +505,7 @@ func handleDeviceScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleModelDownload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var body map[string]string

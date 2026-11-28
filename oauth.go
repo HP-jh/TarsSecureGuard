@@ -299,8 +299,7 @@ func handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "OAuth 未启用或配置不全（fail-close）"})
 		return
 	}
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	d, err := oidcFetchDiscovery()
@@ -338,8 +337,7 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "OAuth 未启用或配置不全（fail-close）"})
 		return
 	}
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	// IdP 出错回调
@@ -390,8 +388,7 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 
 // handleOAuthLogout POST /oauth/logout（会话令牌鉴权，经 gatewayMiddleware）
 func handleOAuthLogout(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	tok := extractAPIKey(r)
@@ -407,8 +404,7 @@ func handleOAuthLogout(w http.ResponseWriter, r *http.Request) {
 
 // handleOAuthStatus GET /api/admin/oauth/status —— 配置健康视图（不泄密）
 func handleOAuthStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	c := oauthConfig()

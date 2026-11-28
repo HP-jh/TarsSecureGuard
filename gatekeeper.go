@@ -428,8 +428,7 @@ func gatekeeperStatusView() map[string]interface{} {
 // handleV322Status GET /api/admin/v322/status —— v3.2.2 治理层总览
 // （admin.read：共享记忆/信息规模 + 守门人 + OAuth + 审计 v2 状态，不泄密）
 func handleV322Status(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	sharedMemMu.Lock()

@@ -576,8 +576,7 @@ func (k *KnowledgeBase) ExportBackupForCloud(minLevel KnowledgeLevel) (string, [
 // ===================== HTTP API =====================
 
 func handleKBList(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	q := r.URL.Query()
@@ -591,8 +590,7 @@ func handleKBList(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleKBGet(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	id := r.URL.Query().Get("id")
@@ -605,8 +603,7 @@ func handleKBGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleKBSetKey(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {

@@ -829,8 +829,7 @@ func stampOrEmpty(t time.Time) string {
 
 // handleSidecarReload POST /api/admin/sidecar/reload：全量重载（含重新纳管停用模块）
 func handleSidecarReload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅支持 POST"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	hubMu.Lock()

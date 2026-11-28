@@ -198,8 +198,7 @@ func ctxPackLoad(id Identity, name string) (string, error) {
 // ===================== REST：/api/context/build =====================
 
 func handleContextBuildREST(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	id, ok := identityFromRequest(r)

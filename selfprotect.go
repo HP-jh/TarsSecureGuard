@@ -76,8 +76,7 @@ func handleSelfProtectStatus(w http.ResponseWriter, r *http.Request) {
 
 // handleShutdown HTTP handler：从前端发起的合法关闭
 func handleShutdown(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	id, ok := identityFromRequest(r)

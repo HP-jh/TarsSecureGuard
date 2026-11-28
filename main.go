@@ -757,6 +757,16 @@ func writeJSONStatus(w http.ResponseWriter, code int, data interface{}) {
 var noBrowser = false
 
 // scanNoBrowserFlag 扫描参数中的 --no-browser / -no-browser 标记（布尔开关，无值）
+
+// requireMethod 统一的方法校验：放行返回 true，否则写 405 JSON 并返回 false。
+func requireMethod(w http.ResponseWriter, r *http.Request, method string) bool {
+	if r.Method == method {
+		return true
+	}
+	writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed: " + method})
+	return false
+}
+
 func scanNoBrowserFlag(args []string) bool {
 	for _, a := range args {
 		if a == "--no-browser" || a == "-no-browser" {

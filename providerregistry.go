@@ -242,8 +242,7 @@ func providerChatEndpoint(spec ProviderSpec, model string) string {
 // handleV32Providers GET /api/admin/v32/providers —— 注册表面板数据。
 // 输出永不包含密钥本体，只有 keySet 布尔。
 func handleV32Providers(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	preg.mu.RLock()

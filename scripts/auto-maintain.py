@@ -48,8 +48,7 @@ STAGE_BLOCK_RE = re.compile(
 )
 
 DEFAULT_READMES = [
-    "README.md", "README.en.md", "README.ru.md",
-    "README.ar.md", "README.fr.md", "README.ja.md", "README.ko.md",
+    "README.md", "README.en.md",
 ]
 
 

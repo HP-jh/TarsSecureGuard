@@ -102,8 +102,7 @@ type AgentTeamResult struct {
 }
 
 func handleAgentTeam(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 

@@ -273,8 +273,7 @@ func auditV2ListDates() []string {
 // handleAuditVerify GET /api/admin/audit/verify?date=YYYY-MM-DD
 // 链完整性是全局事实：仅 global_admin / global_auditor（含单管理员回退）可验。
 func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	id, ok := identityFromRequest(r)
@@ -302,8 +301,7 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 // handleAuditExport GET /api/admin/audit/export?date=YYYY-MM-DD
 // [MT_AUDIT_ISOLATION]：非全局角色按 tenant 行级过滤；跨租户访问产生审计事件。
 func handleAuditExport(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	id, ok := identityFromRequest(r)

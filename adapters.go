@@ -652,8 +652,7 @@ func cacheStats() map[string]interface{} {
 
 // handleV32Cache GET /api/admin/v32/cache —— 缓存指标（admin.read）
 func handleV32Cache(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	writeJSON(w, cacheStats())

@@ -67,8 +67,7 @@ var (
 // ========== 处理器 ==========
 
 func handleSecurity360Scan(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
@@ -122,8 +121,7 @@ func handleSecurity360Threats(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleSecurity360ResolveThreat(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
@@ -155,8 +153,7 @@ func handleSecurity360Quarantine(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleSecurity360QuarantineRestore(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 
@@ -628,8 +625,7 @@ func handleSecurity360MCPServers(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleSecurity360MCPValidate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {

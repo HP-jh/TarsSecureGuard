@@ -197,8 +197,7 @@ func handleV34Meter(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]interface{}{"ok": true})
 		return
 	}
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	meterMu.Lock()
@@ -257,8 +256,7 @@ func handleV34Meter(w http.ResponseWriter, r *http.Request) {
 
 // handleV34MeterEstimate POST {text, model?}：轻量估算 tokens 与成本参考
 func handleV34MeterEstimate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {

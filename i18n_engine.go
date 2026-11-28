@@ -33,17 +33,17 @@ type LocaleMeta struct {
 
 // I18nEngine 全局 i18n 引擎
 type I18nEngine struct {
-	mu        sync.RWMutex
-	locales   map[string]*I18nLocale
-	fallback  string
-	nsSep     string // 命名空间分隔符，默认 "."
-	plurals   map[string]pluralRule
-	missing   map[string]int64 // key -> 缺失计数（用于仪表盘）
-	missMu    sync.Mutex
-	remoteURL string
-	lastVer   string
+	mu          sync.RWMutex
+	locales     map[string]*I18nLocale
+	fallback    string
+	nsSep       string // 命名空间分隔符，默认 "."
+	plurals     map[string]pluralRule
+	missing     map[string]int64 // key -> 缺失计数（用于仪表盘）
+	missMu      sync.Mutex
+	remoteURL   string
+	lastVer     string
 	stopRefresh chan struct{}
-	wsHub     *i18nSSEHub
+	wsHub       *i18nSSEHub
 }
 
 // pluralRule 复数分类器：返回分类名 (zero/one/two/few/many/other)
@@ -262,7 +262,9 @@ func (e *I18nEngine) interpolate(val string, args map[string]interface{}) string
 func buildPluralRules() map[string]pluralRule {
 	return map[string]pluralRule{
 		"en": func(n int) string {
-			if n == 1 { return "one" }
+			if n == 1 {
+				return "one"
+			}
 			return "other"
 		},
 		"zh-CN": func(n int) string {
@@ -271,11 +273,15 @@ func buildPluralRules() map[string]pluralRule {
 		"ja-JP": func(n int) string { return "other" },
 		"ko-KR": func(n int) string { return "other" },
 		"es": func(n int) string {
-			if n == 1 { return "one" }
+			if n == 1 {
+				return "one"
+			}
 			return "other"
 		},
 		"fr": func(n int) string {
-			if n == 0 || n == 1 { return "one" }
+			if n == 0 || n == 1 {
+				return "one"
+			}
 			return "other"
 		},
 	}
@@ -334,7 +340,6 @@ func (e *I18nEngine) tryRemoteUpdate() {
 		e.lastVer = remote.Version
 	}
 }
-
 
 func (e *I18nEngine) ForceReload() {
 	e.loadBuiltinBundles()
@@ -431,7 +436,9 @@ func handleI18nTranslate(w http.ResponseWriter, r *http.Request) {
 	lang := r.URL.Query().Get("lang")
 	key := r.URL.Query().Get("key")
 	countStr := r.URL.Query().Get("n")
-	if lang == "" { lang = pickLang(r) }
+	if lang == "" {
+		lang = pickLang(r)
+	}
 	if key == "" {
 		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "missing key"})
 		return
@@ -460,16 +467,14 @@ func handleI18nLanguages(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleI18nDashboard(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	writeJSON(w, getI18nEngine().Dashboard())
 }
 
 func handleAdminI18nReload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	getI18nEngine().ForceReload()
@@ -482,7 +487,6 @@ func handleAdminI18nReload(w http.ResponseWriter, r *http.Request) {
 func i18nT(lang, key string) string {
 	return getI18nEngine().T(lang, key)
 }
-
 
 func i18nErrorJSON(w http.ResponseWriter, r *http.Request, code int, key string) {
 	writeJSONStatus(w, code, map[string]string{
@@ -505,7 +509,6 @@ func i18nErrorJSONWithHint(w http.ResponseWriter, r *http.Request, code int, key
 	}
 	writeJSONStatus(w, code, body)
 }
-
 
 func i18nListLanguages() []string {
 	eng := getI18nEngine()
@@ -533,13 +536,3 @@ type AuditEvent struct {
 	Result string
 	Detail string
 }
-
-// AuditKey 审计事件本地化
-type AuditEventL10n struct {
-	Action   string `json:"action"`
-	Target   string `json:"target"`
-	Result   string `json:"result"`
-	Detail   string `json:"detail"`
-	Lang     string `json:"lang"`
-}
-

@@ -149,8 +149,7 @@ func shouldThrottle() bool {
 // ===================== REST：当前优化状态 =====================
 
 func handleV38ChainOptStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "仅支持 GET", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	p := currentPersona()

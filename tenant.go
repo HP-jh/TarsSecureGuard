@@ -41,14 +41,14 @@ type TenantsCfg struct {
 // TenantCfg 单租户定义（schema 白名单字段集——本结构即 team 配置 schema 的代码层实现，
 // 租户段只允许运营项字段；试图添加安全项字段会在未知键校验时被拒，[CFG_TEAM_SCHEMA]）
 type TenantCfg struct {
-	ID                 string           `json:"id"`
-	Name               string           `json:"name"`
-	Enabled            *bool            `json:"enabled"` // 默认 true
-	Quota              TenantQuota      `json:"quota"`
-	Router             TenantRouter     `json:"router"`
-	RateLimit          TenantRateLimit  `json:"rateLimit"`
-	Groups             []GroupCfg       `json:"groups"`
-	AuditRetentionDays int              `json:"auditRetentionDays"` // 运营项：租户审计保留期（天，0=随全局）
+	ID                 string          `json:"id"`
+	Name               string          `json:"name"`
+	Enabled            *bool           `json:"enabled"` // 默认 true
+	Quota              TenantQuota     `json:"quota"`
+	Router             TenantRouter    `json:"router"`
+	RateLimit          TenantRateLimit `json:"rateLimit"`
+	Groups             []GroupCfg      `json:"groups"`
+	AuditRetentionDays int             `json:"auditRetentionDays"` // 运营项：租户审计保留期（天，0=随全局）
 }
 
 // TenantQuota 租户配额（tokens 估算口径：字符数/4）
@@ -72,17 +72,17 @@ type TenantRateLimit struct {
 
 // GroupCfg 组定义（user/group/role 三层的 group 层）
 type GroupCfg struct {
-	ID     string       `json:"id"`
-	Name   string       `json:"name"`
-	Quota  *TenantQuota `json:"quota,omitempty"`  // 组级配额（Rule C：须 ≤ 租户配额）
+	ID     string        `json:"id"`
+	Name   string        `json:"name"`
+	Quota  *TenantQuota  `json:"quota,omitempty"`  // 组级配额（Rule C：须 ≤ 租户配额）
 	Router *TenantRouter `json:"router,omitempty"` // 组级路由偏好（取值范围同租户）
 }
 
 // 合法角色枚举（[RBAC_NO_INHERIT]：每个角色逐格显式授权，零继承）
 var tenantRoles = map[string]bool{
 	"admin": true, "user": true, "readonly": true, // v3.0.0 既有三角色按租户复用（裁定五-5）
-	"team_lead": true, "auditor": true,            // v3.0.4 新增
-	"global_admin": true, "global_auditor": true,  // 全局独立角色标识（裁定二-5）
+	"team_lead": true, "auditor": true, // v3.0.4 新增
+	"global_admin": true, "global_auditor": true, // 全局独立角色标识（裁定二-5）
 }
 
 // ===================== 身份解析 =====================
@@ -153,7 +153,6 @@ func constantTimeEq(a, b string) bool {
 	}
 	return v == 0
 }
-
 
 // ===================== RBAC 权限矩阵 =====================
 
@@ -511,9 +510,8 @@ type quotaKey struct {
 }
 
 var (
-	quotaMu      sync.Mutex
-	quotaUsed    = map[quotaKey]int64{}
-	quotaDirty   = false
+	quotaMu   sync.Mutex
+	quotaUsed = map[quotaKey]int64{}
 )
 
 func quotaStatePath() string {
@@ -768,7 +766,6 @@ func auditLogT(action, tenant, group, user, detail string) {
 	syslogWrapAudit(action, user, detail)
 }
 
-
 // ===================== 租户状态视图 =====================
 
 func tenantsStatusView(id Identity) map[string]interface{} {
@@ -847,7 +844,6 @@ func groupAuditSummary(tenant string, groups []string) map[string]int {
 	return summary
 }
 
-
 // applyTenantsFromLoad loadConfig 内调用：用户归属校验 + 租户配置原子应用 + 级联收紧。
 // 失败语义（[CFG_ATOMIC_SWAP]）：保持上一版本生效——
 //   - 用户表校验失败 → cfg.Users 回退到上一版本有效用户表（首启为空表，单管理员回退仍可用）
@@ -881,7 +877,6 @@ func applyTenantsFromLoad() {
 // lastValidUsers 上一版本通过校验的用户表（回退用）
 var lastValidUsers []User
 
-
 // ===================== v3.0.4 面板 Handler =====================
 
 // handleTenantsStatus GET /api/admin/tenants/status
@@ -893,8 +888,7 @@ func handleTenantsStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅 GET"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	writeJSON(w, tenantsStatusView(id))
@@ -907,8 +901,7 @@ func handleWhitelistStatus(w http.ResponseWriter, r *http.Request) {
 		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅 GET"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	writeJSON(w, wlRegistryView())
@@ -923,8 +916,7 @@ func handleAuditGroupSummary(w http.ResponseWriter, r *http.Request) {
 		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅 GET"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	qTenant := r.URL.Query().Get("tenant")

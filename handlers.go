@@ -84,8 +84,7 @@ func handleOnboardingStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var body struct {
@@ -109,8 +108,7 @@ func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleOnboardingDemo(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	// 一键 Demo：开启必要模块 + 触发一次模型发现
@@ -130,8 +128,7 @@ func handleOnboardingDemo(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleOnboardingComplete(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "POST only"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	onboardingCompleted = true
@@ -359,8 +356,7 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 }
 // handleConfigRevert v4.6.2：回滚到上一份合法配置（admin only）
 func handleConfigRevert(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "仅支持 POST"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	name, role, ok := userFromRequest(r)
@@ -377,8 +373,7 @@ func handleConfigRevert(w http.ResponseWriter, r *http.Request) {
 }
 // ===================== 搜索 / 占位 / 发现 =====================
 func handleSearch(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var body map[string]string
@@ -406,8 +401,7 @@ func handleFeishu(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func handleDiscoveryScan(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	logMsg("[DISCOVERY] 扫描开始")

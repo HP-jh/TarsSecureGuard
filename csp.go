@@ -418,8 +418,7 @@ func applyCSPHeaders(w http.ResponseWriter, r *http.Request) {
 // ===================== 管理 API =====================
 
 func handleAdminCSPStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	cfgMu.RLock()
@@ -439,8 +438,7 @@ func handleAdminCSPStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleAdminCSPUpdate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -488,8 +486,7 @@ func handleAdminCSPUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleAdminCSPReports(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	cspReportMu.Lock()
@@ -506,8 +503,7 @@ func handleAdminCSPReports(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleCSPReport(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))

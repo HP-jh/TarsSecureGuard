@@ -399,8 +399,7 @@ func writePersonaMemory(p *Persona) {
 // ===================== REST API =====================
 
 func handleV38Personas(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "仅支持 GET", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	current := currentPersona()
@@ -411,8 +410,7 @@ func handleV38Personas(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleV38PersonaSelect(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "仅支持 POST", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -449,8 +447,7 @@ func handleV38PersonaSelect(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleV38PersonaCurrent(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "仅支持 GET", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	p := currentPersona()
@@ -583,8 +580,7 @@ func modelCaps(provider, model string) (caps []string, source string) {
 }
 
 func handleV38ModelMatrix(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "仅支持 GET", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	p := currentPersona()
@@ -727,8 +723,7 @@ func autoMatchModels(p *Persona, mm []ModelMatrixEntry) map[string]interface{} {
 }
 
 func handleV38ModelPreheat(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "仅支持 POST", http.StatusMethodNotAllowed)
+	if !requireMethod(w, r, http.MethodPost) {
 		return
 	}
 	p := currentPersona()

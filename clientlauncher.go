@@ -182,8 +182,7 @@ type installerInfo struct {
 
 // handleInstallerInfo HTTP handler：供前端"打开本地客户端"按钮决策
 func handleInstallerInfo(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+	if !requireMethod(w, r, http.MethodGet) {
 		return
 	}
 	info := installerInfo{
