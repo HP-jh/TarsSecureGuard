@@ -92,47 +92,6 @@ func handleSecurity360Scan(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{"status": "started", "message": "安全扫描已启动"})
 }
 
-func handleSecurity360Status(w http.ResponseWriter, r *http.Request) {
-	sec360Mu.RLock()
-	result := lastScanResult
-	scanning := scanInProgress
-	sec360Mu.RUnlock()
-
-	if result == nil && !scanning {
-		// 返回默认状态，提示未扫描
-		writeJSON(w, map[string]interface{}{
-			"scanned":   false,
-			"scanning":  false,
-			"score":     0,
-			"status":    "unknown",
-			"message":   "尚未执行安全扫描",
-		})
-		return
-	}
-
-	if scanning {
-		writeJSON(w, map[string]interface{}{
-			"scanned":   false,
-			"scanning":  true,
-			"score":     0,
-			"status":    "scanning",
-			"message":   "安全扫描进行中...",
-		})
-		return
-	}
-
-	writeJSON(w, map[string]interface{}{
-		"scanned":    true,
-		"scanning":   false,
-		"score":      result.Score,
-		"status":     result.Status,
-		"scanTime":   result.ScanTime,
-		"durationMs": result.DurationMs,
-		"categories": result.Categories,
-		"threatCount": len(result.Threats),
-		"recommendations": result.Recommendations,
-	})
-}
 
 func handleSecurity360Threats(w http.ResponseWriter, r *http.Request) {
 	sec360Mu.RLock()

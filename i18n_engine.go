@@ -335,11 +335,6 @@ func (e *I18nEngine) tryRemoteUpdate() {
 	}
 }
 
-func (e *I18nEngine) SetRemoteURL(url string) {
-	e.remoteURL = url
-	// 立即拉取一次
-	go e.tryRemoteUpdate()
-}
 
 func (e *I18nEngine) ForceReload() {
 	e.loadBuiltinBundles()
@@ -488,9 +483,6 @@ func i18nT(lang, key string) string {
 	return getI18nEngine().T(lang, key)
 }
 
-func i18nTReq(r *http.Request, key string) string {
-	return getI18nEngine().T(pickLang(r), key)
-}
 
 func i18nErrorJSON(w http.ResponseWriter, r *http.Request, code int, key string) {
 	writeJSONStatus(w, code, map[string]string{
@@ -514,19 +506,6 @@ func i18nErrorJSONWithHint(w http.ResponseWriter, r *http.Request, code int, key
 	writeJSONStatus(w, code, body)
 }
 
-func i18nRegister(lang string, msgs map[string]string) {
-	eng := getI18nEngine()
-	eng.mu.Lock()
-	defer eng.mu.Unlock()
-	loc, ok := eng.locales[lang]
-	if !ok {
-		loc = &I18nLocale{Messages: make(map[string]string)}
-		eng.locales[lang] = loc
-	}
-	for k, v := range msgs {
-		loc.Messages[k] = v
-	}
-}
 
 func i18nListLanguages() []string {
 	eng := getI18nEngine()
@@ -564,12 +543,3 @@ type AuditEventL10n struct {
 	Lang     string `json:"lang"`
 }
 
-func (e *I18nEngine) LocalizeAudit(lang string, ev AuditEvent) AuditEventL10n {
-	return AuditEventL10n{
-		Action: e.T(lang, "audit.action."+ev.Action),
-		Target: ev.Target,
-		Result: e.T(lang, "audit.result."+ev.Result),
-		Detail: ev.Detail,
-		Lang:   lang,
-	}
-}

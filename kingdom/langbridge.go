@@ -5,7 +5,6 @@ package kingdom
 
 import (
 	"context"
-	"fmt"
 	"os/exec"
 	"sync"
 )
@@ -67,18 +66,4 @@ func (lb *LangBridge) Report() *CapabilityReport {
 	return lb.report
 }
 
-func (lb *LangBridge) BestDriver(lang string) (LangDriver, error) {
-	lb.mu.RLock()
-	defer lb.mu.RUnlock()
-	d, ok := lb.drivers[lang]
-	if ok {
-		return d, nil
-	}
-	return nil, fmt.Errorf("no driver for %s", lang)
-}
 
-func (lb *LangBridge) RegisterDriver(d LangDriver) {
-	lb.mu.Lock()
-	defer lb.mu.Unlock()
-	lb.drivers[d.Name()] = d
-}

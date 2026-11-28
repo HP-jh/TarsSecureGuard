@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os/exec"
 	"runtime"
 	"sort"
@@ -396,29 +395,7 @@ func generateInstallTips(r *CapabilityReport) []InstallTip {
 
 // ===================== HTTP API =====================
 
-func handleLangProbe(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	rep := getCapabilityReport()
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(rep)
-}
 
-func handleLangProbeRefresh(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	// 强制重新探测
-	capabilityReportMu.Lock()
-	capabilityReport = runLangProbe()
-	capabilityReportMu.Unlock()
-	rep := getCapabilityReport()
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(rep)
-}
 
 // ===================== LangBridge 脚本执行 =====================
 

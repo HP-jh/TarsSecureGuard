@@ -154,11 +154,6 @@ func constantTimeEq(a, b string) bool {
 	return v == 0
 }
 
-// userFromRequest 兼容包装（既有调用点保留三返回值签名）
-func userFromRequestCompat(r *http.Request) (string, string, bool) {
-	id, ok := identityFromRequest(r)
-	return id.Name, id.Role, ok
-}
 
 // ===================== RBAC 权限矩阵 =====================
 

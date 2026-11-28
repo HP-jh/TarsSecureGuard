@@ -15,7 +15,6 @@ package main
 //   8. 慢操作采样 — 超过阈值的操作自动记录详细日志
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"sync"
@@ -76,42 +75,8 @@ func ModuleBoundary(name string, next http.HandlerFunc) http.HandlerFunc {
 
 // ===================== 2. 超时与重试 =====================
 
-// RetryConfig 重试配置
-type RetryConfig struct {
-	MaxRetries  int           `json:"max_retries"`
-	BaseDelay   time.Duration `json:"base_delay"`
-	MaxDelay    time.Duration `json:"max_delay"`
-	Timeout     time.Duration `json:"timeout"`
-}
 
-var defaultRetry = RetryConfig{
-	MaxRetries: 3,
-	BaseDelay:  100 * time.Millisecond,
-	MaxDelay:   5 * time.Second,
-	Timeout:    30 * time.Second,
-}
 
-func WithRetry(name string, cfg RetryConfig, fn func(ctx context.Context) error) error {
-	var lastErr error
-	for i := 0; i <= cfg.MaxRetries; i++ {
-		ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout)
-		err := fn(ctx)
-		cancel()
-		if err == nil {
-			return nil
-		}
-		lastErr = err
-		if i < cfg.MaxRetries {
-			delay := cfg.BaseDelay * time.Duration(1<<i)
-			if delay > cfg.MaxDelay {
-				delay = cfg.MaxDelay
-			}
-			auditLog("RETRY", "-", fmt.Sprintf("%s attempt=%d delay=%s err=%v", name, i+1, delay, err))
-			time.Sleep(delay)
-		}
-	}
-	return fmt.Errorf("%s failed after %d retries: %w", name, cfg.MaxRetries, lastErr)
-}
 
 // ===================== 3. 降级策略 =====================
 
@@ -144,130 +109,6 @@ func (f *FallbackChain) Execute() (interface{}, error) {
 		return f.Default, nil
 	}
 	return nil, fmt.Errorf("%s: all fallbacks exhausted", f.Name)
-}
-
-// ===================== 4. 链路追踪 =====================
-
-var traceCounter uint64
-
-type TraceContext struct {
-	TraceID   string
-	SpanID    string
-	StartTime time.Time
-	Modules   []TraceSpan
-}
-
-type TraceSpan struct {
-	Module    string        `json:"module"`
-	Start     time.Time     `json:"start"`
-	Duration  time.Duration `json:"duration"`
-	Status    string        `json:"status"` // ok / error / timeout / fallback
-	Detail    string        `json:"detail"`
-}
-
-func NewTrace() *TraceContext {
-	id := atomic.AddUint64(&traceCounter, 1)
-	return &TraceContext{
-		TraceID:   fmt.Sprintf("trace-%d-%d", time.Now().Unix(), id),
-		SpanID:    fmt.Sprintf("span-%d", id),
-		StartTime: time.Now(),
-		Modules:   make([]TraceSpan, 0),
-	}
-}
-
-func (t *TraceContext) Record(module, status, detail string, start time.Time) {
-	t.Modules = append(t.Modules, TraceSpan{
-		Module:   module,
-		Start:    start,
-		Duration: time.Since(start),
-		Status:   status,
-		Detail:   detail,
-	})
-}
-
-func (t *TraceContext) InjectHeader(h http.Header) {
-	h.Set("X-TSG-Trace-ID", t.TraceID)
-}
-
-func TraceFromHeader(h http.Header) *TraceContext {
-	traceID := h.Get("X-TSG-Trace-ID")
-	if traceID == "" {
-		return NewTrace()
-	}
-	return &TraceContext{
-		TraceID:   traceID,
-		SpanID:    fmt.Sprintf("span-%d", atomic.AddUint64(&traceCounter, 1)),
-		StartTime: time.Now(),
-		Modules:   make([]TraceSpan, 0),
-	}
-}
-
-// ===================== 5. 批量请求合并 =====================
-
-// BatchRequest 批量合并器（简化版：同路径 + 同方法窗口合并）
-type BatchRequest struct {
-	mu        sync.Mutex
-	window    time.Duration
-	maxSize   int
-	pending   map[string][]*batchedReq // key = method+path
-	flushChan chan string
-}
-
-type batchedReq struct {
-	w    http.ResponseWriter
-	r    *http.Request
-	done chan struct{}
-}
-
-func NewBatchRequest(window time.Duration, maxSize int) *BatchRequest {
-	br := &BatchRequest{
-		window:    window,
-		maxSize:   maxSize,
-		pending:   make(map[string][]*batchedReq),
-		flushChan: make(chan string, 100),
-	}
-	go br.loop()
-	return br
-}
-
-func (b *BatchRequest) loop() {
-	ticker := time.NewTicker(b.window)
-	defer ticker.Stop()
-	for key := range b.flushChan {
-		b.flush(key)
-	}
-}
-
-func (b *BatchRequest) Add(key string, w http.ResponseWriter, r *http.Request) bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-
-	req := &batchedReq{w: w, r: r, done: make(chan struct{})}
-	b.pending[key] = append(b.pending[key], req)
-
-	if len(b.pending[key]) >= b.maxSize {
-		select {
-		case b.flushChan <- key:
-		default:
-		}
-	}
-	// 简化：不真正合并，只返回 false 表示未合并（后续可扩展）
-	return false
-}
-
-func (b *BatchRequest) flush(key string) {
-	b.mu.Lock()
-	batch := b.pending[key]
-	delete(b.pending, key)
-	b.mu.Unlock()
-
-	if len(batch) == 0 {
-		return
-	}
-	// 简化：逐个处理（未来可实现真正的批量代理）
-	for _, req := range batch {
-		close(req.done)
-	}
 }
 
 // ===================== 6. 缓存复用 =====================

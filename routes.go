@@ -99,6 +99,10 @@ func registerSecurityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/security/csp/update", handleAdminCSPUpdate)
 	mux.HandleFunc("/api/admin/security/csp/reports", handleAdminCSPReports)
 	mux.HandleFunc("/api/admin/security/csp-report", handleCSPReport)
+	// tripwire 管理端点——补接上此前定义了却未注册路由的两个 handler
+	// （v4.3.1 只接了 chat 链路入站/出站，管理面一直是缺口）
+	mux.HandleFunc("/api/admin/tripwire/status", handleTripwireStatus)
+	mux.HandleFunc("/api/admin/tripwire/scan", handleTripwireScan)
 }
 
 // registerAdminOpsRoutes：日志 / 配置 / 模块 / 硬件 / sidecar / IP 信誉等运维面

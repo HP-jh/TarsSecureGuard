@@ -17,7 +17,6 @@ import (
 	"math/rand"
 	"net/http"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 )
@@ -70,13 +69,6 @@ func rtEpsilonBounds() (start, min float64) {
 
 // ===================== 持久化 =====================
 
-func rtSave() {
-	rtMu.Lock()
-	defer rtMu.Unlock()
-	_ = os.MkdirAll(filepath.Dir(rtStateFile), 0o755)
-	b, _ := json.Marshal(rtSt)
-	_ = os.WriteFile(rtStateFile, b, 0o600)
-}
 
 func rtLoad() {
 	rtMu.Lock()

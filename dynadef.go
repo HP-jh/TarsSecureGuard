@@ -283,40 +283,6 @@ func (d *DynadefEngine) handleHoneypot(w http.ResponseWriter, r *http.Request) {
 
 // ===================== 中间件集成 =====================
 
-func dynadefMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if dyna == nil || !dyna.cfg.Enabled {
-			next.ServeHTTP(w, r)
-			return
-		}
-
-		// 蜜罐路由优先
-		if dyna.isHoneypotPath(r.URL.Path) {
-			dyna.handleHoneypot(w, r)
-			return
-		}
-
-		// 影子规则流水线
-		hits := dyna.runShadowPipeline(r)
-		if len(hits) > 0 {
-			// 影子规则只记录不阻断
-			for _, h := range hits {
-				auditLog("SHADOW_HIT", h.ClientIP, fmt.Sprintf("%s:%s", h.RuleID, h.Path))
-			}
-		}
-
-		// 解码扰动（对 body 进行）
-		body := readBodyString(r)
-		if body != "" {
-			results := dyna.perturbDecode(body)
-			if len(results) > 0 {
-				auditLog("PERTURB_DECODE", clientIP(r), fmt.Sprintf("rounds=%d", len(results)))
-			}
-		}
-
-		next.ServeHTTP(w, r)
-	})
-}
 
 // readBodyString 读取请求体供影子流水线/解码扰动使用。
 // v4.3.1 修复：此前为避免消费 body 直接返回 RawQuery，导致两层扫描都看不见
