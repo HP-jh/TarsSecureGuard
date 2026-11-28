@@ -358,7 +358,7 @@ func executeToolAs(id Identity, name string, args map[string]interface{}) (inter
 				return nil, fmt.Errorf("守门人: %v", err)
 			}
 			auditLogT("GATEKEEPER_CONFIRMED", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s 二次确认通过", name))
-			return executeTool(name, args)
+			return scrubToolResult(executeTool(name, args))
 		}
 		// 签发确认令牌
 		if gkRateExceeded(id.Name) {
@@ -376,7 +376,7 @@ func executeToolAs(id Identity, name string, args map[string]interface{}) (inter
 	if v == gkConfirm && !enabled {
 		auditLogT("GATEKEEPER_CONFIRM_REQUIRED", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s %s（observe 模式，已放行）", name, why))
 	}
-	return executeTool(name, args)
+	return scrubToolResult(executeTool(name, args))
 }
 
 // gkWriteConfirmation HTTP 响应：结构化确认要求（两种调用格式共用）
@@ -466,4 +466,13 @@ func cfgAuditRetention() int {
 	cfgMu.RLock()
 	defer cfgMu.RUnlock()
 	return cfg.Audit.RetentionDays
+}
+
+// scrubToolResult 是工具结果的统一出口守卫（R3）：
+// 错误信息与返回值都要过值层清洗，保证模型/调用方看不到任何真实密钥。
+func scrubToolResult(v interface{}, err error) (interface{}, error) {
+	if err != nil {
+		return nil, fmt.Errorf("%s", scrubSecretValues(err.Error()))
+	}
+	return scrubDS(v), nil
 }

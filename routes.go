@@ -94,6 +94,9 @@ func registerSecurityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/security/quarantine/restore", handleSecurity360QuarantineRestore)
 	mux.HandleFunc("/api/admin/security/mcp/servers", handleSecurity360MCPServers)
 	mux.HandleFunc("/api/admin/security/mcp/validate", handleSecurity360MCPValidate)
+	// R2 工具定义钉扎管理面（只读查询 + 管理员显式批准）
+	mux.HandleFunc("/api/admin/mcp/pins", requireRole(handleMCPPinsStatus, "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/mcp/pins/approve", requireRole(handleMCPPinsApprove, "admin", "global_admin"))
 	// v4.34.0 CSP 策略管理端点
 	mux.HandleFunc("/api/admin/security/csp", handleAdminCSPStatus)
 	mux.HandleFunc("/api/admin/security/csp/update", handleAdminCSPUpdate)

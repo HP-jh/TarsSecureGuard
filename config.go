@@ -353,7 +353,7 @@ func saveConfig() {
 	if err != nil {
 		return
 	}
-	os.WriteFile(configPath, data, 0644)
+	os.WriteFile(configPath, data, 0o600) // R3：含密钥，仅属主可读
 }
 
 // saveConfigChecked v3.3.0：带错误返回的保存（能力覆盖层写入用）
@@ -362,7 +362,7 @@ func saveConfigChecked() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(configPath, data, 0644)
+	return os.WriteFile(configPath, data, 0o600)
 }
 
 // ===================== 路径解析（开源化：默认以 exe 所在目录为基准） =====================
@@ -592,7 +592,12 @@ func flattenDiff(prefix string, oldM, newM map[string]interface{}, out *[]string
 			oldS := fmt.Sprintf("%v", ov)
 			newS := fmt.Sprintf("%v", nv)
 			if oldS != newS {
-				*out = append(*out, path+"="+newS)
+				// R3：密钥类字段只记"变更了"，绝不把新值写进审计
+				if isSecretKeyName(k) {
+					*out = append(*out, path+"=变更(***)")
+					continue
+				}
+				*out = append(*out, path+"="+scrubSecretValues(newS))
 			}
 		}
 	}

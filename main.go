@@ -586,10 +586,18 @@ func modelState() (bool, string) {
 }
 
 // sanitizedConfig 返回脱敏后的配置（所有 API Key 一律 ***）
+//
+// R3 改造：旧实现逐字段硬编码（openai/deepseek/search/security/users 五处），
+// 每加一个 provider / OAuth 账户 / MCP env 引用就漏一处。现在统一走
+// secretmask.go 的结构层脱敏（按键名模式递归覆盖整棵树），再叠一层值层清洗
+// （真实密钥值出现即打码），schema 演进不再需要改这里。
 func sanitizedConfig() map[string]interface{} {
 	b, _ := json.Marshal(cfg)
 	var m map[string]interface{}
 	json.Unmarshal(b, &m)
+	if masked, ok := maskSecretsInTree(m).(map[string]interface{}); ok {
+		m = masked
+	}
 	if cl, ok := m["cloud"].(map[string]interface{}); ok {
 		for _, k := range []string{"openai", "deepseek"} {
 			if c, ok := cl[k].(map[string]interface{}); ok && c["apiKey"] != "" {
@@ -608,6 +616,15 @@ func sanitizedConfig() map[string]interface{} {
 		for _, u := range users {
 			if us, ok := u.(map[string]interface{}); ok && us["apiKey"] != "" {
 				us["apiKey"] = "***"
+			}
+		}
+	}
+	// 值层兜底：即使字段名不在模式内，真实密钥值也不得出现在响应里
+	if sb, err := json.Marshal(m); err == nil {
+		if scrubbed := scrubSecretValues(string(sb)); scrubbed != string(sb) {
+			var m2 map[string]interface{}
+			if json.Unmarshal([]byte(scrubbed), &m2) == nil {
+				m = m2
 			}
 		}
 	}
@@ -716,9 +733,11 @@ func auditLog(action, user, detail string) {
 		return
 	}
 	// v4.6.3：user/detail 可被请求体/工具参数影响——落盘前统一清洗
+	// R3：再叠一层值层清洗，防真实密钥经审计 detail 泄漏
 	line := fmt.Sprintf("[%s] ACTION=%s USER=%s IP=%s DETAIL=%s",
 		time.Now().Format("2006-01-02 15:04:05"),
-		kernel.SanitizeField(action), kernel.SanitizeField(user), "-", kernel.SanitizeField(detail))
+		kernel.SanitizeField(action), kernel.SanitizeField(user), "-",
+		scrubSecretValues(kernel.SanitizeField(detail)))
 	fileLog("audit", line)
 	logMsg("[AUDIT] " + line)
 	// v3.2.2 审计升级：同步落结构化 JSONL 哈希链条目（tenant 感知变体见 auditLogT）

@@ -216,10 +216,24 @@ func callExternalMCP(serverName, method, toolName string, args map[string]interf
 		}
 		var result map[string]interface{}
 		json.Unmarshal(resp.Result, &result)
-		return map[string]interface{}{"server": serverName, "tools": result["tools"]}, nil
+		rawTools, _ := result["tools"].([]interface{})
+		// R2 工具定义钉扎：过滤新增/变更定义的工具（fail-closed）
+		approved, blocked, _ := mcpPinFilter(serverName, rawTools)
+		out := map[string]interface{}{"server": serverName, "tools": approved}
+		if len(blocked) > 0 {
+			out["blockedTools"] = blocked
+			out["pinNotice"] = "部分工具定义未通过钉扎（新增或变更），已下线待审；管理员核实后调用 /api/mcp/pins/approve"
+		}
+		return out, nil
 	}
 
 	if method == "tools/call" {
+		// R2：执行前校验工具定义仍处于已钉扎状态
+		if err := mcpPinVerifyCall(serverName, toolName); err != nil {
+			auditLog("MCP_TOOL_PIN_DENY", "system",
+				fmt.Sprintf("server=%s tool=%s err=%v", serverName, toolName, err))
+			return nil, err
+		}
 		params := map[string]interface{}{
 			"name":      toolName,
 			"arguments": args,

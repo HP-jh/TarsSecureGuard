@@ -209,7 +209,8 @@ func (windowsProvider) Services(ctx context.Context) ([]ServiceState, error) {
 			StartType int
 		}
 		if json.Unmarshal([]byte(out), &one) != nil {
-			return nil, nil
+			// C1：PowerShell 输出结构异常必须显式报错，不能冒充"没有服务"
+			return nil, fmt.Errorf("%w: Get-Service 输出无法解析", ErrUnavailable)
 		}
 		raw = append(raw, one)
 	}
