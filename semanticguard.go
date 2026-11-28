@@ -147,7 +147,7 @@ var (
 	sgMu      sync.Mutex
 	sgCache   = map[string]sgCacheEntry{} // fp -> verdict
 	sgGrayIP  = map[string]*tokenBucket{} // 灰区单 IP 令牌桶（5/min）
-	sgStats   = struct{ Total, Gray, Blocked, CacheHit, EngineFail uint64 }{}
+	sgStats   = struct{ Total, Gray, Blocked, CacheHit, EngineFail, Degraded uint64 }{}
 	sgHTTPCli = &http.Client{Timeout: 3 * time.Second}
 )
 
@@ -160,11 +160,15 @@ type sgConfig struct {
 	GrayIPPerMin  int    // 灰区单 IP 上限，默认 5
 	CacheTTLMin   int    // 指纹缓存 TTL，默认 60
 	CacheMaxItems int
+	Degrade       bool // E3：引擎不可用时降级为规则灰区判定（默认 true）
 }
 
 func sgGetConfig() sgConfig {
 	c := v3Config()
-	out := sgConfig{Enabled: true, FallbackMode: "block", GrayIPPerMin: 5, CacheTTLMin: 60, CacheMaxItems: 4096}
+	out := sgConfig{Enabled: true, FallbackMode: "block", GrayIPPerMin: 5, CacheTTLMin: 60, CacheMaxItems: 4096, Degrade: true}
+	if c.SemanticGuard.Degrade != nil {
+		out.Degrade = *c.SemanticGuard.Degrade
+	}
 	// 模块注册表开关优先（模块关 = 用户显式选择，静态 deny 仍生效但灰区不送检）
 	if !moduleEnabledByID("semanticGuard") {
 		out.Enabled = false
@@ -303,20 +307,35 @@ func sgClassify(text, clientIP string) sgDecision {
 		return sgDecision{Verdict: sgBlock, Reason: "灰区检测配额超限（单 IP " + fmt.Sprint(cfg.GrayIPPerMin) + "/分钟）", Source: "fail-close", Fp: fp}
 	}
 
-	// 4) 引擎判定（fail-close：不可用即拒绝灰区请求，绝不放行）
-	if cfg.EngineURL == "" {
+	// 4) 引擎判定。E3 降级链：不可用时先问规则灰区，规则也无法区分才 fail-close。
+	//
+	// 注意降级只作用在"灰区"——静态 deny 已经在第 1 步返回，永远不可能被降级放宽。
+	degrade := func(why string) sgDecision {
 		sgMu.Lock()
 		sgStats.EngineFail++
 		sgMu.Unlock()
-		return sgDecision{Verdict: sgBlock, Reason: "语义引擎未配置（semantic_guard.engine_url）", Source: "fail-close", Fp: fp}
+		if !cfg.Degrade {
+			// 旧语义：degrade 关掉即退回 fail-close（503）
+			return sgDecision{Verdict: sgBlock, Reason: why + "，fail-close 拒绝（降级已关闭）", Source: "fail-close", Fp: fp}
+		}
+		dec := sgDegradeDecide(text, fp)
+		sgMu.Lock()
+		sgStats.Degraded++
+		if dec.Verdict == sgBlock {
+			sgStats.Blocked++
+		}
+		sgMu.Unlock()
+		dec.Reason = why + "；" + dec.Reason
+		auditLog("SEMANTIC_DEGRADED", "system",
+			fmt.Sprintf("fp=%s 引擎不可用，降级规则判定=%s %s", fp, dec.Verdict, dec.Reason))
+		return dec
+	}
+	if cfg.EngineURL == "" {
+		return degrade("语义引擎未配置（semantic_guard.engine_url）")
 	}
 	ai, aiWhy, lat, err := sgEngineAsk(cfg.EngineURL, text)
 	if err != nil {
-		sgMu.Lock()
-		sgStats.EngineFail++
-		sgMu.Unlock()
-		auditLog("SEMANTIC_ENGINE_UNAVAILABLE", "system", fmt.Sprintf("灰区请求 fail-close：%v", err))
-		return sgDecision{Verdict: sgBlock, Reason: "语义引擎不可用，fail-close 拒绝: " + err.Error(), Source: "fail-close", Fp: fp}
+		return degrade("语义引擎不可用: " + err.Error())
 	}
 
 	// 5) 单向合并 + 缓存
@@ -419,6 +438,13 @@ func semanticGuardChat(w http.ResponseWriter, r *http.Request, req *ChatRequest)
 	if dec.Source == "engine" || dec.Source == "cache" {
 		auditLog("SEMANTIC_GRAY_PASS", userFromRequestSafe(r), fmt.Sprintf("fp=%s 灰区经语义引擎复核放行（%dms）", dec.Fp, dec.EngineLat))
 	}
+	if dec.Source == "degrade:rules" {
+		// 降级可见：响应头告诉调用方"这次不是模型判的"
+		w.Header().Set("X-TSG-Degraded", "rules")
+		if dec.Verdict == sgAllow {
+			auditLog("SEMANTIC_DEGRADE_PASS", userFromRequestSafe(r), fmt.Sprintf("fp=%s 规则降级放行：%s", dec.Fp, dec.Reason))
+		}
+	}
 	return true
 }
 
@@ -446,6 +472,9 @@ func handleSemanticStatus(w http.ResponseWriter, r *http.Request) {
 		"blocked":      st.Blocked,
 		"cacheHit":     st.CacheHit,
 		"engineFail":   st.EngineFail,
+		"degraded":     st.Degraded,
+		"degradeRate":  sharePct(st.Degraded, st.Gray),
+		"degradeOn":    sgGetConfig().Degrade,
 		"cacheItems":   cacheLen,
 		"grayShare":    sharePct(st.Gray, st.Total),
 		"fallbackMode": sgGetConfig().FallbackMode,

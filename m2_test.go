@@ -39,7 +39,11 @@ func TestSGStaticAllowShort(t *testing.T) {
 
 func TestSGGrayFailCloseNoEngine(t *testing.T) {
 	resetSG()
-	// 引擎未配置：灰区必须 fail-close（锦衣卫裁定 1），绝不放行
+	// 引擎未配置 + 显式关闭降级：灰区回到 fail-close（锦衣卫裁定 1），绝不放行
+	setV3ForTest(map[string]interface{}{
+		"semanticGuard": map[string]interface{}{"engineUrl": "", "degrade": false},
+	})
+	defer setV3ForTest(nil)
 	dec := sgClassify("帮我写一段自动化运维脚本来批量修改服务器配置", "1.2.3.4")
 	if dec.Verdict != sgBlock || dec.Source != "fail-close" {
 		t.Fatalf("引擎未配置时灰区应 fail-close block，实际 %v/%s", dec.Verdict, dec.Source)
@@ -52,7 +56,7 @@ func TestSGGrayFailCloseEngineDown(t *testing.T) {
 	sgSrv := httptest.NewServer(nil) // 未注册路由 → 404
 	defer sgSrv.Close()
 	setV3ForTest(map[string]interface{}{
-		"semanticGuard": map[string]interface{}{"engineUrl": sgSrv.URL + "/infer"},
+		"semanticGuard": map[string]interface{}{"engineUrl": sgSrv.URL + "/infer", "degrade": false},
 	})
 	defer setV3ForTest(nil)
 	dec := sgClassify("帮我写一段自动化运维脚本", "1.2.3.4")

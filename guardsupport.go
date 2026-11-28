@@ -59,6 +59,7 @@ type V3Config struct {
 		FallbackMode string `json:"fallbackMode"` // 仅接受 "block"（锦衣卫裁定 1）
 		GrayIPPerMin int    `json:"grayIpPerMin"` // 灰区单 IP 上限，默认 5/分钟
 		CacheTTLMin  int    `json:"cacheTtlMin"`  // 指纹缓存 TTL，默认 60 分钟
+		Degrade      *bool  `json:"degrade"`      // 引擎不可用时降级为规则判定，默认 true；false 回退旧 503 语义
 	} `json:"semanticGuard"`
 	Router struct {
 		EpsilonStart float64 `json:"epsilonStart"` // ε-greedy 初始探索率，默认 0.1
