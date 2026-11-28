@@ -1,0 +1,43 @@
+# 提交门禁：与本地 scripts/check.sh 同一份执行体
+# 触发：push 到 main、所有 PR
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache: true
+
+      - name: 零依赖守门
+        run: |
+          if [ -s go.sum ]; then echo "go.sum 非空，零依赖红线被破"; cat go.sum; exit 1; fi
+
+      - name: 统一门禁（fmt / vet / test / 六目标编译）
+        run: bash scripts/check.sh
+
+      - name: 上传失败日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-logs
+          path: |
+            /tmp/tsg_vet.log
+            /tmp/tsg_test.log
+          if-no-files-found: ignore
+          retention-days: 7
