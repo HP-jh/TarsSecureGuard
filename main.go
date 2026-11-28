@@ -155,6 +155,7 @@ func main() {
 	}
 	// v4.17.0 Community Marketplace
 	mcpCommunity = community.NewCommunityMarketplace(dataRoot, installRoot)
+	mcpCommunity.SetTrust(cfg.Community.TrustedKeys, cfg.Community.AllowUnsigned)
 	logMsg("[MCP] Community Marketplace initialized")
 	// v3.0.1 Tier 1：进程重启 = 缓存全量失效（HMAC 密钥仅存内存，重启后旧缓存必校验失败；
 	// 启动即删除，把「正常重启」与「运行中篡改」区分开，后者才落 AUDIT_TIER1_CACHE_TAMPER）

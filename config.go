@@ -35,6 +35,11 @@ type Config struct {
 		Engine string `json:"engine"` // builtin | serper
 		APIKey string `json:"apiKey"`
 	} `json:"search"`
+	// Community 社区 MCP 包信任策略（验证锚 + 未签名策略）
+	Community struct {
+		TrustedKeys   []string `json:"trustedKeys"`   // base64 Ed25519 公钥，可多把轮换
+		AllowUnsigned bool     `json:"allowUnsigned"` // 显式放行未签名包（默认 false）
+	} `json:"community"`
 	Security struct {
 		WAFEnabled        bool        `json:"wafEnabled"`
 		Mode              string      `json:"mode"` // normal | strict（off 已废弃：安全模块不可关闭）

@@ -24,6 +24,25 @@ type CommunityMarketplace struct {
 	cache      []MCPPackage
 	cacheTime  time.Time
 	dataRoot   string
+	trust      *Verifier // 包校验器（信任锚 + 未签名策略）
+}
+
+// SetTrust 设置包校验策略。默认零值即"未签名拒收、无锚不验"。
+func (cm *CommunityMarketplace) SetTrust(keys []string, allowUnsigned bool) {
+	cm.mu.Lock()
+	cm.trust = NewVerifierWithKeys(keys, allowUnsigned)
+	cm.mu.Unlock()
+}
+
+// verifier 取当前校验器（未设置时用 fail-closed 零值）。
+func (cm *CommunityMarketplace) verifier() *Verifier {
+	cm.mu.RLock()
+	v := cm.trust
+	cm.mu.RUnlock()
+	if v == nil {
+		return NewVerifier()
+	}
+	return v
 }
 
 // NewCommunityMarketplace creates the handler bundle.
@@ -211,13 +230,19 @@ func (cm *CommunityMarketplace) HandlePackageDownload(w http.ResponseWriter, r *
 	}
 	defer os.Remove(tmpPath)
 
-	// Verify SHA256 if provided.
-	if pkg.SHA256 != "" {
-		v := NewVerifier()
-		if err := v.VerifySHA256(tmpPath, pkg.SHA256); err != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"verify failed: %s"}`, err.Error()), http.StatusBadRequest)
-			return
-		}
+	// 摘要与签名都必须过：sha256 缺失即拒收，签名按信任锚校验
+	v := cm.verifier()
+	if err := v.VerifySHA256(tmpPath, pkg.SHA256); err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":"verify failed: %s"}`, err.Error()), http.StatusBadRequest)
+		return
+	}
+	if err := v.VerifySig(tmpPath, pkg.Sig); err != nil {
+		http.Error(w, fmt.Sprintf(`{"error":"signature check failed: %s"}`, err.Error()), http.StatusBadRequest)
+		return
+	}
+	if pkg.Sig == "" {
+		// 仅在显式 allowUnsigned 下会走到这里，必须留痕
+		_ = cm.audit("install-unsigned", pkg)
 	}
 
 	// Move to install dir.
@@ -265,25 +290,19 @@ func (cm *CommunityMarketplace) HandlePackageVerify(w http.ResponseWriter, r *ht
 	}
 	defer os.Remove(tmpPath)
 
-	v := NewVerifier()
+	v := cm.verifier()
 	var result []string
-	if pkg.SHA256 != "" {
-		if err := v.VerifySHA256(tmpPath, pkg.SHA256); err != nil {
-			result = append(result, "sha256: FAIL - "+err.Error())
-		} else {
-			result = append(result, "sha256: OK")
-		}
+	if err := v.VerifySHA256(tmpPath, pkg.SHA256); err != nil {
+		result = append(result, "sha256: FAIL - "+err.Error())
 	} else {
-		result = append(result, "sha256: skipped (no digest)")
+		result = append(result, "sha256: OK")
 	}
-	if pkg.Sig != "" {
-		if err := v.VerifySig(tmpPath, pkg.Sig); err != nil {
-			result = append(result, "sig: FAIL - "+err.Error())
-		} else {
-			result = append(result, "sig: OK")
-		}
+	if err := v.VerifySig(tmpPath, pkg.Sig); err != nil {
+		result = append(result, "sig: FAIL - "+err.Error())
+	} else if pkg.Sig == "" {
+		result = append(result, "sig: skipped (allowUnsigned=true)")
 	} else {
-		result = append(result, "sig: skipped (no signature)")
+		result = append(result, "sig: OK")
 	}
 
 	w.Header().Set("Content-Type", "application/json")

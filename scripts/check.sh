@@ -27,14 +27,14 @@ echo "== TSG check =="
 if [ -z "$("$GOFMT" -s -l . 2>/dev/null)" ]; then ok "gofmt -s"; else bad "gofmt -s（上面列出的文件需要格式化）"; fi
 
 # 2) 静态检查
-if "$GO" vet ./ ./internal/... >/tmp/tsg_vet.log 2>&1; then ok "go vet"; else bad "go vet"; cat /tmp/tsg_vet.log | head -20; fi
+if "$GO" vet ./... >/tmp/tsg_vet.log 2>&1; then ok "go vet ./..."; else bad "go vet ./..."; cat /tmp/tsg_vet.log | head -20; fi
 
 # 3) 零依赖守门
 if [ ! -s go.sum ]; then ok "go.sum 为空（零第三方依赖）"; else bad "go.sum 非空，依赖红线被破"; fi
 
 # 4) 全量测试
-if "$GO" test -count=1 ./ ./internal/... >/tmp/tsg_test.log 2>&1; then
-  ok "go test ./ ./internal/..."
+if "$GO" test -count=1 ./... >/tmp/tsg_test.log 2>&1; then
+  ok "go test ./...（含 pkg/ 子包）"
 else
   bad "go test"; grep -E "^--- FAIL|^FAIL" /tmp/tsg_test.log | head -10
 fi
