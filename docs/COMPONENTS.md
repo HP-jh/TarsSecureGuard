@@ -31,6 +31,7 @@
 | 语义护栏 | 根包 `semanticguard.go` | 静态 deny → 灰区模型判定 | 静态规则 AI 不可推翻，灰区才送模型 | 不要把静态 deny 交给模型裁量 |
 | 路由与角色矩阵 | 根包 `tenant.go` / `routes.go` | `rbacCheck(id, method, path)`、`routeClass`、`requireRole` | 角色×端点类逐格 allow/deny，代码层硬编码 | 不要在 handler 里发明新的权限判定 |
 | 模块开关 | 根包 | `moduleEnabledByID(id)`、`moduleRoute` | 功能按模块开关，关掉即不起作用 | 不要用配置字符串自己判断 |
+| 组网设计（未落地） | `docs/MESH_DESIGN.md` | 设计稿，无代码 | SWIM 成员 + 能力卡 + 批采样/晚绑定/DRF 调度，复用本地六层闸门 | 不要新建第二条执行路径，不要默认开 mesh |
 | 智能体计划 | `internal/agent` | `Choose(goal, Request{ManualSteps,Template}, llm)`、`(*Runner).Run(plan,user,role,capToken)`、`Verify(plan, items)` | 意图→计划→逐步授权执行→验证；模板/手工零模型依赖 | 不要让计划自带授权、不要用模型自述当验证结论 |
 | 计划 HTTP 面 | 根包 `agentplan_http.go` | `GET/POST /api/agent/plan`、`POST /api/agent/plan/run` | 三来源出计划 + 执行并出报告；shell 步骤仍要 cap_token | 不要再开一条"计划免闸门执行"的接口 |
 | 内置检查器 | 根包 `agentplan_http.go` | `agentCheckAdapter.Run(name)` | platform.resources / modules.state / guards.state / audit.chain / caps.state / whitelist.baseline / secret.state | 不要在检查器里写任何有副作用的动作 |
