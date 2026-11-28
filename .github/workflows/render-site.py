@@ -4,11 +4,12 @@
 历史背景：pages.yml 一直在调用这个脚本，但仓库里从来没有它，导致 Deploy GitHub Pages
 每次都失败（build 阶段第一步就找不到文件）。这个脚本补上了缺失的那一环。
 
-不用 Jinja 之类的依赖：站点里只有四个占位符（{{VERSION}} {{RELEASE_DATE}}
-{{ASSETS_TABLE}} {{CHECKSUMS}}），用 str.replace 就够了，也避免 Actions 里装包。
+不用 Jinja 之类的依赖：站点里只有五个占位符（{{VERSION}} {{RELEASE_DATE}}
+{{ASSETS_TABLE}} {{CHECKSUMS}} {{RELEASE_NOTES}}），用 str.replace 就够了，也避免 Actions 里装包。
 
-取数口径：优先读 GITHUB_REF 对应的 tag，其次退回 latest release；两者都拿不到时
-保留占位符并给出 warning，站点照样能部署（宁可有空表，也不要整站挂掉）。
+取数口径：优先读 GITHUB_REF 对应的 tag，其次退回 latest release，再退到 release 列表
+最新一条（含 prerelease，因为当前发的是 rc）；全拿不到时保留占位符并给 warning，
+站点照样能部署（宁可有空表，也不要把整站构建挂掉）。
 """
 
 import json
@@ -46,6 +47,11 @@ def fetch_text(url):
 
 
 def pick_release():
+    """按 具体 tag -> latest -> 最新一条（含 prerelease） 的顺序取，取到就返回。
+
+    只用 /releases/latest 不够：它按设计会跳过 prerelease，而仓库当前发的是
+    v5.0.0-rc.N，结果站点上版本显示成「—」、产物表是空的。
+    """
     ref = os.environ.get("GITHUB_REF_NAME", "")
     candidates = []
     if ref and ref.startswith("v"):
@@ -58,6 +64,15 @@ def pick_release():
                 return rel
         except Exception as e:  # noqa: BLE001
             print(f"warn: {path} -> {e}", file=sys.stderr)
+
+    # 兜底：直接拉列表，跳过 draft，取最新的一条（无论是否 prerelease）
+    try:
+        for rel in api("/releases?per_page=20"):
+            if rel.get("tag_name") and not rel.get("draft"):
+                print(f"note: fallback to release list -> {rel['tag_name']}", file=sys.stderr)
+                return rel
+    except Exception as e:  # noqa: BLE001
+        print(f"warn: /releases -> {e}", file=sys.stderr)
     return None
 
 
