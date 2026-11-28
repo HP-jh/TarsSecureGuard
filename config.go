@@ -16,11 +16,7 @@ import (
 // V4101Config v4.10.1 Surpass 扩展段（顶层键：modelAliases / stickyRouter）
 type V4101Config struct {
 	ModelAliases []ModelAlias `json:"modelAliases"` // 模型别名表
-	StickyRouter struct {
-		Enabled    bool `json:"enabled"`    // 默认 true
-		PersistSec int  `json:"persistSec"` // 状态持久化间隔，默认 60
-		MaxEntries int  `json:"maxEntries"` // 内存上限，默认 1024
-	} `json:"stickyRouter"`
+
 }
 
 type Config struct {
@@ -40,6 +36,15 @@ type Config struct {
 		TrustedKeys      []string `json:"trustedKeys"`      // base64 公钥，可多把轮换
 		RequireSignature bool     `json:"requireSignature"` // true = 无签名拒装
 	} `json:"update"`
+	// Mesh 去中心化组网（v5.0 最小实现，默认关闭）
+	Mesh struct {
+		Enabled  bool     `json:"enabled"`
+		NodeID   string   `json:"nodeId"`
+		AgentID  string   `json:"agentId"`
+		Level    int      `json:"level"`
+		Endpoint string   `json:"endpoint"`
+		Peers    []string `json:"peers"`
+	} `json:"mesh"`
 	// Community 社区 MCP 包信任策略（验证锚 + 未签名策略）
 	Community struct {
 		TrustedKeys   []string `json:"trustedKeys"`   // base64 Ed25519 公钥，可多把轮换
@@ -150,7 +155,6 @@ type CloudCfg struct {
 // ProviderOverride v3.2.0 单个 provider 的运行时覆盖（config.json providers 段）
 type ProviderOverride struct {
 	APIKey  string   `json:"apiKey"`
-	APIKeys []string `json:"apiKeys"` // v4.10.1: 多密钥支持（sticky session 区分候选）
 	BaseURL string   `json:"baseUrl"`
 	Enabled *bool    `json:"enabled"`
 	Models  []string `json:"models"`
@@ -209,6 +213,9 @@ type ExtServer struct {
 func loadConfig() {
 	// 配置变了，值层密钥缓存必须立刻失效，否则新 key 不会被清洗
 	defer invalidateSecretCache()
+	// v5.0 接线：别名表随配置加载/热重载重建（此前 initModelAliases 从未被调用，
+	// 导致 modelAliases 配置项完全失效）
+	defer initModelAliases()
 	cfg = Config{}
 	cfg.Security.WAFEnabled = true
 	cfg.Security.Mode = "normal"
@@ -668,6 +675,9 @@ func watchConfig() {
 		cfgMu.RUnlock()
 		logMsg("[CONFIG] 检测到配置文件变化，自动重载...")
 		loadConfig()
+		// v5.0 接线：issuer 变更后 OIDC 缓存必须失效；工具白名单/pin 变更同轮失效
+		oidcInvalidateMeta()
+		invalidateToolAllowCache()
 		// 生成差异并审计
 		cfgMu.RLock()
 		newJSON, _ := json.Marshal(cfg)

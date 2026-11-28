@@ -91,8 +91,3 @@ func handleI18nSSE(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 }
-
-// handleI18nWS 保留原函数名但走 SSE（兼容前端注册路径）
-func handleI18nWS(w http.ResponseWriter, r *http.Request) {
-	handleI18nSSE(w, r)
-}

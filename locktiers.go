@@ -26,10 +26,6 @@ package main
 //  2. 组合助手 withConfigSnapshot / withConfigWrite：需要同时改"权威配置 + 派生快照"
 //     的场景统一走这里，按档位顺序取放，不再各自手写两把锁的先后。
 
-import (
-	"sync"
-)
-
 type lockTier int
 
 const (
@@ -96,18 +92,4 @@ func withConfigSnapshot(fn func()) {
 	v3cfgMu.Lock()
 	defer v3cfgMu.Unlock()
 	fn()
-}
-
-// withConfigWrite 只持配置态锁执行 fn（纯改配置、不碰快照）。
-func withConfigWrite(fn func()) {
-	cfgMu.Lock()
-	defer cfgMu.Unlock()
-	fn()
-}
-
-// snapshotReader 持派生态读锁取值。
-func snapshotReader[T any](mu *sync.RWMutex, get func() T) T {
-	mu.RLock()
-	defer mu.RUnlock()
-	return get()
 }

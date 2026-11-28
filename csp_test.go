@@ -275,21 +275,6 @@ func TestExtractOrigin(t *testing.T) {
 	}
 }
 
-// TestGenerateNonce 测试 nonce 生成
-func TestGenerateNonce(t *testing.T) {
-	n1 := generateNonce()
-	n2 := generateNonce()
-	if n1 == "" || n2 == "" {
-		t.Error("nonce should not be empty")
-	}
-	if n1 == n2 {
-		t.Error("consecutive nonces should differ")
-	}
-	if len(n1) != 16 {
-		t.Errorf("nonce length expected 16, got %d", len(n1))
-	}
-}
-
 // TestCSPReportMemoryLimit 测试 CSP 报告内存限制
 func TestCSPReportMemoryLimit(t *testing.T) {
 	cspReportMu.Lock()

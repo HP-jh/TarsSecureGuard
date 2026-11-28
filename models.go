@@ -342,16 +342,6 @@ var (
 // llamaCppBaseURL 为独立部署的 llama.cpp llama-server 默认地址
 const llamaCppBaseURL = "http://127.0.0.1:8080"
 
-// llamaCppReachable 检测本地 llama.cpp llama-server 是否在默认端口 8080 运行
-func llamaCppReachable() bool {
-	resp, err := httpClientShort.Get(llamaCppBaseURL + "/v1/models")
-	if err != nil {
-		return false
-	}
-	defer resp.Body.Close()
-	return resp.StatusCode == 200
-}
-
 // detectLLamaCpp 探测默认端口上 llama.cpp 服务的模型列表（OpenAI 兼容 /v1/models）
 func detectLLamaCpp() []ModelInfo {
 	var ms []ModelInfo

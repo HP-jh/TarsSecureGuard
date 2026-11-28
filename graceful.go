@@ -95,6 +95,8 @@ func runGracefulShutdown(srv *http.Server, reason string) {
 	saveGuardState()
 	auditLog("SERVER_SHUTDOWN_DONE", "system", fmt.Sprintf("cost=%dms reason=%s", time.Since(start).Milliseconds(), reason))
 	flushFileLogs()
+	// v5.0 接线：关闭常开日志句柄（原来定义了却没人调用，句柄只能等进程退出）
+	closeLogFileHandles()
 	log.Printf("[shutdown] 完成，耗时 %dms", time.Since(start).Milliseconds())
 	os.Exit(0)
 }

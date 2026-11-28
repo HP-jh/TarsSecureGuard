@@ -11,9 +11,7 @@ package main
 //   - 内置 CSP 违规报告收集端点（/api/admin/security/csp-report）
 
 import (
-	"crypto/sha256"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
@@ -541,42 +539,4 @@ func handleCSPReport(w http.ResponseWriter, r *http.Request) {
 		wrapper.Report.DocumentURI))
 
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// ===================== nonce 生成器（供未来前端配合）=====================
-
-var nonceMu sync.Mutex
-var nonceRand = &fastRand{}
-
-type fastRand struct{}
-
-func (f *fastRand) Uint32() uint32 {
-	// 简单的混合同步计数器（nonce 不需要密码学安全随机）
-	nonceMu.Lock()
-	defer nonceMu.Unlock()
-	// 使用当前时间纳秒 + 计数器
-	return uint32(time.Now().UnixNano() & 0xFFFFFFFF)
-}
-
-// generateNonce 生成 CSP nonce（供未来前端内联脚本配合）
-func generateNonce() string {
-	b := make([]byte, 16)
-	u := nonceRand.Uint32()
-	for i := 0; i < 4; i++ {
-		b[i] = byte(u >> (i * 8))
-	}
-	u2 := nonceRand.Uint32()
-	for i := 0; i < 4; i++ {
-		b[i+4] = byte(u2 >> (i * 8))
-	}
-	u3 := nonceRand.Uint32()
-	for i := 0; i < 4; i++ {
-		b[i+8] = byte(u3 >> (i * 8))
-	}
-	u4 := nonceRand.Uint32()
-	for i := 0; i < 4; i++ {
-		b[i+12] = byte(u4 >> (i * 8))
-	}
-	h := sha256.Sum256(b)
-	return hex.EncodeToString(h[:])[:16]
 }

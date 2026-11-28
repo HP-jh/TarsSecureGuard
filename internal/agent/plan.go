@@ -28,6 +28,7 @@ const (
 	KindShell = "shell" // 走受限 shell，必须带 intent 与 cap_token
 	KindCheck = "check" // 走内置检查器（只读）
 	KindNote  = "note"  // 只是说明/汇总，不执行任何动作
+	KindTool  = "tool"  // v5.0 循环内的工具调用（由模型发起，走白名单 + 守门人）
 )
 
 // Step 计划中的一步。

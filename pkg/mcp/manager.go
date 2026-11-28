@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/HP-jh/TarsSecureGuard/internal/sandbox"
 	"github.com/HP-jh/TarsSecureGuard/pkg/data"
 	"github.com/HP-jh/TarsSecureGuard/pkg/install"
 )
@@ -49,6 +50,7 @@ type mcpProc struct {
 	restartCnt int
 	lastStart  time.Time
 	mu         sync.Mutex
+	limits     sandbox.Handle // v5.0：Job Object / cgroup 约束句柄
 }
 
 // Running reports whether the process is alive.
@@ -94,6 +96,16 @@ func (m *Manager) Start(in *Integration, cfg mcpConfig) error {
 		return fmt.Errorf("start failed: %w", err)
 	}
 	p := &mcpProc{name: in.Name, cmd: cmd, enabled: true, lastStart: time.Now()}
+	// v5.0：把 MCP 子进程放进资源边界（Windows Job Object / Linux cgroup v2）。
+	// 失败不阻止启动，但把降级原因写进日志，避免"以为隔离了其实没有"。
+	if res, h := sandbox.Constrain(cmd.Process.Pid, sandbox.Spec{
+		CPUPercent: 50, MemoryMB: 512, ProcessLimit: 64, AllowNetwork: true,
+	}); h != nil {
+		p.limits = h
+		if res.Degraded != "" {
+			fmt.Printf("[mcp] %s 资源约束降级: %s\n", in.Name, res.Degraded)
+		}
+	}
 	m.procs[in.Name] = p
 	// Update config PID
 	cfg.PID = cmd.Process.Pid
@@ -111,6 +123,9 @@ func (m *Manager) Stop(name string) error {
 	m.mu.Unlock()
 	if !ok || p == nil || p.cmd == nil || p.cmd.Process == nil {
 		return nil
+	}
+	if p.limits != nil {
+		defer p.limits.Close()
 	}
 	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	done := make(chan struct{})

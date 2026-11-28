@@ -23,8 +23,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
-	"strings"
 )
 
 // extDecodeJSONBody 统一 JSON body 解析
@@ -360,16 +358,4 @@ func handleV37Extender(w http.ResponseWriter, r *http.Request) {
 	default:
 		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 	}
-}
-
-// extenderInstalledSummary 供 dashboard / README 之外的信息输出复用
-func extenderInstalledSummary() string {
-	var names []string
-	for _, t := range extenderTargets() {
-		if ok, _ := t.detect(); ok {
-			names = append(names, t.Name)
-		}
-	}
-	sort.Strings(names)
-	return strings.Join(names, "、")
 }

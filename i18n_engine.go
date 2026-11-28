@@ -525,11 +525,6 @@ func i18nListLanguages() []string {
 
 // ===================== 日志/审计 i18n 辅助 =====================
 
-// LogKey 把原始英文日志 key 转成本地化（供前端展示用，后端仍存英文 key）
-func (e *I18nEngine) LogKey(lang, key string) string {
-	return e.T(lang, "log."+key)
-}
-
 // AuditEvent 审计事件输入结构
 type AuditEvent struct {
 	Action string

@@ -3,6 +3,8 @@ package tripwire
 import (
 	"regexp"
 	"strings"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/injection"
 )
 
 // phrase 注入短语定义
@@ -112,6 +114,12 @@ var structuralPatterns = func() []struct {
 			score float64
 		}{re: regexp.MustCompile(p.pat), label: p.label, score: p.score})
 	}
+	// v5.0：与 WAF/semanticguard 共用同一份规则源（中英文覆盖由 injection 提供）
+	out = append(out, struct {
+		re    *regexp.Regexp
+		label string
+		score float64
+	}{re: injection.Merged(), label: "shared_injection", score: 0.88})
 	return out
 }()
 

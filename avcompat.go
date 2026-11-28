@@ -85,7 +85,8 @@ func handleAVCompatStatus(w http.ResponseWriter, r *http.Request) {
 	kernel.WriteJSON(w, status)
 }
 
-// avCompatLog 记录兼容性相关日志
+// avCompatLog 兼容层日志。Windows 侧（avcompat_windows.go）仍在使用，
+// deadcode 在 linux 构建下看不见这条引用，不能按"无引用"处理。
 func avCompatLog(msg string) {
 	logMsg("[avcompat] " + msg)
 	fileLog("tars", "[avcompat] "+msg)

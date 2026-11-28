@@ -207,42 +207,46 @@ func routeChatSmartT(model string, msgs []Message, role string, pref []string, t
 
 // routeChatSmartTOpts v3.3.0：带 ChatOpts 的实现体（tools 透传给 routeChatEx）
 func routeChatSmartTOpts(model string, msgs []Message, role string, pref []string, opts ChatOpts, trace ...string) (content string, backend string, explored bool, err error) {
+	res, explored, err := routeChatSmartRich(model, msgs, role, pref, opts, trace...)
+	return res.Content, res.Backend, explored, err
+}
+
+// routeChatSmartRich v5.0：与 routeChatSmartTOpts 同一套判定，但把完整 ChatResult
+// （含 usage 与 tool_calls）返回给调用方——智能体循环必须拿到 tool_calls 才能回灌。
+func routeChatSmartRich(model string, msgs []Message, role string, pref []string, opts ChatOpts, trace ...string) (res ChatResult, explored bool, err error) {
 	obsTr := ""
 	if len(trace) > 0 {
 		obsTr = trace[0]
 	}
 	obsStart := time.Now()
 	defer func() {
-		obsRecordRoute(obsTr, backend, err == nil, time.Since(obsStart))
+		obsRecordRoute(obsTr, res.Backend, err == nil, time.Since(obsStart))
 	}()
 	isAuto := model == "" || model == "auto" || model == "local" || model == "cloud-default"
 	if !rtEnabled() || !isAuto {
-		res, rerr := routeChatEx(model, msgs, opts, trace...)
-		return res.Content, res.Backend, false, rerr
+		r, rerr := routeChatEx(model, msgs, opts, trace...)
+		return r, false, rerr
 	}
 	cands := filterCandidatesByPref(rtCandidates(), pref)
 	if len(cands) <= 1 {
-		// 单候选：直接静态路由（含其错误信息），记录结果
 		start := time.Now()
-		res, rerr := routeChatEx(model, msgs, opts, trace...)
-		rtRecordOutcome(res.Backend, rerr == nil, time.Since(start), role)
-		return res.Content, res.Backend, false, rerr
+		r, rerr := routeChatEx(model, msgs, opts, trace...)
+		rtRecordOutcome(r.Backend, rerr == nil, time.Since(start), role)
+		return r, false, rerr
 	}
-	pick, explored := rtPick(cands)
+	pick, exp := rtPick(cands)
 	if pick == "" {
-		res, rerr := routeChatEx(model, msgs, opts, trace...)
-		return res.Content, res.Backend, false, rerr
+		r, rerr := routeChatEx(model, msgs, opts, trace...)
+		return r, false, rerr
 	}
 	start := time.Now()
-	res, rerr := routeChatEx(pick, msgs, opts, trace...)
-	content, backend, err = res.Content, res.Backend, rerr
-	// 防御：routeChatEx 内部仍可能因可达性变化改判 backend，记录实际 backend
-	rtRecordOutcome(backend, err == nil, time.Since(start), role)
-	if explored {
+	r, rerr := routeChatEx(pick, msgs, opts, trace...)
+	rtRecordOutcome(r.Backend, rerr == nil, time.Since(start), role)
+	if exp {
 		obsRecordExplore()
-		auditLog("ROUTER_EXPLORE", "system", fmt.Sprintf("ε-greedy 探索：%s（ε=%.3f）", backend, rtCurrentEpsilon()))
+		auditLog("ROUTER_EXPLORE", "system", fmt.Sprintf("ε-greedy 探索：%s（ε=%.3f）", r.Backend, rtCurrentEpsilon()))
 	}
-	return content, backend, explored, err
+	return r, exp, rerr
 }
 
 func rtCurrentEpsilon() float64 {

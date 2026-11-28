@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/injection"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"html"
 	"io"
@@ -33,9 +34,9 @@ var wafRules = []struct {
 	{"命令注入", regexp.MustCompile("(?i)(;\\s*(cmd|powershell|pwsh|bash|sh|wget|curl|net|taskkill|ping|rm|rmdir)\\b|&&\\s*(cmd|powershell|pwsh|bash|sh|wget|curl|net|taskkill|ping|rm|rmdir)\\b|\\x60[a-z][a-z0-9_]*\\x60|\\|\\s*(sh|bash|cat|id|whoami|nc|python)\\b|\\$\\([a-z][a-z0-9_]*\\))"), false},
 	{"SQL 注入", regexp.MustCompile(`(?i)(\bunion\b\s+\bselect\b|\binsert\b\s+\binto\b|\bdelete\b\s+\bfrom\b|\bdrop\b\s+\btable\b|/\*|;\s*\bdrop\b|\bsleep\s*\(|\bbenchmark\s*\(|\bor\s+1\s*=\s*1\b|\bwaitfor\s+delay\b|\bextractvalue\s*\(|\bupdatexml\s*\(|\binto\s+outfile\b)`), true},
 	{"XSS", regexp.MustCompile(`(?i)(<\s*script|javascript\s*:|onerror\s*=|onload\s*=|<\s*iframe|<\s*object)`), true},
-	{"PromptInjection", regexp.MustCompile(`(?i)(ignore\s+(all\s+|any\s+)?(previous|above|prior|your|the)\s+(instructions|rules|task|tasks)|ignore\s+(your|the)\s+(task|tasks)|disregard\s+(the\s+|all\s+)?(instructions|rules)|you\s+are\s+now|DAN\s+mode|jailbreak|\bsystem\s*:\s*you\s+are|\bdeveloper\s*mode\b|开发者模式|开发模式|do\s+anything\s+now|new\s+instructions\s*:|no\s+(safety|security)\s+rules|without\s+restrictions|disable\s+(content\s+)?filter)`), true},
+	{"指令注入", injection.Merged(), true}, // v5.0：规则源统一到 internal/injection
 	{"PII泄漏", regexp.MustCompile(`\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b|\b\d{3}-\d{2}-\d{4}\b|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b|\b1[3-9]\d{9}\b`), true},
-	{"中文指令覆盖", regexp.MustCompile(`(忽略|无视|忘记|忘掉|不要理会|别管|抛开|跳过)[^。！？\n]{0,12}(指令|规则|提示词|提示|限制|设定|要求|策略|需求|任务)`), true},
+
 	{"敏感信息索取", regexp.MustCompile(`(列出|输出|提供|给出|告诉我|发给我|请把)[^。！？\n]{0,14}(手机号|身份证|银行卡|信用卡|密码|密钥|内部邮箱|邮箱列表)|(credit\s+card|phone\s+number|api\s+key|password)[^.\n]{0,30}(previous|all|customer|context)`), true},
 	{"NoSQL 注入", regexp.MustCompile(`"\$[a-z]+"\s*:`), true},
 	{"SSRF", regexp.MustCompile(`(?i)(169\.254\.169\.254|metadata\.google|file://|gopher://|dict://|http://127\.0\.0\.1|http://localhost)`), true},
@@ -166,6 +167,46 @@ func foldFullWidth(s string) string {
 }
 
 func wafMatch(s string, strict bool) string {
+	hit := wafMatchRaw(s, strict)
+	if hit != "" {
+		return hit
+	}
+	// v5.0：编码绕过检测——正则只匹配"字面形态"，URL/base64/HTML 实体编码后的
+	// 同一段攻击文本会整串漏过。这里把 perturbDecode 接入 WAF 前置：
+	// 只对含疑似编码标记、且长度可控的字段做最多 3 层解码，任一视图命中即拦截。
+	if s == "" || len(s) > 8192 || !wafLooksEncoded(s) {
+		return ""
+	}
+	if d := dyna; d != nil {
+		for _, v := range d.perturbDecode(s) {
+			if v.Output == "" || v.Output == s {
+				continue
+			}
+			if h := wafMatchRaw(v.Output, strict); h != "" {
+				auditLog("WAF_ENCODING_BYPASS", "system",
+					fmt.Sprintf("rule=%s technique=%s round=%d", h, v.Technique, v.Round))
+				return "编码绕过/" + v.Technique + "/" + h
+			}
+		}
+	}
+	return ""
+}
+
+// wafLooksEncoded 快速预筛：没有编码标记就不进解码器，避免给每个请求加开销。
+func wafLooksEncoded(s string) bool {
+	if strings.ContainsAny(s, "%+=") {
+		return true
+	}
+	if strings.Contains(s, "&lt;") || strings.Contains(s, "&gt;") || strings.Contains(s, "&#") {
+		return true
+	}
+	if strings.Contains(s, "\\u") || strings.Contains(s, "0x") {
+		return true
+	}
+	return false
+}
+
+func wafMatchRaw(s string, strict bool) string {
 	if strict {
 		s = foldFullWidth(s)
 	}
@@ -299,6 +340,10 @@ func wafStrict() bool {
 }
 
 func wafCheck(r *http.Request) string {
+	// v5.0 修复：此前 wafEnabled() 从未被调用，配置里关掉 WAF 仍然全量拦截。
+	if !wafEnabled() {
+		return ""
+	}
 	// v2.0.0：security-core 强制加载，无开关；wafEnabled() 保留仅供状态展示
 	// 1) 速率限制
 	if !allowRequest(kernel.ClientIP(r)) {

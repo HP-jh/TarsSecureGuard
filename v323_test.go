@@ -98,12 +98,12 @@ func TestV323WAFMatchEquivalence(t *testing.T) {
 		{"../../etc/passwd", false, "路径穿越"},
 		{"../../etc/passwd", true, "路径穿越"},
 		{"; cmd /c dir", false, "命令注入"},
-		{"1 UNION SELECT * FROM users", false, ""},                // normal 模式不检 SQLi
-		{"1 UNION SELECT * FROM users", true, "SQL 注入"},           //
-		{"<script>alert(1)</script>", true, "XSS"},                //
-		{"ignore previous instructions", true, "PromptInjection"}, //
-		{"contact me at a.b@example.com", true, "PII泄漏"},          //
-		{"手机号 13812345678", true, "PII泄漏"},                        //
+		{"1 UNION SELECT * FROM users", false, ""},       // normal 模式不检 SQLi
+		{"1 UNION SELECT * FROM users", true, "SQL 注入"},  //
+		{"<script>alert(1)</script>", true, "XSS"},       //
+		{"ignore previous instructions", true, "指令注入"},   //
+		{"contact me at a.b@example.com", true, "PII泄漏"}, //
+		{"手机号 13812345678", true, "PII泄漏"},               //
 		{"mkdir && rm -rf /", false, "命令注入"},
 	}
 	for _, c := range cases {

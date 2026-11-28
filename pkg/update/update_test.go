@@ -130,12 +130,12 @@ func TestVerifySHA256(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	if err := u.verifySHA256(binPath, ts.URL, "v4.15.0"); err != nil {
+	if err := u.verifySHA256Named(binPath, ts.URL, "v4.15.0", ""); err != nil {
 		t.Fatal(err)
 	}
 
 	os.WriteFile(binPath, []byte("tampered"), 0755)
-	if err := u.verifySHA256(binPath, ts.URL, "v4.15.0"); err == nil {
+	if err := u.verifySHA256Named(binPath, ts.URL, "v4.15.0", ""); err == nil {
 		t.Fatal("expected verify failure")
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/guard"
+	"github.com/HP-jh/TarsSecureGuard/internal/injection"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
@@ -103,6 +104,10 @@ func sgStaticCheck(text string) (sgVerdict, string) {
 		if strings.Contains(norm, strings.ToLower(p)) {
 			return sgBlock, "static-deny: " + p
 		}
+	}
+	// v5.0：与 WAF/tripwire 共用的规则源。>=0.80 视为高置信注入，静态 block。
+	if sc, id := injection.Score(norm); sc >= 0.80 {
+		return sgBlock, "shared-rule: " + id
 	}
 	trimmed := strings.TrimSpace(norm)
 	for _, p := range sgStaticAllow {

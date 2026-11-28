@@ -171,6 +171,8 @@ func routeClass(path string) string {
 		path == "/api/admin/config/revert",
 		path == "/api/admin/modules",
 		path == "/api/admin/sidecar/reload",
+		path == "/api/admin/v32/pool/tune",
+		path == "/api/admin/kb/backup/export",
 		path == "/api/admin/v32/auto-discovery/scan",
 		path == "/api/admin/v32/providers/probe":
 		return "admin.write"
@@ -180,7 +182,9 @@ func routeClass(path string) string {
 		strings.HasPrefix(path, "/api/agents"), strings.HasPrefix(path, "/api/feishu"),
 		strings.HasPrefix(path, "/v1"):
 		return "chat"
-	case strings.HasPrefix(path, "/api/agent/plan"):
+	case strings.HasPrefix(path, "/api/mesh"):
+		return "admin.read"
+	case strings.HasPrefix(path, "/api/agent/plan"), path == "/api/agent/loop", strings.HasPrefix(path, "/api/agent/plans"):
 		return "agent.plan"
 	case strings.HasPrefix(path, "/api/tools"), strings.HasPrefix(path, "/api/search"):
 		return "tools"

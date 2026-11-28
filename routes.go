@@ -198,6 +198,15 @@ func registerToolAgentRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/agents", moduleRoute("chatApi", handleAgentList))
 	mux.HandleFunc("/api/chat/team", moduleRoute("chatApi", handleAgentTeam))
 	mux.HandleFunc("/api/tools/", moduleRoute("builtinTools", handleToolCall))
+	// v5.0 智能体循环（模型 → 工具 → 回灌），与 /api/agent/plan 系列共用安全链
+	mux.HandleFunc("/api/agent/loop", moduleRoute("chatApi", handleAgentLoop))
+	mux.HandleFunc("/api/agent/loop/resume", moduleRoute("chatApi", handleAgentLoopResume))
+	mux.HandleFunc("/api/agent/plans", moduleRoute("chatApi", handleAgentPlans))
+	// v5.0 组网最小实现（默认关闭，config.mesh.enabled）
+	mux.HandleFunc("/api/mesh/card", handleMeshCard)
+	mux.HandleFunc("/api/mesh/join", handleMeshJoin)
+	mux.HandleFunc("/api/mesh/task", handleMeshTask)
+	mux.HandleFunc("/api/mesh/members", handleMeshMembers)
 }
 
 // registerObservabilityRoutes：v3.0.5 可观测性（Prometheus / traces）
@@ -213,6 +222,12 @@ func registerGovernanceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/v32/providers", moduleRoute("cloudModels", handleV32Providers))
 	mux.HandleFunc("/api/admin/v32/providers/probe", moduleRoute("cloudModels", handleV32ProvidersProbe))
 	mux.HandleFunc("/api/admin/v32/pool", moduleRoute("stats", handleV32Pool))
+	mux.HandleFunc("/api/admin/v32/pool/tune", handleV32PoolTune)
+	// v5.0 运维面补接线：运行时能力探测 / 工具目录 / 知识库备份导出 / MCP 状态
+	mux.HandleFunc("/api/admin/runtime/languages", handleRuntimeLanguages)
+	mux.HandleFunc("/api/admin/tools/catalog", handleToolsCatalog)
+	mux.HandleFunc("/api/admin/kb/backup/export", handleKBBackupExport)
+	mux.HandleFunc("/api/admin/mcp/status", handleAdminMCPStatus)
 	mux.HandleFunc("/api/admin/v32/cache", moduleRoute("stats", handleV32Cache))
 	// v3.3.0 模型能力库（capabilityHub 模块）
 	mux.HandleFunc("/api/admin/v33/capabilities", moduleRoute("capabilityHub", handleV33Capabilities))

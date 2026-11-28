@@ -122,6 +122,13 @@ func runDoctor(args []string) {
 	dc.checkDeps(cfgRaw)
 	dc.checkResources()
 	dc.checkRuntime(cfgRaw)
+	// v5.0 接线：LangProbe 与 Tripwire 的体检项此前已实现但从未并入 doctor 报告。
+	for _, c := range doctorLangProbeChecks() {
+		dc.add(c)
+	}
+	for _, c := range doctorTripwireChecks() {
+		dc.add(c)
+	}
 
 	for _, c := range rep.Checks {
 		switch c.Status {

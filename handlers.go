@@ -152,24 +152,6 @@ func handleFallback(w http.ResponseWriter, r *http.Request) {
 		"history":     []interface{}{},
 	})
 }
-func handleSecurity(w http.ResponseWriter, r *http.Request) {
-	mu.Lock()
-	blocks := wafBlocks
-	mu.Unlock()
-	cfgMu.RLock()
-	mode := cfg.Security.Mode
-	wafOn := cfg.Security.WAFEnabled
-	cfgMu.RUnlock()
-	kernel.WriteJSON(w, map[string]interface{}{
-		"wafBlockCount":         blocks,
-		"threatIntelBlockCount": 0,
-		"domainBlockCount":      0,
-		"safeModeTriggerCount":  0,
-		"mode":                  mode,
-		"wafEnabled":            wafOn,
-		"firewall":              firewallStatus(),
-	})
-}
 func handleWAFLogs(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	l := append([]string(nil), wafLogs...)

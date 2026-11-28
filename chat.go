@@ -249,6 +249,21 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if !requirePOST(w, r) {
 		return
 	}
+	// v5.0 接线：职业并发槽位 + 失败降载（chainopt.go 写完未接，职业系统此前只是 UI）。
+	// 槽位在解析请求体之前获取，避免大 body 在排队时占内存。
+	if shouldThrottle() {
+		kernel.WriteJSONStatus(w, http.StatusTooManyRequests, map[string]string{
+			"error": "当前失败率触发降载（chainopt throttle），请稍后重试",
+		})
+		return
+	}
+	if !acquirePersonaSlot(30 * time.Second) {
+		kernel.WriteJSONStatus(w, http.StatusTooManyRequests, map[string]string{
+			"error": "职业并发上限已满（chainopt），请稍后重试",
+		})
+		return
+	}
+	defer releasePersonaSlot()
 	var req ChatRequest
 	if !decodeJSONBody(w, r, &req) {
 		return
@@ -284,11 +299,12 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if rerouted {
 		logMsg("[V33] " + rerouteNote)
 	}
-	opts := ChatOpts{Tools: req.Tools, ToolChoice: req.ToolChoice}
+	opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice}
 	content, backend, _, err := routeChatSmartEx(routeModel, req.Messages, id.Role, pref, opts, traceFromReq(r))
 	reply := content
 	if err != nil {
 		reply = fmt.Sprintf("[%s 后端不可用] %s\n\n最后消息: %s", backend, err.Error(), req.Messages[len(req.Messages)-1].Content)
+		recordOptFail() // v5.0：失败进入 chainopt 滑动窗口，连续失败触发降载
 	}
 	if req.Search {
 		reply += "\n\n[Web search enabled]"
@@ -485,16 +501,6 @@ func isCloudModel(model string) bool {
 	return false
 }
 
-// callOpenAICompatibleWithKey v3.3.0：包装 callOpenAICompatibleEx（无 tools 路径，行为与历史一致）
-func callOpenAICompatibleWithKey(endpoint, apiKey, model string, msgs []Message, trace ...string) (string, string, error) {
-	var tr string
-	if len(trace) > 0 {
-		tr = trace[0]
-	}
-	res, err := callOpenAICompatibleEx(endpoint, apiKey, model, msgs, ChatOpts{}, tr)
-	return res.Content, res.Backend, err
-}
-
 // callOpenAICompatibleEx v3.3.0：openai-compat 出站富路径——
 // 多模态消息按 OpenAI content 数组重建；tools/tool_choice 原样透传；
 // 解析后端 usage 与 tool_calls 一并返回。失败时 Backend 为空串（与历史口径一致）。
@@ -658,7 +664,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 		if rerouted {
 			logMsg("[V33] " + rerouteNote)
 		}
-		opts := ChatOpts{Tools: req.Tools, ToolChoice: req.ToolChoice}
+		opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice}
 		res, err := routeChatEx(routeModel, req.Messages, opts)
 		if err != nil {
 			kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error(), "backend": res.Backend}})

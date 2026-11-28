@@ -46,7 +46,7 @@ const (
 )
 
 // 版本号（v2.1.0 起为 var：构建时经 -ldflags "-X main.version=..." 注入，源码内为默认值）
-var version = "4.3.0"
+var version = "5.0.0"
 
 // 运行时解析的应用路径（默认以 exe 所在目录为基准，见 resolvePaths）
 var (
@@ -181,6 +181,10 @@ func main() {
 			enableEcoMode(fmt.Sprintf("硬件评估 D 档 (score=%d)", a.Scores.Total))
 		}
 	}()
+	// v5.0：模块默认态显式初始化（此前依赖零散赋值，顺序一变就可能全关）
+	if len(modStates) == 0 {
+		initModuleDefaults()
+	}
 	initTools()
 	registerV2Tools()   // v2.0.0 新增内置工具（硬件评估等）
 	registerV322Tools() // v3.2.2 治理层工具（共享记忆/共享信息/上下文拓展）
@@ -218,6 +222,9 @@ func main() {
 	// 模块关闭时该路由返回 503 + 开启提示（2 秒热重载生效），无需重启服务。
 	// security-core 的中间件链（WAF/鉴权/RBAC/审计）硬编码在 gatewayMiddleware，不在此列。
 	mux := http.NewServeMux()
+	// v5.0 接线：安全响应头中间件（原 secheaders.go 写完未挂，等于所有响应裸奔）。
+	// 放在 obsMiddleware 内、gatewayMiddleware 外：鉴权失败的 401/403 也会带上安全头。
+	initSecurityHeaders(nil)
 	// v4.3.1-refactor：路由注册拆分至 routes.go，按业务域分组（frontend/onboarding/
 	// chat/localModels/security/adminOps/tenant/kb/interop/update/market/tools/
 	// observability/governance/i18n/oauth/client）。行为与逐条注册完全等价。
@@ -226,7 +233,7 @@ func main() {
 	// 纯观测不改 gatewayMiddleware 判定逻辑。
 	server := &http.Server{
 		Addr:    fmt.Sprintf("127.0.0.1:%d", port),
-		Handler: obsMiddleware(gatewayMiddleware(mux)),
+		Handler: obsMiddleware(securityHeadersMiddleware(gatewayMiddleware(mux))),
 		// v4.7.2：ReadHeaderTimeout 限制 header 读取时间（防 Slowloris 慢连接
 		// 拖死 listener；与 ReadTimeout/WriteTimeout 配合形成三层超时）
 		ReadHeaderTimeout: 10 * time.Second,
@@ -240,6 +247,13 @@ func main() {
 	if cfg.MTLS.Enabled && mtlsFilesPresent(cfg.MTLS) {
 		if mgr, err := NewMTLSManager(cfg.MTLS); err == nil {
 			server.TLSConfig = mgr.ServerTLS()
+			// v5.0 接线：出站客户端证书此前定义了但没接——mTLS 只做半边等于没做
+			if ct := mgr.ClientTLS(); ct != nil {
+				if sharedTransport == nil {
+					initPooledClients(0)
+				}
+				sharedTransport.TLSClientConfig = ct
+			}
 			logMsg("[mtls] mTLS 已启用（证书材料齐备），监听切换为 TLS")
 			auditLog("MTLS_ENABLED", "system", "mTLS 监听已启用")
 		} else {
@@ -409,10 +423,14 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		}
 		// v3.0.4 RBAC 矩阵（[RBAC_MATRIX]：角色×端点类逐格判定，替换 v3.0.0 的
 		// isAdminRoute+readonly 两段式判定；写方法二次判定在 rbacCheck 内）
-		if ok, reason := rbacCheck(id, r.Method, r.URL.Path); !ok {
-			obsStage(r.Context(), "rbac", reason)
-			auditLogT("ACCESS_DENIED", id.Tenant, "", id.Name, r.URL.Path+" "+reason+obsTraceSuffix(r))
-			kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: " + reason})
+		// v5.0：统一策略入口（policy.Decide）——rbac 仍由原矩阵判定，但结论统一成
+		// Decision{layer, code, reason}，审计多一行 POLICY_DECIDE，便于按 code 聚合。
+		dec := policyDecideHTTP(id, r.Method, r.URL.Path)
+		if !dec.Allowed() {
+			obsStage(r.Context(), "rbac", dec.Reason)
+			auditLogT("ACCESS_DENIED", id.Tenant, "", id.Name, r.URL.Path+" "+dec.Reason+obsTraceSuffix(r))
+			auditPolicyDecision(id, "http", r.Method+" "+r.URL.Path, dec)
+			kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: " + dec.Reason})
 			return
 		}
 		// v3.0.4 [MT_QUOTA] chat 类请求前置配额检查（租户/用户/组三层日配额）
@@ -522,14 +540,6 @@ func gatewayAPIKey() string {
 		return apiKeyDefault
 	}
 	return cfg.Security.APIKey
-}
-func validKey(r *http.Request) bool {
-	key := extractAPIKey(r)
-	want := gatewayAPIKey()
-	if key == "" || want == "" {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1
 }
 
 type rlEntry struct {
@@ -709,25 +719,6 @@ func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {
 	}
 }
 
-// adminRouteSet 仅 admin 可访问的管理端点集合（O(1) 查询；写操作二次判定在 rbacCheck 内）
-var adminRouteSet = map[string]bool{
-	"/api/admin/models/start": true, "/api/admin/models/stop": true,
-	"/api/admin/model/download": true, "/api/admin/config": true, "/api/admin/config/revert": true,
-	"/api/admin/security/status": true, "/api/admin/security/waf-logs": true,
-	"/api/admin/security/scan": true, "/api/admin/security/threats": true,
-	"/api/admin/security/resolve": true, "/api/admin/security/quarantine": true,
-	"/api/admin/security/quarantine/restore": true,
-	"/api/admin/security/mcp/servers":        true, "/api/admin/security/mcp/validate": true,
-	"/api/admin/logs": true, "/api/admin/v32/auto-discovery/scan": true,
-	"/api/admin/modules": true, "/api/admin/hardware/assessment": true, // v2.0.0 模块管理 / 硬件评估
-	"/api/admin/sidecar/reload": true, // v3.0.1 sidecar 全量重载（状态查询保留普通登录态可读）
-}
-
-// isAdminRoute 判断是否为仅 admin 可访问的管理端点
-func isAdminRoute(path string) bool {
-	return adminRouteSet[path]
-}
-
 // auditLog 写入审计日志：audit-YYYY-MM-DD.log + 内存日志
 
 func auditLog(action, user, detail string) {
@@ -748,6 +739,8 @@ func auditLog(action, user, detail string) {
 	// v3.2.2 审计升级：同步落结构化 JSONL 哈希链条目（tenant 感知变体见 auditLogT）
 	auditV2Write(action, "*", "", user, "", detail, "")
 	syslogWrapAudit(action, user, detail)
+	// v5.0 接线：审计同时推一份到 SSE，前端审计面板才有实时流。
+	sseEmitAudit(action, kernel.SanitizeField(user), scrubSecretValues(kernel.SanitizeField(detail)))
 }
 func logMsg(s string) {
 	line := fmt.Sprintf("[%s] %s", time.Now().Format("15:04:05"), s)

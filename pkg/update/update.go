@@ -286,10 +286,6 @@ func (u *Updater) downloadFile(url, dst string) error {
 	return f.Sync()
 }
 
-func (u *Updater) verifySHA256(binPath, sumsURL, tag string) error {
-	return u.verifySHA256Named(binPath, sumsURL, tag, "")
-}
-
 // verifySHA256Named 按"发布侧资产名"查摘要。
 // 本地临时文件名是 .TarsSecureGuard.exe.tmp 这类，和 sum 清单里的
 // tsg-<tag>-<os>-<arch> 完全对不上——旧实现按 filepath.Base 查，等于永远查不到，
