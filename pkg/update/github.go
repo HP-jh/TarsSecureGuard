@@ -101,6 +101,20 @@ func (c *GitHubClient) fetchRelease(url string) (*Release, error) {
 	return &rel, nil
 }
 
+// SigAssetName 发布签名资产名（对清单文件的 base64 分离签名）。
+func SigAssetName(tag string) string { return "SHA256SUMS-" + tag + ".txt.sig" }
+
+// FindSigAsset 找到清单签名资产；没有则返回 nil。
+func FindSigAsset(rel *Release) *Asset {
+	name := SigAssetName(rel.TagName)
+	for i := range rel.Assets {
+		if rel.Assets[i].Name == name {
+			return &rel.Assets[i]
+		}
+	}
+	return nil
+}
+
 // FindAsset selects the platform-specific asset from a release.
 func FindAsset(rel *Release, goos, goarch string) (*Asset, *Asset) {
 	var binaryName, sumsName string
@@ -118,7 +132,8 @@ func FindAsset(rel *Release, goos, goarch string) (*Asset, *Asset) {
 		if a.Name == binaryName {
 			binary = a
 		}
-		if a.Name == sumsName {
+		// 兼容两种清单命名：SHA256SUMS-<tag>.txt（客户端约定）与 SHA256SUMS.txt（历史工作流产出的）
+		if a.Name == sumsName || a.Name == "SHA256SUMS.txt" {
 			sums = a
 		}
 	}

@@ -204,11 +204,30 @@ jobs:
               cp "$f" "release-assets/${name}"
             done
           done
-          # 生成 SHA256SUMS
+          # 生成 SHA256SUMS（用客户端约定的 SHA256SUMS-<tag>.txt 命名，并同步留一份历史名兼容）
           cd release-assets
-          sha256sum * > SHA256SUMS.txt
+          sha256sum tsg-* > "SHA256SUMS-${TAG}.txt"
+          cp "SHA256SUMS-${TAG}.txt" SHA256SUMS.txt
           cd ..
           ls -la release-assets/
+      - name: Sign SHA256SUMS (Ed25519)
+        env:
+          TSG_SIGN_KEY_B64: ${{ secrets.TSG_SIGN_KEY_B64 }}
+        run: |
+          set -e
+          RAW_TAG="${{ github.ref_name || inputs.tag }}"
+          case "$RAW_TAG" in v*) TAG="$RAW_TAG" ;; *) TAG="v$RAW_TAG" ;; esac
+          if [ -z "$TSG_SIGN_KEY_B64" ]; then
+            echo "::warning::未配置 TSG_SIGN_KEY_B64，本次发布不产出 .sig（客户端将按 update.requireSignature 策略处理）"
+            exit 0
+          fi
+          go build -o /tmp/tsg-sign ./cmd/tsg-sign
+          printf '%s' "$TSG_SIGN_KEY_B64" | base64 -d > /tmp/tsg-sign.key
+          chmod 600 /tmp/tsg-sign.key
+          /tmp/tsg-sign sign -key /tmp/tsg-sign.key -file "release-assets/SHA256SUMS-${TAG}.txt"
+          /tmp/tsg-sign sign -key /tmp/tsg-sign.key -file release-assets/SHA256SUMS.txt
+          rm -f /tmp/tsg-sign.key
+          ls -la release-assets/*.sig
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:

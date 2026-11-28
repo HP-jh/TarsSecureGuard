@@ -17,6 +17,21 @@ var (
 	dataRoot    string // set during startup from config or default
 )
 
+// applyUpdateSigPolicy 把配置里的签名策略注入 Updater（未配置时保持兼容模式）。
+func applyUpdateSigPolicy(u *update.Updater) {
+	cfgMu.RLock()
+	u.Sig = update.SigPolicy{
+		TrustedKeys:      append([]string(nil), cfg.Update.TrustedKeys...),
+		RequireSignature: cfg.Update.RequireSignature,
+	}
+	cfgMu.RUnlock()
+	if u.Sig.RequireSignature && len(u.Sig.TrustedKeys) == 0 {
+		// 要求签名却没给锚 = 一定验不过，属于配置错误，直接纠正为"不强制"并留审计
+		u.Sig.RequireSignature = false
+		auditLog("UPDATE_SIG_MISCONFIG", "system", "update.requireSignature=true 但 trustedKeys 为空，已退回兼容模式")
+	}
+}
+
 func runUpdate(args []string) {
 	if len(args) == 0 {
 		fmt.Println("Usage: tsg update <check|apply|rollback|channel>")
@@ -27,6 +42,7 @@ func runUpdate(args []string) {
 		os.Exit(1)
 	}
 	u := update.NewUpdater("v"+version, "HP-jh", "TarsSecureGuard", installRoot, dataRoot)
+	applyUpdateSigPolicy(u)
 	// Ensure stable_versions.json exists
 	if _, err := u.LoadStableTable(); err != nil {
 		_ = update.WriteDefaultStableTable(u.ConfigDir)
@@ -118,6 +134,7 @@ func runUpdateChannel(u *update.Updater, args []string) {
 func startAutoUpdateCheck() {
 	go func() {
 		u := update.NewUpdater("v"+version, "HP-jh", "TarsSecureGuard", installRoot, dataRoot)
+		applyUpdateSigPolicy(u)
 		if _, err := u.LoadStableTable(); err != nil {
 			_ = update.WriteDefaultStableTable(u.ConfigDir)
 		}
@@ -154,6 +171,7 @@ func startUpdateDaemon() {
 		for {
 			<-ticker.C
 			u := update.NewUpdater("v"+version, "HP-jh", "TarsSecureGuard", installRoot, dataRoot)
+			applyUpdateSigPolicy(u)
 			res := u.Check()
 			if res.Error != "" {
 				logMsg(fmt.Sprintf("[UPDATE-DAEMON] Check failed: %s", res.Error))

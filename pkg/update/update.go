@@ -31,6 +31,8 @@ type Updater struct {
 	InstallMgr     *install.Manager
 	DataMgr        *data.Manager
 	Channel        Channel
+	// Sig 发布物签名策略（Ed25519 公钥 + 是否必须签名）
+	Sig SigPolicy
 }
 
 // NewUpdater creates an updater. If installRoot/dataRoot are empty, defaults are used.
@@ -60,6 +62,8 @@ type CheckResult struct {
 	Current     string `json:"current"`
 	DownloadURL string `json:"downloadURL"`
 	SumsURL     string `json:"sumsURL"`
+	SigURL      string `json:"sigURL"`
+	AssetName   string `json:"assetName"`
 	ReleaseURL  string `json:"releaseURL"`
 	Channel     string `json:"channel"`
 	Error       string `json:"error"`
@@ -87,9 +91,13 @@ func (u *Updater) Check() CheckResult {
 	res := CheckResult{Latest: rel.TagName, Current: u.CurrentVersion, ReleaseURL: rel.HTMLURL, Channel: string(u.Channel)}
 	if binary != nil {
 		res.DownloadURL = binary.BrowserDownloadURL
+		res.AssetName = binary.Name
 	}
 	if sums != nil {
 		res.SumsURL = sums.BrowserDownloadURL
+	}
+	if sig := FindSigAsset(rel); sig != nil {
+		res.SigURL = sig.BrowserDownloadURL
 	}
 	if latest.GreaterThan(cur) {
 		res.HasUpdate = true
@@ -166,11 +174,16 @@ func (u *Updater) Apply(check CheckResult) error {
 	}
 	defer os.Remove(tmpBin)
 
-	// Verify
+	// Verify：先验清单摘要，再验清单签名（签住清单即锁住整批产物）
 	if check.SumsURL != "" {
-		if err := u.verifySHA256(tmpBin, check.SumsURL, check.Latest); err != nil {
+		if err := u.verifySHA256Named(tmpBin, check.SumsURL, check.Latest, check.AssetName); err != nil {
 			return fmt.Errorf("sha256 verify: %w", err)
 		}
+	} else if u.Sig.RequireSignature {
+		return fmt.Errorf("更新清单缺失，按策略拒装")
+	}
+	if err := u.verifySumsSignature(check); err != nil {
+		return fmt.Errorf("signature verify: %w", err)
 	}
 
 	// Move into place
@@ -274,6 +287,14 @@ func (u *Updater) downloadFile(url, dst string) error {
 }
 
 func (u *Updater) verifySHA256(binPath, sumsURL, tag string) error {
+	return u.verifySHA256Named(binPath, sumsURL, tag, "")
+}
+
+// verifySHA256Named 按"发布侧资产名"查摘要。
+// 本地临时文件名是 .TarsSecureGuard.exe.tmp 这类，和 sum 清单里的
+// tsg-<tag>-<os>-<arch> 完全对不上——旧实现按 filepath.Base 查，等于永远查不到，
+// 更新会在校验环节静默失败。这里改成：优先用资产名，其次用 tag 推导，最后才回退文件名。
+func (u *Updater) verifySHA256Named(binPath, sumsURL, tag, assetName string) error {
 	tmpSums := filepath.Join(u.ConfigDir, "sums.tmp")
 	if err := u.downloadFile(sumsURL, tmpSums); err != nil {
 		return err
@@ -295,22 +316,81 @@ func (u *Updater) verifySHA256(binPath, sumsURL, tag string) error {
 		return err
 	}
 	defer sf.Close()
-	name := filepath.Base(binPath)
+	candidates := map[string]bool{}
+	if assetName != "" {
+		candidates[assetName] = true
+	}
+	if tag != "" {
+		ver := strings.TrimPrefix(tag, "v")
+		n := fmt.Sprintf("tsg-v%s-%s-%s", ver, runtime.GOOS, runtime.GOARCH)
+		if runtime.GOOS == "windows" {
+			n += ".exe"
+		}
+		candidates[n] = true
+	}
+	candidates[filepath.Base(binPath)] = true
 	scanner := bufio.NewScanner(sf)
 	for scanner.Scan() {
 		parts := strings.Fields(scanner.Text())
-		if len(parts) == 2 && parts[1] == name {
+		if len(parts) == 2 && candidates[parts[1]] {
 			expected = parts[0]
 			break
 		}
 	}
 	if expected == "" {
-		return fmt.Errorf("hash not found in sums")
+		return fmt.Errorf("hash not found in sums（已查: %v）", keysOf(candidates))
 	}
 	if !strings.EqualFold(localHash, expected) {
 		return fmt.Errorf("hash mismatch: got %s want %s", localHash, expected)
 	}
 	return nil
+}
+
+// verifySumsSignature 下载签名字符串并校验清单。返回 nil 表示可信（含"策略允许的未签名"）。
+func (u *Updater) verifySumsSignature(check CheckResult) error {
+	if check.SigURL == "" {
+		if u.Sig.RequireSignature {
+			u.logUpdate(check.Latest, "signature-missing", "要求签名但 release 无 .sig 资产")
+			return fmt.Errorf("要求签名但 release 没有 %s 资产", SigAssetName(check.Latest))
+		}
+		u.logUpdate(check.Latest, "signature-skip", "无 .sig 资产（策略允许）")
+		return nil
+	}
+	tmpSig := filepath.Join(u.ConfigDir, "sums.sig.tmp")
+	if err := u.downloadFile(check.SigURL, tmpSig); err != nil {
+		return err
+	}
+	defer os.Remove(tmpSig)
+	sigB64b, err := os.ReadFile(tmpSig)
+	if err != nil {
+		return err
+	}
+	sigB64 := strings.TrimSpace(string(sigB64b))
+	// 清单文件也要落一份用于验签（verifySHA256 内部已下载后删掉了，这里重下一次）
+	tmpSums := filepath.Join(u.ConfigDir, "sums.verify.tmp")
+	if err := u.downloadFile(check.SumsURL, tmpSums); err != nil {
+		return err
+	}
+	defer os.Remove(tmpSums)
+	verified, err := VerifyDetachedSums(tmpSums, sigB64, u.Sig)
+	if err != nil {
+		u.logUpdate(check.Latest, "signature-fail", err.Error())
+		return err
+	}
+	if !verified {
+		u.logUpdate(check.Latest, "signature-missing", "未配置信任锚或未签名（策略允许）")
+		return nil
+	}
+	u.logUpdate(check.Latest, "signature-ok", "清单签名校验通过")
+	return nil
+}
+
+func keysOf(m map[string]bool) []string {
+	ks := make([]string, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	return ks
 }
 
 func (u *Updater) logUpdate(newVer, status, detail string) {

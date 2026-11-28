@@ -35,6 +35,11 @@ type Config struct {
 		Engine string `json:"engine"` // builtin | serper
 		APIKey string `json:"apiKey"`
 	} `json:"search"`
+	// Update 发布物签名策略（对 SHA256SUMS 清单的 Ed25519 分离签名）
+	Update struct {
+		TrustedKeys      []string `json:"trustedKeys"`      // base64 公钥，可多把轮换
+		RequireSignature bool     `json:"requireSignature"` // true = 无签名拒装
+	} `json:"update"`
 	// Community 社区 MCP 包信任策略（验证锚 + 未签名策略）
 	Community struct {
 		TrustedKeys   []string `json:"trustedKeys"`   // base64 Ed25519 公钥，可多把轮换
