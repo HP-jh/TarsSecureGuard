@@ -27,3 +27,7 @@ Thumbs.db
 /TarsSecureGuard
 whitelist-integrity.json
 config.json
+
+# Python 缓存
+__pycache__/
+*.pyc
