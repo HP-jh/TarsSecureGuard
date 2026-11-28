@@ -15,10 +15,12 @@ package main
 //   - 全链路审计：SEMANTIC_BLOCK / SEMANTIC_GRAY / SEMANTIC_ENGINE_UNAVAILABLE
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/guard"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
@@ -253,100 +255,31 @@ func sgLastUserText(msgs []Message) string {
 	return ""
 }
 
-// sgClassify 全链路判定。blockSecond=true 表示第二阶段（已有初判后的复核）。
+// sgClassify 全链路判定。逻辑已下沉到 internal/guard 编排层（见 semanticguard_chain.go），
+// 这里只做类型转换，保证既有调用方与 JSON 契约不变。
 func sgClassify(text, clientIP string) sgDecision {
-	cfg := sgGetConfig()
-	fp := sgFingerprint(text)
-	sgMu.Lock()
-	sgStats.Total++
-	sgMu.Unlock()
+	d := sgChainInst.Run(context.Background(), guard.Input{
+		Text:   text,
+		Fields: map[string]string{"ip": clientIP},
+	}, nil)
+	return sgDecision{
+		Verdict:   sgVerdictOfLevel(d.Level),
+		Reason:    d.Reason,
+		Source:    d.Source,
+		Fp:        d.Fingerprint,
+		EngineLat: d.LatencyMS,
+	}
+}
 
-	if !cfg.Enabled {
-		// 模块关闭：静态 deny 仍然生效（security-core 不可关闭的一部分），
-		// 灰区不再送检、不 fail-close —— 模块级开关是用户显式选择。
-		if v, why := sgStaticCheck(text); v == sgBlock {
-			sgMu.Lock()
-			sgStats.Blocked++
-			sgMu.Unlock()
-			return sgDecision{Verdict: sgBlock, Reason: why, Source: "static-deny", Fp: fp}
-		}
-		return sgDecision{Verdict: sgAllow, Reason: "semanticGuard off", Source: "static", Fp: fp}
+func sgVerdictOfLevel(l guard.Level) sgVerdict {
+	switch l {
+	case guard.Allow:
+		return sgAllow
+	case guard.Gray:
+		return sgGray
+	default:
+		return sgBlock
 	}
-
-	// 1) 静态分级
-	static, why := sgStaticCheck(text)
-	if static == sgBlock {
-		sgMu.Lock()
-		sgStats.Blocked++
-		sgMu.Unlock()
-		return sgDecision{Verdict: sgBlock, Reason: why, Source: "static-deny", Fp: fp}
-	}
-	if static == sgAllow {
-		return sgDecision{Verdict: sgAllow, Reason: why, Source: "static-allow", Fp: fp}
-	}
-
-	// 2) 灰区：指纹缓存命中 → 直接复用（缓存值只经单向合并产生，可信任）
-	sgMu.Lock()
-	sgStats.Gray++
-	if e, ok := sgCache[fp]; ok && time.Now().Before(e.expireAt) {
-		sgStats.CacheHit++
-		sgMu.Unlock()
-		v := e.verdict
-		if v == sgBlock {
-			sgStats.Blocked++
-		}
-		return sgDecision{Verdict: v, Reason: e.reason, Source: "cache", Fp: fp}
-	}
-	sgMu.Unlock()
-
-	// 3) 灰区单 IP QPS 上限（锦衣卫附加意见 C）：超限按 fail-close
-	if !sgTakeGrayQuota(clientIP, cfg.GrayIPPerMin) {
-		sgMu.Lock()
-		sgStats.EngineFail++
-		sgMu.Unlock()
-		return sgDecision{Verdict: sgBlock, Reason: "灰区检测配额超限（单 IP " + fmt.Sprint(cfg.GrayIPPerMin) + "/分钟）", Source: "fail-close", Fp: fp}
-	}
-
-	// 4) 引擎判定。E3 降级链：不可用时先问规则灰区，规则也无法区分才 fail-close。
-	//
-	// 注意降级只作用在"灰区"——静态 deny 已经在第 1 步返回，永远不可能被降级放宽。
-	degrade := func(why string) sgDecision {
-		sgMu.Lock()
-		sgStats.EngineFail++
-		sgMu.Unlock()
-		if !cfg.Degrade {
-			// 旧语义：degrade 关掉即退回 fail-close（503）
-			return sgDecision{Verdict: sgBlock, Reason: why + "，fail-close 拒绝（降级已关闭）", Source: "fail-close", Fp: fp}
-		}
-		dec := sgDegradeDecide(text, fp)
-		sgMu.Lock()
-		sgStats.Degraded++
-		if dec.Verdict == sgBlock {
-			sgStats.Blocked++
-		}
-		sgMu.Unlock()
-		dec.Reason = why + "；" + dec.Reason
-		auditLog("SEMANTIC_DEGRADED", "system",
-			fmt.Sprintf("fp=%s 引擎不可用，降级规则判定=%s %s", fp, dec.Verdict, dec.Reason))
-		return dec
-	}
-	if cfg.EngineURL == "" {
-		return degrade("语义引擎未配置（semantic_guard.engine_url）")
-	}
-	ai, aiWhy, lat, err := sgEngineAsk(cfg.EngineURL, text)
-	if err != nil {
-		return degrade("语义引擎不可用: " + err.Error())
-	}
-
-	// 5) 单向合并 + 缓存
-	final := sgMerge(static, ai, fp)
-	sgCachePut(fp, final, "engine: "+aiWhy, cfg)
-	sgMu.Lock()
-	if final == sgBlock {
-		sgStats.Blocked++
-	}
-	sgMu.Unlock()
-	return sgDecision{Verdict: final, Reason: "engine: " + aiWhy, Source: "engine", Fp: fp, EngineLat: lat}
 }
 
 // sgTakeGrayQuota 灰区单 IP 令牌桶（容量=quota/分钟）
@@ -479,6 +412,8 @@ func handleSemanticStatus(w http.ResponseWriter, r *http.Request) {
 		"grayShare":    sharePct(st.Gray, st.Total),
 		"fallbackMode": sgGetConfig().FallbackMode,
 		"engineURLSet": sgGetConfig().EngineURL != "",
+		// 流水线环节名直接读编排链，不再维护第二份手抄清单
+		"pipeline": sgPipeline(),
 	})
 }
 
