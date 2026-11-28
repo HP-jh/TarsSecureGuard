@@ -176,7 +176,6 @@ func buildOpenAIBodyEx(model string, msgs []Message, opts ChatOpts) ([]byte, err
 	return json.Marshal(body)
 }
 
-
 func buildAnthropicBody(model string, msgs []Message) ([]byte, error) {
 	// system 消息合并进顶层 system 字段；其余保持顺序
 	var sysParts []string
@@ -391,8 +390,8 @@ func parseOpenAIFull(data []byte) (content string, usage Usage, toolCalls []Tool
 	var result struct {
 		Choices []struct {
 			Message struct {
-				Content   string          `json:"content"`
-				ToolCalls []ToolCall      `json:"tool_calls"`
+				Content   string     `json:"content"`
+				ToolCalls []ToolCall `json:"tool_calls"`
 			} `json:"message"`
 		} `json:"choices"`
 		Usage *struct {
@@ -787,8 +786,10 @@ func callProviderChatFull(spec ProviderSpec, model string, msgs []Message, tenan
 
 // callCustomProvider v3.3.0：custom 协议出站——任意 HTTP 后端模板化接入。
 // 模板占位符（值替换，非注入执行）：
-//   {{.Key}} {{.Model}} {{.System}} {{.User}} {{.Prompt}}={{.User}}
-//   {{.MessagesJSON}}  消息数组 [{role,content}] 的 JSON 串
+//
+//	{{.Key}} {{.Model}} {{.System}} {{.User}} {{.Prompt}}={{.User}}
+//	{{.MessagesJSON}}  消息数组 [{role,content}] 的 JSON 串
+//
 // headers 值同样支持占位符展开（典型：Authorization: Bearer {{.Key}}）。
 func callCustomProvider(spec ProviderSpec, model string, msgs []Message, key, trace string) (string, Usage, error) {
 	c := spec.Custom
@@ -811,13 +812,13 @@ func callCustomProvider(spec ProviderSpec, model string, msgs []Message, key, tr
 	}
 	msgsJSON, _ := json.Marshal(msgs)
 	ctxVals := map[string]string{
-		"Key":           key,
-		"Model":         model,
-		"System":        strings.TrimSuffix(system, "\n"),
-		"User":          user,
-		"Prompt":        user,
-		"MessagesJSON":  string(msgsJSON),
-		"Trace":         trace,
+		"Key":          key,
+		"Model":        model,
+		"System":       strings.TrimSuffix(system, "\n"),
+		"User":         user,
+		"Prompt":       user,
+		"MessagesJSON": string(msgsJSON),
+		"Trace":        trace,
 	}
 	bodyBytes, err := buildCustomBody(c.Body, ctxVals)
 	if err != nil {

@@ -4,11 +4,11 @@ package main
 
 import (
 	"encoding/json"
-	"strings"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,10 +22,10 @@ func TestTier1CacheTTLClamp(t *testing.T) {
 		in   int
 		want time.Duration
 	}{
-		{0, 300 * time.Second},        // 未配置 → 默认 300
-		{10, 60 * time.Second},        // 过小 → 下限 60
-		{300, 300 * time.Second},      // 正常值原样
-		{99999, 3600 * time.Second},   // 过大 → 上限 3600
+		{0, 300 * time.Second},      // 未配置 → 默认 300
+		{10, 60 * time.Second},      // 过小 → 下限 60
+		{300, 300 * time.Second},    // 正常值原样
+		{99999, 3600 * time.Second}, // 过大 → 上限 3600
 	}
 	for _, c := range cases {
 		loadV3Config([]byte(fmt.Sprintf(`{"tier1":{"cacheTtlSeconds":%d}}`, c.in)))
@@ -66,10 +66,10 @@ func TestTier1AllowListed(t *testing.T) {
 			}
 		}
 		more := [][]string{
-			{"lspci", "-mm"},                    // 参数不全
-			{"dmidecode", "-t", "5"},            // 未允许的 type
-			{"cat", "/etc/passwd"},              // 白名单外文件
-			{"cat", "/proc/cpuinfo", "extra"},   // 参数多出
+			{"lspci", "-mm"},                  // 参数不全
+			{"dmidecode", "-t", "5"},          // 未允许的 type
+			{"cat", "/etc/passwd"},            // 白名单外文件
+			{"cat", "/proc/cpuinfo", "extra"}, // 参数多出
 		}
 		for _, argv := range more {
 			if tier1AllowListed("test", argv) {
@@ -229,4 +229,3 @@ func TestSidecarRejectBadManifest(t *testing.T) {
 		t.Fatal("缺 command 的 manifest 应被拒绝")
 	}
 }
-

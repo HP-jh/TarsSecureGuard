@@ -234,12 +234,12 @@ func handleUpdateStatus(w http.ResponseWriter, r *http.Request) {
 	current, _ := u.InstallMgr.ReadCurrent()
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"current":         "v" + version,
-		"stable_known":    stable,
-		"channel":         cc.Channel,
-		"install_root":    u.InstallMgr.Root,
-		"data_root":       u.DataMgr.Root,
-		"installed":       installed,
-		"active_version":  current,
+		"current":        "v" + version,
+		"stable_known":   stable,
+		"channel":        cc.Channel,
+		"install_root":   u.InstallMgr.Root,
+		"data_root":      u.DataMgr.Root,
+		"installed":      installed,
+		"active_version": current,
 	})
 }

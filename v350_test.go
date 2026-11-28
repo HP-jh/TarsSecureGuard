@@ -283,7 +283,7 @@ func TestV350APIHandlers(t *testing.T) {
 		t.Fatalf("dryRun 应 200, got %d body=%s", rec.Code, rec.Body.String())
 	}
 	var resp struct {
-		DryRun  bool                   `json:"dryRun"`
+		DryRun  bool                     `json:"dryRun"`
 		Changes []map[string]interface{} `json:"changes"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {

@@ -63,7 +63,7 @@ func TestV466HumanErrorMessages(t *testing.T) {
 	// 每个常见错误码都要给出可执行的下一步
 	for _, want := range []string{
 		"没有权限做这个操作", // 403
-		"操作太快啦",       // 429
+		"操作太快啦",     // 429
 		"网关内部出了点问题", // 5xx
 	} {
 		if !strings.Contains(s, want) {

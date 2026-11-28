@@ -49,9 +49,9 @@ type SharedInfoRecord struct {
 }
 
 var (
-	sharedInfoMu   sync.Mutex
-	sharedInfo     = map[string]SharedInfoRecord{} // id -> record
-	sharedInfoRev  int64
+	sharedInfoMu  sync.Mutex
+	sharedInfo    = map[string]SharedInfoRecord{} // id -> record
+	sharedInfoRev int64
 )
 
 const (

@@ -53,11 +53,11 @@ type V3Config struct {
 		Whitelist []string `json:"whitelist"` // 白名单 IP 不参与评分
 	} `json:"ipReputation"`
 	SemanticGuard struct {
-		Enabled      *bool  `json:"enabled"`       // 默认 true（security-core 静态 deny 不受此开关影响）
-		EngineURL    string `json:"engineUrl"`     // 本地 0.5B-1.5B 小模型引擎端点
-		FallbackMode string `json:"fallbackMode"`  // 仅接受 "block"（锦衣卫裁定 1）
-		GrayIPPerMin int    `json:"grayIpPerMin"`  // 灰区单 IP 上限，默认 5/分钟
-		CacheTTLMin  int    `json:"cacheTtlMin"`   // 指纹缓存 TTL，默认 60 分钟
+		Enabled      *bool  `json:"enabled"`      // 默认 true（security-core 静态 deny 不受此开关影响）
+		EngineURL    string `json:"engineUrl"`    // 本地 0.5B-1.5B 小模型引擎端点
+		FallbackMode string `json:"fallbackMode"` // 仅接受 "block"（锦衣卫裁定 1）
+		GrayIPPerMin int    `json:"grayIpPerMin"` // 灰区单 IP 上限，默认 5/分钟
+		CacheTTLMin  int    `json:"cacheTtlMin"`  // 指纹缓存 TTL，默认 60 分钟
 	} `json:"semanticGuard"`
 	Router struct {
 		EpsilonStart float64 `json:"epsilonStart"` // ε-greedy 初始探索率，默认 0.1
@@ -128,8 +128,8 @@ func setModuleState(id string, on bool) {
 // ===================== server 引用（L3 drain 用）=====================
 
 var (
-	srvMu    sync.Mutex
-	srvInst  *http.Server
+	srvMu   sync.Mutex
+	srvInst *http.Server
 )
 
 func registerServer(s *http.Server) {
@@ -158,9 +158,9 @@ func saveGuardState() {
 	dir := "state"
 	_ = os.MkdirAll(dir, 0o755)
 	st := map[string]interface{}{
-		"lastL3At":  guardL3At.Unix(),
-		"eco":       guardEco,
-		"savedAt":   time.Now().Unix(),
+		"lastL3At": guardL3At.Unix(),
+		"eco":      guardEco,
+		"savedAt":  time.Now().Unix(),
 	}
 	b, _ := json.Marshal(st)
 	_ = os.WriteFile(filepath.Join(dir, "guard.json"), b, 0o600)
@@ -184,8 +184,6 @@ func loadGuardState() {
 		}
 	}
 }
-
-
 
 // handleGuardStatus 资源守护器面板数据（UI 3.0 资源守护面板数据源）
 func handleGuardStatus(w http.ResponseWriter, r *http.Request) {

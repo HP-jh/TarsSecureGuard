@@ -18,8 +18,8 @@ type i18nSSEHub struct {
 }
 
 type i18nSSEEvent struct {
-	Type    string `json:"type"`    // "update" | "reload"
-	Lang    string `json:"lang"`    // "*" 表示全部
+	Type    string `json:"type"` // "update" | "reload"
+	Lang    string `json:"lang"` // "*" 表示全部
 	Version string `json:"version"`
 	TS      int64  `json:"ts"`
 }

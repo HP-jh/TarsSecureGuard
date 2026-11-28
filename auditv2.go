@@ -45,26 +45,26 @@ type AuditCfg struct {
 
 // AuditV2Entry 审计 v2 结构化条目（JSONL 一行一条）
 type AuditV2Entry struct {
-	Seq      int    `json:"seq"`                // 当日文件内单调递增（从 1 起）
-	Ts       string `json:"ts"`                 // RFC3339Nano
-	Action   string `json:"action"`             // 事件名（如 ACCESS_DENIED / GATEKEEPER_DENY）
-	Tenant   string `json:"tenant"`             // 租户 ID；全局事件为 "*"
-	Group    string `json:"group,omitempty"`    // 用户组（可空）
-	User     string `json:"user"`               // 操作者；系统事件为 "system"
-	IP       string `json:"ip,omitempty"`       // 来源 IP（可空）
-	Detail   string `json:"detail"`             // 详情（沿用既有 detail 文本）
-	Trace    string `json:"trace,omitempty"`    // 观测 trace id（可空）
-	PrevHash string `json:"prevHash"`           // 前一条 hash；当日首条为 64 个 "0"
-	Hash     string `json:"hash"`               // 本条 hash = SHA256(prevHash + 规范化JSON)
+	Seq      int    `json:"seq"`             // 当日文件内单调递增（从 1 起）
+	Ts       string `json:"ts"`              // RFC3339Nano
+	Action   string `json:"action"`          // 事件名（如 ACCESS_DENIED / GATEKEEPER_DENY）
+	Tenant   string `json:"tenant"`          // 租户 ID；全局事件为 "*"
+	Group    string `json:"group,omitempty"` // 用户组（可空）
+	User     string `json:"user"`            // 操作者；系统事件为 "system"
+	IP       string `json:"ip,omitempty"`    // 来源 IP（可空）
+	Detail   string `json:"detail"`          // 详情（沿用既有 detail 文本）
+	Trace    string `json:"trace,omitempty"` // 观测 trace id（可空）
+	PrevHash string `json:"prevHash"`        // 前一条 hash；当日首条为 64 个 "0"
+	Hash     string `json:"hash"`            // 本条 hash = SHA256(prevHash + 规范化JSON)
 }
 
 var (
-	auditV2Mu       sync.Mutex
-	auditV2Dir      string // audit/ 目录；空 = 不可用（降级：只写旧文本日志）
-	auditV2Day      string // 当前打开文件对应的日期（YYYY-MM-DD）
-	auditV2Seq      int    // 当日已写入的最大 seq
-	auditV2PrevHash string // 当日末条 hash（链头）
-	auditV2File     *os.File
+	auditV2Mu        sync.Mutex
+	auditV2Dir       string // audit/ 目录；空 = 不可用（降级：只写旧文本日志）
+	auditV2Day       string // 当前打开文件对应的日期（YYYY-MM-DD）
+	auditV2Seq       int    // 当日已写入的最大 seq
+	auditV2PrevHash  string // 当日末条 hash（链头）
+	auditV2File      *os.File
 	auditV2LastSweep time.Time
 )
 

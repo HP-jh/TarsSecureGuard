@@ -339,7 +339,7 @@ func handleV33Capabilities(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Model        string   `json:"model"`
 			Capabilities []string `json:"capabilities"` // null/空 = 清除覆盖
-			AutoReroute  *bool    `json:"autoReroute"`   // 单独传 = 切换自动改道开关
+			AutoReroute  *bool    `json:"autoReroute"`  // 单独传 = 切换自动改道开关
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {model, capabilities} 或 {autoReroute}"})

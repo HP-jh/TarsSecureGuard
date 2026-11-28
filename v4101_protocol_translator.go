@@ -154,9 +154,9 @@ func callAnthropicPassthrough(spec ProviderSpec, req AnthropicMessageRequest, r 
 		"model":   req.Model,
 		"content": content,
 		"usage": map[string]interface{}{
-			"input_tokens":               anthResp.Usage.InputTokens,
-			"output_tokens":              anthResp.Usage.OutputTokens,
-			"cache_read_input_tokens":    anthResp.Usage.CacheReadInputTokens,
+			"input_tokens":                anthResp.Usage.InputTokens,
+			"output_tokens":               anthResp.Usage.OutputTokens,
+			"cache_read_input_tokens":     anthResp.Usage.CacheReadInputTokens,
 			"cache_creation_input_tokens": anthResp.Usage.CacheCreationInputTokens,
 		},
 		"stop_reason": anthResp.StopReason,
@@ -300,5 +300,3 @@ func findProviderByProtocol(protocol string) (ProviderSpec, bool) {
 	}
 	return ProviderSpec{}, false
 }
-
-

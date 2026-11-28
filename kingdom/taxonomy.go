@@ -10,7 +10,7 @@ import (
 )
 
 // Rank 分类层级
- type Rank int
+type Rank int
 
 const (
 	RankKingdom Rank = iota // 界 — TSG系统
@@ -24,36 +24,44 @@ const (
 
 func (r Rank) String() string {
 	switch r {
-	case RankKingdom: return "界"
-	case RankPhylum:  return "门"
-	case RankClass:   return "纲"
-	case RankOrder:   return "目"
-	case RankFamily:  return "科"
-	case RankGenus:   return "属"
-	case RankSpecies: return "种"
-	default: return "未知"
+	case RankKingdom:
+		return "界"
+	case RankPhylum:
+		return "门"
+	case RankClass:
+		return "纲"
+	case RankOrder:
+		return "目"
+	case RankFamily:
+		return "科"
+	case RankGenus:
+		return "属"
+	case RankSpecies:
+		return "种"
+	default:
+		return "未知"
 	}
 }
 
 // Taxon 分类单元 — 每个模块/组件都是分类树中的一个节点
- type Taxon struct {
-	ID          string            `json:"id"`
-	Name        string            `json:"name"`
-	LatinName   string            `json:"latin"`
-	Rank        Rank              `json:"rank"`
-	ParentID    string            `json:"parent_id"`
-	Description string            `json:"description"`
-	Language    string            `json:"language"`    // go/python/powershell/node/c
-	Enabled     bool              `json:"enabled"`
-	Required    bool              `json:"required"`    // 用户不可关闭
-	UserChoice  bool              `json:"user_choice"` // 用户可自由选择开关
-	Meta        map[string]any    `json:"meta"`
-	Children    []*Taxon          `json:"children,omitempty"`
-	Handler     ModuleHandler     `json:"-"`
+type Taxon struct {
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	LatinName   string         `json:"latin"`
+	Rank        Rank           `json:"rank"`
+	ParentID    string         `json:"parent_id"`
+	Description string         `json:"description"`
+	Language    string         `json:"language"` // go/python/powershell/node/c
+	Enabled     bool           `json:"enabled"`
+	Required    bool           `json:"required"`    // 用户不可关闭
+	UserChoice  bool           `json:"user_choice"` // 用户可自由选择开关
+	Meta        map[string]any `json:"meta"`
+	Children    []*Taxon       `json:"children,omitempty"`
+	Handler     ModuleHandler  `json:"-"`
 }
 
 // ModuleHandler 模块处理器接口
- type ModuleHandler interface {
+type ModuleHandler interface {
 	Init(ctx context.Context, cfg map[string]any) error
 	Start(ctx context.Context) error
 	Stop(ctx context.Context) error
@@ -62,18 +70,18 @@ func (r Rank) String() string {
 }
 
 // ModuleStatus 模块运行状态
- type ModuleStatus struct {
-	State      string        `json:"state"`       // running/stopped/error
-	Since      time.Time     `json:"since"`
-	LastError  string        `json:"last_error,omitempty"`
-	Metrics    map[string]any `json:"metrics,omitempty"`
+type ModuleStatus struct {
+	State     string         `json:"state"` // running/stopped/error
+	Since     time.Time      `json:"since"`
+	LastError string         `json:"last_error,omitempty"`
+	Metrics   map[string]any `json:"metrics,omitempty"`
 }
 
 // Taxonomy 分类学树 — 整个TSG系统的分类架构
- type Taxonomy struct {
-	mu     sync.RWMutex
-	root   *Taxon
-	index  map[string]*Taxon // ID -> Taxon 快速索引
+type Taxonomy struct {
+	mu    sync.RWMutex
+	root  *Taxon
+	index map[string]*Taxon // ID -> Taxon 快速索引
 }
 
 // NewTaxonomy 创建新的分类学树

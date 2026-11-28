@@ -241,16 +241,16 @@ func handleV34Meter(w http.ResponseWriter, r *http.Request) {
 		rows = rows[:20]
 	}
 	writeJSON(w, map[string]interface{}{
-		"version":     version,
-		"today":       days[today],
-		"total":       &total,
-		"byDay":       days,
-		"byModel":     rows,
-		"recent":      recent,
-		"ringSize":    meterRingSize,
-		"slimSaved":   saved,
-		"slimCalls":   slimCalls,
-		"module":      moduleEnabledByID("tokenMeter"),
+		"version":   version,
+		"today":     days[today],
+		"total":     &total,
+		"byDay":     days,
+		"byModel":   rows,
+		"recent":    recent,
+		"ringSize":  meterRingSize,
+		"slimSaved": saved,
+		"slimCalls": slimCalls,
+		"module":    moduleEnabledByID("tokenMeter"),
 	})
 }
 

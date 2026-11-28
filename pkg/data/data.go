@@ -72,7 +72,7 @@ func (m *Manager) LogPath(name string) string {
 // CachePath returns data/cache/<name>.
 func (m *Manager) CachePath(name string) string {
 	return filepath.Join(m.Root, "cache", name)
-	}
+}
 
 // StatePath returns data/state/<name>.
 func (m *Manager) StatePath(name string) string {
@@ -93,7 +93,7 @@ func (m *Manager) BackupPath(name string) string {
 type InstallHistory struct {
 	Version   string    `json:"version"`
 	Timestamp time.Time `json:"timestamp"`
-	Action    string    `json:"action"` // install | switch | rollback
+	Action    string    `json:"action"`  // install | switch | rollback
 	Channel   string    `json:"channel"` // stable | beta
 }
 
@@ -136,9 +136,9 @@ func (m *Manager) Migrate() error {
 	upPath := m.ConfigPath("update.json")
 	if _, err := os.Stat(upPath); os.IsNotExist(err) {
 		def := map[string]interface{}{
-			"channel":      "stable",
-			"last_check":   time.Now().Format(time.RFC3339),
-			"auto_prompt":  true,
+			"channel":     "stable",
+			"last_check":  time.Now().Format(time.RFC3339),
+			"auto_prompt": true,
 		}
 		b, _ := json.MarshalIndent(def, "", "  ")
 		_ = os.WriteFile(upPath, b, 0644)

@@ -34,26 +34,26 @@ func resolveServerSettings() (addr string, ttl time.Duration) {
 func buildDemoRouter(ttl time.Duration) *assistant.ModelRouter {
 	router := assistant.NewModelRouter(ttl)
 	router.Register(&assistant.ProviderConfig{
-		Name:        "openai-gpt4",
-		BaseURL:     "https://api.openai.com/v1",
-		APIKey:      "sk-test",
-		Model:       "gpt-4o",
-		Weight:      1.0,
-		MaxRPM:      100,
+		Name:         "openai-gpt4",
+		BaseURL:      "https://api.openai.com/v1",
+		APIKey:       "sk-test",
+		Model:        "gpt-4o",
+		Weight:       1.0,
+		MaxRPM:       100,
 		Capabilities: []string{"chat", "vision", "tools"},
-		Healthy:     true,
-		LastCheck:   time.Now(),
+		Healthy:      true,
+		LastCheck:    time.Now(),
 	})
 	router.Register(&assistant.ProviderConfig{
-		Name:        "anthropic-claude",
-		BaseURL:     "https://api.anthropic.com/v1",
-		APIKey:      "sk-test2",
-		Model:       "claude-3-sonnet",
-		Weight:      0.8,
-		MaxRPM:      80,
+		Name:         "anthropic-claude",
+		BaseURL:      "https://api.anthropic.com/v1",
+		APIKey:       "sk-test2",
+		Model:        "claude-3-sonnet",
+		Weight:       0.8,
+		MaxRPM:       80,
 		Capabilities: []string{"chat", "tools"},
-		Healthy:     true,
-		LastCheck:   time.Now(),
+		Healthy:      true,
+		LastCheck:    time.Now(),
 	})
 	return router
 }
@@ -75,11 +75,11 @@ func buildDemoTools() *assistant.ToolRegistry {
 		return map[string]string{"user_id": "test", "role": "user"}, nil
 	})
 	registry.Register(&assistant.ToolDefinition{
-		Name:           "rotate_key",
-		Description:    "Rotate API key",
-		Dangerous:      true,
-		RequiredRBAC:   "admin",
-		Parameters:     json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}}}`),
+		Name:         "rotate_key",
+		Description:  "Rotate API key",
+		Dangerous:    true,
+		RequiredRBAC: "admin",
+		Parameters:   json.RawMessage(`{"type":"object","properties":{"name":{"type":"string"}}}`),
 	}, func(ctx context.Context, args map[string]interface{}) (interface{}, error) {
 		return map[string]string{"status": "rotated"}, nil
 	})

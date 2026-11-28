@@ -47,7 +47,6 @@ func directConfigSummary() map[string]interface{} {
 	}
 }
 
-
 // ========== v4.11.5 多智能体协作 ==========
 
 type AgentInfo struct {
@@ -87,9 +86,9 @@ func handleAgentList(w http.ResponseWriter, r *http.Request) {
 }
 
 type AgentTeamRequest struct {
-	Prompt  string   `json:"prompt"`
+	Prompt   string   `json:"prompt"`
 	AgentIDs []string `json:"agentIds"`
-	Model   string   `json:"model"`
+	Model    string   `json:"model"`
 }
 
 type AgentTeamResult struct {

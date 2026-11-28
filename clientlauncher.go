@@ -35,9 +35,10 @@ func scanLaunchClientFlag(args []string) bool {
 
 // detectDesktopClient 探测本地是否安装了 Tauri 桌面客户端
 // 各平台探测策略：
-//   Windows: 注册表 HKCU\Software\Classes\tsg 协议键
-//   macOS:   ~/Applications/TarsSecureGuard.app 或 /Applications/TarsSecureGuard.app
-//   Linux:   ~/.local/share/applications/tarssecureguard.desktop 或 /usr/share/applications/
+//
+//	Windows: 注册表 HKCU\Software\Classes\tsg 协议键
+//	macOS:   ~/Applications/TarsSecureGuard.app 或 /Applications/TarsSecureGuard.app
+//	Linux:   ~/.local/share/applications/tarssecureguard.desktop 或 /usr/share/applications/
 func detectDesktopClient() bool {
 	if clientInstalledCache != nil {
 		return *clientInstalledCache
@@ -120,9 +121,10 @@ func detectLinuxClient() bool {
 
 // launchDesktopClient 通过 tsg://open 协议调起本地客户端
 // 各平台调起方式：
-//   Windows: start tsg://open
-//   macOS:   open tsg://open
-//   Linux:   xdg-open tsg://open
+//
+//	Windows: start tsg://open
+//	macOS:   open tsg://open
+//	Linux:   xdg-open tsg://open
 func launchDesktopClient() bool {
 	url := "tsg://open"
 	var cmd *exec.Cmd
@@ -145,9 +147,9 @@ func launchDesktopClient() bool {
 
 // openBrowserOrClient v4.6.0 智能打开：优先本地客户端 → 回退浏览器
 // 逻辑：
-//   1. --launch-client 显式传入 → 尝试客户端 → 失败则浏览器
-//   2. 未传 --launch-client 但检测到客户端已安装 → 尝试客户端 → 失败则浏览器
-//   3. 未检测到客户端 → 直接浏览器
+//  1. --launch-client 显式传入 → 尝试客户端 → 失败则浏览器
+//  2. 未传 --launch-client 但检测到客户端已安装 → 尝试客户端 → 失败则浏览器
+//  3. 未检测到客户端 → 直接浏览器
 func openBrowserOrClient(targetURL string) {
 	tryClient := launchClient || detectDesktopClient()
 	if tryClient {

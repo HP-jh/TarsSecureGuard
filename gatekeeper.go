@@ -51,8 +51,8 @@ import (
 
 // GKRule 单条守门人规则
 type GKRule struct {
-	Tools       []string `json:"tools"`       // 工具名模式（尾部 * 通配）
-	Action      string   `json:"action"`      // allow | deny | confirm
+	Tools       []string `json:"tools"`  // 工具名模式（尾部 * 通配）
+	Action      string   `json:"action"` // allow | deny | confirm
 	Description string   `json:"description"`
 }
 
@@ -208,9 +208,9 @@ type gkPending struct {
 }
 
 var (
-	gkMu        sync.Mutex
-	gkPendings  = map[string]gkPending{}
-	gkRateWin   = map[string][]time.Time{} // user -> confirm-required 时间窗
+	gkMu       sync.Mutex
+	gkPendings = map[string]gkPending{}
+	gkRateWin  = map[string][]time.Time{} // user -> confirm-required 时间窗
 )
 
 const gkConfirmTTL = 60 * time.Second
@@ -318,10 +318,10 @@ func gkConsumeConfirm(token, user, tool, argsHash string) error {
 
 // gkConfirmationRequired 错误：需要二次确认（HTTP 层据此返回结构化确认要求）
 type gkConfirmationRequired struct {
-	Tool        string
-	Reason      string
-	Token       string
-	ExpiresAt   time.Time
+	Tool      string
+	Reason    string
+	Token     string
+	ExpiresAt time.Time
 }
 
 func (e *gkConfirmationRequired) Error() string {
@@ -424,7 +424,6 @@ func gatekeeperStatusView() map[string]interface{} {
 	}
 }
 
-
 // handleV322Status GET /api/admin/v322/status —— v3.2.2 治理层总览
 // （admin.read：共享记忆/信息规模 + 守门人 + OAuth + 审计 v2 状态，不泄密）
 func handleV322Status(w http.ResponseWriter, r *http.Request) {
@@ -453,11 +452,11 @@ func handleV322Status(w http.ResponseWriter, r *http.Request) {
 			"namespaces": smNS, "keys": smKeys,
 			"limits": map[string]int{"maxKeysPerNamespace": maxPerNS, "maxValueBytes": maxValue, "maxTotalKeys": maxTotal},
 		},
-		"sharedInfo":    map[string]interface{}{"records": siCount, "limit": siMaxRecords},
-		"contextPacks":  cpCount,
-		"gatekeeper":    gatekeeperStatusView(),
-		"oauth":         map[string]interface{}{"enabled": oauthConfig().Enabled, "ready": oauthReady(), "activeSessions": sessions},
-		"auditV2":       map[string]interface{}{"format": "JSONL+hashchain", "retentionDays": cfgAuditRetention(), "availableDates": auditV2ListDates()},
+		"sharedInfo":   map[string]interface{}{"records": siCount, "limit": siMaxRecords},
+		"contextPacks": cpCount,
+		"gatekeeper":   gatekeeperStatusView(),
+		"oauth":        map[string]interface{}{"enabled": oauthConfig().Enabled, "ready": oauthReady(), "activeSessions": sessions},
+		"auditV2":      map[string]interface{}{"format": "JSONL+hashchain", "retentionDays": cfgAuditRetention(), "availableDates": auditV2ListDates()},
 	})
 }
 

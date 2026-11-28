@@ -49,10 +49,10 @@ type ContextPackSection struct {
 
 // ContextPack 组装结果
 type ContextPack struct {
-	Text            string              `json:"text"`
+	Text            string               `json:"text"`
 	Sections        []ContextPackSection `json:"sections"`
-	EstimatedTokens int                 `json:"estimatedTokens"`
-	Topic           string              `json:"topic,omitempty"`
+	EstimatedTokens int                  `json:"estimatedTokens"`
+	Topic           string               `json:"topic,omitempty"`
 }
 
 const ctxDefaultMaxChars = 4096
@@ -152,8 +152,8 @@ type contextPackStore struct {
 }
 
 var (
-	ctxPackMu    sync.Mutex
-	ctxPacks     = map[string]contextPackStore{} // name -> pack
+	ctxPackMu sync.Mutex
+	ctxPacks  = map[string]contextPackStore{} // name -> pack
 )
 
 const ctxPackMaxCount = 100

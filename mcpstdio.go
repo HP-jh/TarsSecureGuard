@@ -58,7 +58,9 @@ func mcpToolList() []mcpToolDef {
 		}
 		return map[string]interface{}{"type": "object", "properties": props, "required": required}
 	}
-	str := func(desc string) map[string]interface{} { return map[string]interface{}{"type": "string", "description": desc} }
+	str := func(desc string) map[string]interface{} {
+		return map[string]interface{}{"type": "string", "description": desc}
+	}
 	msgArr := map[string]interface{}{
 		"type": "array",
 		"items": map[string]interface{}{
@@ -142,7 +144,7 @@ func mcpExecute(p mcpCallParams) (interface{}, *rpcError) {
 			auditLog("MCP_SEMANTIC_BLOCK", "mcp-stdio", fmt.Sprintf("fp=%s %s", dec.Fp, dec.Reason))
 			return map[string]interface{}{
 				"blocked": true, "reason": dec.Reason, "source": dec.Source,
-				"notice":  "内容被 TSG 安全护栏拦截：AI 判定只能加严，不可放宽",
+				"notice": "内容被 TSG 安全护栏拦截：AI 判定只能加严，不可放宽",
 			}, nil
 		}
 		content, backend, _, err := routeChatSmart(model, msgs, "user")
@@ -252,8 +254,8 @@ func handleMCPMethod(req rpcRequest) rpcResponse {
 		}
 		// MCP 工具结果包装为 content 数组（text 块）+ structuredContent
 		return rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]interface{}{
-			"content":            []map[string]interface{}{{"type": "text", "text": mcpResultText(result)}},
-			"structuredContent":  result,
+			"content":           []map[string]interface{}{{"type": "text", "text": mcpResultText(result)}},
+			"structuredContent": result,
 		}}
 	case "ping":
 		return rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]interface{}{}}

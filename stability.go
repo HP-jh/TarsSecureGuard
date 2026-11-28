@@ -26,9 +26,9 @@ import (
 
 // SafeCall 带 panic 恢复的通用包装
 type SafeCallResult struct {
-	Result interface{}
-	Err    error
-	Panic  interface{}
+	Result   interface{}
+	Err      error
+	Panic    interface{}
 	Duration time.Duration
 }
 
@@ -75,9 +75,6 @@ func ModuleBoundary(name string, next http.HandlerFunc) http.HandlerFunc {
 
 // ===================== 2. 超时与重试 =====================
 
-
-
-
 // ===================== 3. 降级策略 =====================
 
 // FallbackChain 降级链：主逻辑 -> 备选1 -> 备选2 -> 默认值
@@ -122,8 +119,8 @@ type SimpleCache struct {
 }
 
 type cacheItem struct {
-	value      interface{}
-	expiresAt  time.Time
+	value       interface{}
+	expiresAt   time.Time
 	accessCount int64
 }
 
@@ -187,9 +184,9 @@ var hotPathCache *SimpleCache
 
 // HotConstants 预计算的热点常量（启动时从 config 计算一次，运行期只读）
 type HotConstants struct {
-	APIKeyHash       string
-	WAFEnabled       bool
-	AuditEnabled     bool
+	APIKeyHash   string
+	WAFEnabled   bool
+	AuditEnabled bool
 }
 
 var hotConst HotConstants
@@ -200,9 +197,9 @@ func RefreshHotConstants() {
 	defer cfgMu.RUnlock()
 
 	hotConst = HotConstants{
-		APIKeyHash:     hashContent(cfg.Security.APIKey),
-		WAFEnabled:     cfg.Security.WAFEnabled,
-		AuditEnabled:   cfg.Security.AuditLogEnabled,
+		APIKeyHash:   hashContent(cfg.Security.APIKey),
+		WAFEnabled:   cfg.Security.WAFEnabled,
+		AuditEnabled: cfg.Security.AuditLogEnabled,
 	}
 }
 

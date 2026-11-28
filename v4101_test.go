@@ -22,10 +22,10 @@ func TestResolveModelAlias(t *testing.T) {
 	initModelAliases()
 
 	cases := []struct {
-		input    string
-		wantT    string
-		wantPID  string
-		wantOk   bool
+		input   string
+		wantT   string
+		wantPID string
+		wantOk  bool
 	}{
 		{"c37", "claude-3-7-sonnet-20250219", "anthropic", true},
 		{"C37", "claude-3-7-sonnet-20250219", "anthropic", true}, // 大小写不敏感
@@ -54,9 +54,9 @@ func TestResolveModelAlias(t *testing.T) {
 
 func TestResolveModelByPrefix(t *testing.T) {
 	cases := []struct {
-		model       string
-		wantPID     string
-		wantProto   string
+		model     string
+		wantPID   string
+		wantProto string
 	}{
 		{"claude-3-sonnet", "anthropic", "anthropic"},
 		{"gemini-1.5-pro", "gemini", "gemini"},
@@ -86,10 +86,10 @@ func TestExpandModelAlias(t *testing.T) {
 	initModelAliases()
 
 	cases := []struct {
-		input      string
-		wantModel  string
-		wantPID    string
-		wantProto  string
+		input     string
+		wantModel string
+		wantPID   string
+		wantProto string
 	}{
 		{"c37", "claude-3-7-sonnet-20250219", "anthropic", ""},
 		{"anthropic/claude-3", "anthropic/claude-3", "", ""},
@@ -159,10 +159,10 @@ func TestStickyRouterProbeSuccessRecover(t *testing.T) {
 
 	// 构造 fallback 状态
 	sr.entries[dk] = &stickyEntry{
-		mode:            stickyFallback,
+		mode:              stickyFallback,
 		stickyFallbackKey: "idx:1",
-		probeBackoffSec: stickyInitialBackoffSec,
-		lastProbe:       time.Now().Add(-time.Hour),
+		probeBackoffSec:   stickyInitialBackoffSec,
+		lastProbe:         time.Now().Add(-time.Hour),
 	}
 
 	// select 触发 probe
@@ -185,10 +185,10 @@ func TestStickyRouterProbeFailBackoff(t *testing.T) {
 	preferred := "idx:0"
 
 	sr.entries[dk] = &stickyEntry{
-		mode:            stickyFallback,
+		mode:              stickyFallback,
 		stickyFallbackKey: "idx:1",
-		probeBackoffSec: 30,
-		lastProbe:       time.Now().Add(-time.Hour),
+		probeBackoffSec:   30,
+		lastProbe:         time.Now().Add(-time.Hour),
 	}
 
 	_, isProbe := sr.selectSticky(dk, cands, preferred)

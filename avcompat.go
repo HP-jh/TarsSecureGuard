@@ -21,17 +21,17 @@ import (
 
 // AVCompatStatus 安全软件兼容状态
 type AVCompatStatus struct {
-	Platform           string   `json:"platform"`
-	DetectedAVs        []string `json:"detectedAVs"`
-	DefenderExcluded   bool     `json:"defenderExcluded"`
-	TrustedRegistered  bool     `json:"trustedRegistered"`
-	Recommendations    []string `json:"recommendations"`
-	SelfPath           string   `json:"selfPath"`
+	Platform          string   `json:"platform"`
+	DetectedAVs       []string `json:"detectedAVs"`
+	DefenderExcluded  bool     `json:"defenderExcluded"`
+	TrustedRegistered bool     `json:"trustedRegistered"`
+	Recommendations   []string `json:"recommendations"`
+	SelfPath          string   `json:"selfPath"`
 }
 
 var (
-	avCompatMu      sync.RWMutex
-	avCompatCache   *AVCompatStatus
+	avCompatMu    sync.RWMutex
+	avCompatCache *AVCompatStatus
 )
 
 // initAVCompat 初始化安全软件兼容模块

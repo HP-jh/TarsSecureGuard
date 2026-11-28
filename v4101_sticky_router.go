@@ -16,10 +16,10 @@ import (
 )
 
 const (
-	stickyProbeTriggerCount = 5               // fallback 连续成功 N 次后触发探测
-	stickyInitialBackoffSec = 30              // 首次探测退避 30s
-	stickyMaxBackoffSec     = 600             // 最大退避 600s
-	stickyMaxEntries        = 1024            // 内存条目上限
+	stickyProbeTriggerCount = 5    // fallback 连续成功 N 次后触发探测
+	stickyInitialBackoffSec = 30   // 首次探测退避 30s
+	stickyMaxBackoffSec     = 600  // 最大退避 600s
+	stickyMaxEntries        = 1024 // 内存条目上限
 )
 
 type stickyMode int
@@ -190,11 +190,11 @@ func (sr *StickyRouter) Snapshot() map[string]map[string]interface{} {
 			mode = "fallback"
 		}
 		out[k] = map[string]interface{}{
-			"mode":                  mode,
-			"stickyFallbackKey":     e.stickyFallbackKey,
-			"consecutiveSuccesses":  e.consecutiveSuccesses,
-			"lastProbe":             e.lastProbe.Format(time.RFC3339),
-			"probeBackoffSec":       e.probeBackoffSec,
+			"mode":                 mode,
+			"stickyFallbackKey":    e.stickyFallbackKey,
+			"consecutiveSuccesses": e.consecutiveSuccesses,
+			"lastProbe":            e.lastProbe.Format(time.RFC3339),
+			"probeBackoffSec":      e.probeBackoffSec,
 		}
 	}
 	return out

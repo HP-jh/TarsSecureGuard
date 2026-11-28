@@ -17,9 +17,9 @@ import (
 type V4101Config struct {
 	ModelAliases []ModelAlias `json:"modelAliases"` // 模型别名表
 	StickyRouter struct {
-		Enabled      bool `json:"enabled"`      // 默认 true
-		PersistSec   int  `json:"persistSec"`   // 状态持久化间隔，默认 60
-		MaxEntries   int  `json:"maxEntries"`   // 内存上限，默认 1024
+		Enabled    bool `json:"enabled"`    // 默认 true
+		PersistSec int  `json:"persistSec"` // 状态持久化间隔，默认 60
+		MaxEntries int  `json:"maxEntries"` // 内存上限，默认 1024
 	} `json:"stickyRouter"`
 }
 
@@ -515,9 +515,9 @@ func setJSONPath(root map[string]interface{}, path string, value interface{}) {
 // 采用轮询 + 文件内容哈希的方式监听 config.json 变化（不引入外部依赖），
 // 检测到变化且文件可完整解析时自动调用 loadConfig 重载，无需重启服务。
 
-var lastCfgHash string   // 上次加载时 config.json 的 SHA-256 指纹
-var prevCfgJSON []byte   // 热重载前一份合法配置的 JSON 快照（供回滚）
-var prevCfgHash string   // 回滚基线的指纹
+var lastCfgHash string // 上次加载时 config.json 的 SHA-256 指纹
+var prevCfgJSON []byte // 热重载前一份合法配置的 JSON 快照（供回滚）
+var prevCfgHash string // 回滚基线的指纹
 
 // configHash 计算配置文件的 SHA-256 指纹；读取失败返回空串
 func configHash() string {

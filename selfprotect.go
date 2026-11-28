@@ -48,10 +48,10 @@ func detectAdminPrivileges() bool {
 
 // SelfProtectStatus 返回保护状态供 API 使用
 type SelfProtectStatus struct {
-	Active       bool   `json:"active"`
-	IsAdmin      bool   `json:"isAdmin"`
-	CanSignalShutdown bool `json:"canSignalShutdown"`
-	Message      string `json:"message"`
+	Active            bool   `json:"active"`
+	IsAdmin           bool   `json:"isAdmin"`
+	CanSignalShutdown bool   `json:"canSignalShutdown"`
+	Message           string `json:"message"`
 }
 
 func getSelfProtectStatus() SelfProtectStatus {

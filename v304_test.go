@@ -13,9 +13,9 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
-	"time"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ===================== RBAC 权限矩阵 100% 覆盖 =====================
@@ -220,8 +220,8 @@ func mkTenants() TenantsCfg {
 		Tenants: []TenantCfg{
 			{
 				ID: "team-a", Name: "团队A", Enabled: &on,
-				Quota:  TenantQuota{TokensPerDay: 500000, TokensPerUserPerDay: 50000, TokensPerGroupPerDay: 200000},
-				Router: TenantRouter{PreferredBackends: []string{"llama", "ollama"}},
+				Quota:     TenantQuota{TokensPerDay: 500000, TokensPerUserPerDay: 50000, TokensPerGroupPerDay: 200000},
+				Router:    TenantRouter{PreferredBackends: []string{"llama", "ollama"}},
 				RateLimit: TenantRateLimit{ChatPerMin: 30},
 				Groups: []GroupCfg{
 					{ID: "g-core", Name: "核心组", Quota: &TenantQuota{TokensPerDay: 200000}, Router: &TenantRouter{PreferredBackends: []string{"ollama"}}},
@@ -486,7 +486,6 @@ func TestWLValidateFileRoots(t *testing.T) {
 		}
 	}
 }
-
 
 // ===================== gatewayMiddleware 全链路（多租户身份）=====================
 

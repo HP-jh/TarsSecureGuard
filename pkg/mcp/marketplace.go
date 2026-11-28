@@ -186,9 +186,9 @@ func (mp *Marketplace) HandleCheckAll(w http.ResponseWriter, r *http.Request) {
 		u := update.NewUpdater("v"+cfg.Version, parts[0], parts[1], mp.install.Root, mp.data.Root)
 		res := u.Check()
 		results = append(results, map[string]string{
-			"name":    in.Name,
-			"current": cfg.Version,
-			"latest":  res.Latest,
+			"name":      in.Name,
+			"current":   cfg.Version,
+			"latest":    res.Latest,
 			"hasUpdate": fmt.Sprintf("%v", res.HasUpdate),
 		})
 	}

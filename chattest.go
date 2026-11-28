@@ -16,13 +16,13 @@ type ChatTestRequest struct {
 }
 
 type ChatTestResult struct {
-	Content   string        `json:"content"`
-	Backend   string        `json:"backend"`
-	Usage     Usage         `json:"usage"`
-	LatencyMs int64         `json:"latencyMs"`
-	Status    string        `json:"status"`
-	Error     string        `json:"error,omitempty"`
-	Timestamp time.Time     `json:"timestamp"`
+	Content   string    `json:"content"`
+	Backend   string    `json:"backend"`
+	Usage     Usage     `json:"usage"`
+	LatencyMs int64     `json:"latencyMs"`
+	Status    string    `json:"status"`
+	Error     string    `json:"error,omitempty"`
+	Timestamp time.Time `json:"timestamp"`
 }
 
 func handleChatTest(w http.ResponseWriter, r *http.Request) {

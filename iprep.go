@@ -23,11 +23,11 @@ import (
 )
 
 type ipRepEntry struct {
-	Score        float64   `json:"score"`
-	LastPenalty  time.Time `json:"lastPenalty"`
-	BannedAt     time.Time `json:"bannedAt"`
-	Last404Win   time.Time `json:"last404Win"`   // 404 突发扣分窗口（每分钟至多一次）
-	AnomalyMark  time.Time `json:"anomalyMark"`  // NAT 异常标记时间
+	Score        float64         `json:"score"`
+	LastPenalty  time.Time       `json:"lastPenalty"`
+	BannedAt     time.Time       `json:"bannedAt"`
+	Last404Win   time.Time       `json:"last404Win"`  // 404 突发扣分窗口（每分钟至多一次）
+	AnomalyMark  time.Time       `json:"anomalyMark"` // NAT 异常标记时间
 	distinctSrcs map[string]bool // 触发扣分的来源用户集合（NAT 识别用，不持久化）
 	wafRules     map[string]bool // 命中过的 WAF 规则名（防单规则重复命中即封禁）
 	FirstPenalty time.Time       // 首次扣分时间（用于时间窗判定）
@@ -116,7 +116,7 @@ func ipRepPenalty(ip string, delta float64, source string, detail string) {
 	if score < 40 {
 		canBan := source != "waf" || wafRuleCount >= 2 || time.Since(firstPenalty) > 60*time.Second
 		if canBan {
-			firewallBanIP(ip) // passive 档为 no-op；dynamic-ban/os-link 生效
+			firewallBanIP(ip)      // passive 档为 no-op；dynamic-ban/os-link 生效
 			firewallBanIPExtra(ip) // 二倍时长（见 firewalldriver 扩展；不支持则等效单次）
 			auditLog("IP_REPUTATION_BAN", "system", "ip="+ip+" score<40 已联动防火墙封禁（banDuration×2）；WAF 规则多样性="+fmt.Sprintf("%d", wafRuleCount))
 		}

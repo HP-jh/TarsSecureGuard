@@ -138,8 +138,8 @@ func (m *MTLSManager) loadOrBootstrap() error {
 	}
 
 	clientTLS := &tls.Config{
-		MinVersion:         tls.VersionTLS13,
-		InsecureSkipVerify: m.cfg.InsecureSkipVerify,
+		MinVersion:             tls.VersionTLS13,
+		InsecureSkipVerify:     m.cfg.InsecureSkipVerify,
 		SessionTicketsDisabled: !m.cfg.SessionTickets,
 	}
 
@@ -202,12 +202,12 @@ func generateCA(commonName string) (certPEM, keyPEM []byte, err error) {
 		return nil, nil, err
 	}
 	template := x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: commonName},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(365 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
-		IsCA:         true,
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: commonName},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(365 * 24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
+		IsCA:                  true,
 		BasicConstraintsValid: true,
 	}
 	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &priv.PublicKey, priv)

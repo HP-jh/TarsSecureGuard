@@ -22,16 +22,16 @@ import (
 
 // LMEvalEntry lm-eval-harness 边车产出的单模型评测条目
 type LMEvalEntry struct {
-	Model   string  `json:"model"`           // 模型名（与 TSG 模型注册名对齐）
-	Taskset string  `json:"taskset"`         // 任务集名（如 cn_ceval_mini）
-	AccAvg  float64 `json:"acc_avg"`         // 平均准确率（0-1）
-	Note    string  `json:"note,omitempty"`  // 边车备注
+	Model   string  `json:"model"`          // 模型名（与 TSG 模型注册名对齐）
+	Taskset string  `json:"taskset"`        // 任务集名（如 cn_ceval_mini）
+	AccAvg  float64 `json:"acc_avg"`        // 平均准确率（0-1）
+	Note    string  `json:"note,omitempty"` // 边车备注
 }
 
 var (
-	sbMu      sync.Mutex
-	sbLMEval  = map[string]LMEvalEntry{} // model -> entry
-	sbLoaded  bool
+	sbMu     sync.Mutex
+	sbLMEval = map[string]LMEvalEntry{} // model -> entry
+	sbLoaded bool
 )
 
 const sbImportFile = "scoreboard/lmeval_results.json"
@@ -94,21 +94,31 @@ func sbFused(arm *rtArm, model string) map[string]interface{} {
 		relative = true
 	}
 	return map[string]interface{}{
-		"model":       model,
+		"model":        model,
 		"runtimeScore": round2(rt),
-		"calls":       calls,
-		"successes":   armSuccesses(arm),
-		"avgLatMs":    round2(armLat(arm)),
-		"lmevalScore": map[string]interface{}{"present": hasLM, "accAvg": round2(lm.AccAvg), "taskset": lm.Taskset, "relative": true},
-		"fusedScore":  round2(fused),
-		"fusedBasis":  map[bool]string{true: "runtime×0.6 + lm-eval(相对参考)×0.4", false: "仅运行时分（无离线评测数据）"}[hasLM],
-		"relativeRef": relative,
+		"calls":        calls,
+		"successes":    armSuccesses(arm),
+		"avgLatMs":     round2(armLat(arm)),
+		"lmevalScore":  map[string]interface{}{"present": hasLM, "accAvg": round2(lm.AccAvg), "taskset": lm.Taskset, "relative": true},
+		"fusedScore":   round2(fused),
+		"fusedBasis":   map[bool]string{true: "runtime×0.6 + lm-eval(相对参考)×0.4", false: "仅运行时分（无离线评测数据）"}[hasLM],
+		"relativeRef":  relative,
 	}
 }
 
-func armSuccesses(a *rtArm) uint64 { if a == nil { return 0 }; return a.Successes }
-func armLat(a *rtArm) float64     { if a == nil { return 0 }; return a.AvgLatMs }
-func round2(f float64) float64    { return float64(int(f*100+0.5)) / 100 }
+func armSuccesses(a *rtArm) uint64 {
+	if a == nil {
+		return 0
+	}
+	return a.Successes
+}
+func armLat(a *rtArm) float64 {
+	if a == nil {
+		return 0
+	}
+	return a.AvgLatMs
+}
+func round2(f float64) float64 { return float64(int(f*100+0.5)) / 100 }
 
 // ===================== 管理端点 =====================
 

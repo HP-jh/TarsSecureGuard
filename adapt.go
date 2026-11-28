@@ -208,11 +208,11 @@ func profileChanges(target map[string]bool) []map[string]interface{} {
 // adaptiveSuggestion 一条可执行（或纯提示）的自适应建议
 type adaptiveSuggestion struct {
 	ID       string `json:"id"`
-	Kind     string `json:"kind"`   // eco | module-off | module-on | info
+	Kind     string `json:"kind"` // eco | module-off | module-on | info
 	Title    string `json:"title"`
 	Detail   string `json:"detail"`
 	ModuleID string `json:"moduleId,omitempty"` // kind=module-* 时的目标模块
-	Apply    bool   `json:"apply"`               // 是否可一键应用
+	Apply    bool   `json:"apply"`              // 是否可一键应用
 }
 
 // adaptiveSuggestions 生成当前建议列表（纯函数式：不改任何状态）
@@ -226,7 +226,7 @@ func adaptiveSuggestions() []adaptiveSuggestion {
 	if hw.Grade == "D" && !ecoActive() {
 		out = append(out, adaptiveSuggestion{
 			ID: "eco-on", Kind: "eco", Apply: true,
-			Title: "启用 eco 省资源档",
+			Title:  "启用 eco 省资源档",
 			Detail: fmt.Sprintf("硬件评估 D 档（总分 %d/100）：建议启用 eco 档（GOMEMLIMIT 收紧至 128MB 软上限，高耗模块收紧）。", hw.Scores.Total),
 		})
 	}
@@ -254,7 +254,7 @@ func adaptiveSuggestions() []adaptiveSuggestion {
 			if s, ok := usage[m.ID]; ok && s.Calls == 0 {
 				out = append(out, adaptiveSuggestion{
 					ID: "mod-off-" + m.ID, Kind: "module-off", Apply: true, ModuleID: m.ID,
-					Title: fmt.Sprintf("关闭闲置模块 %s（%s）", m.Name, m.ID),
+					Title:  fmt.Sprintf("关闭闲置模块 %s（%s）", m.Name, m.ID),
 					Detail: fmt.Sprintf("该模块自启动（%s）以来从未被调用，且无其它开启中的模块依赖它，关闭可省资源、缩小攻击面。", fmtDur(uptime)),
 				})
 			}
@@ -267,7 +267,7 @@ func adaptiveSuggestions() []adaptiveSuggestion {
 		if lm := getLocalModelList(); len(lm) > 0 {
 			out = append(out, adaptiveSuggestion{
 				ID: "mod-on-autoStartModel", Kind: "module-on", Apply: true, ModuleID: "autoStartModel",
-				Title: "开启「启动自动拉起本地模型」",
+				Title:  "开启「启动自动拉起本地模型」",
 				Detail: fmt.Sprintf("硬件 %s 档且已发现 %d 个本地模型：开启后网关启动 2 秒自动拉起默认模型，省去手动启动。", hw.Grade, len(lm)),
 			})
 		}
@@ -278,7 +278,7 @@ func adaptiveSuggestions() []adaptiveSuggestion {
 		if lm := getLocalModelList(); len(lm) > 0 {
 			out = append(out, adaptiveSuggestion{
 				ID: "local-first", Kind: "info", Apply: false,
-				Title: fmt.Sprintf("云端调用成本已达 $%.2f，建议本地优先", total),
+				Title:  fmt.Sprintf("云端调用成本已达 $%.2f，建议本地优先", total),
 				Detail: fmt.Sprintf("已发现 %d 个本地模型；高频 / 长文本任务改走本地可显著降本（Token 测量器页可对比单次成本）。", len(lm)),
 			})
 		}
@@ -419,13 +419,13 @@ func handleV35Profile(w http.ResponseWriter, r *http.Request) {
 			current[m.ID] = moduleEnabledByID(m.ID)
 		}
 		writeJSON(w, map[string]interface{}{
-			"version":        version,
-			"builtin":        builtin,
-			"custom":         custom,
-			"current":        current,
-			"uiMode":         uiMode(),
-			"moduleUsage":    moduleUsageSnapshot(),
-			"uptimeSeconds":  int(time.Since(startTime).Seconds()),
+			"version":       version,
+			"builtin":       builtin,
+			"custom":        custom,
+			"current":       current,
+			"uiMode":        uiMode(),
+			"moduleUsage":   moduleUsageSnapshot(),
+			"uptimeSeconds": int(time.Since(startTime).Seconds()),
 		})
 		return
 	case http.MethodPost:

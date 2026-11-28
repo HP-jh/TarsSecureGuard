@@ -108,11 +108,11 @@ type sidecarRejected struct {
 }
 
 var (
-	hubMu         sync.Mutex
-	hubMods       = map[string]*sidecarModule{}
-	hubRejected   = map[string]sidecarRejected{}
-	hubRejectedK  = map[string]string{} // 拒绝审计去重：id -> changeKey
-	hubCtx        context.Context
+	hubMu        sync.Mutex
+	hubMods      = map[string]*sidecarModule{}
+	hubRejected  = map[string]sidecarRejected{}
+	hubRejectedK = map[string]string{} // 拒绝审计去重：id -> changeKey
+	hubCtx       context.Context
 )
 
 func sidecarHubDir() string { return filepath.Join(filepath.Dir(configPath), "modules.d") }
@@ -769,7 +769,7 @@ func handleSidecarProxy(w http.ResponseWriter, r *http.Request) {
 			req.Header.Del("Authorization")
 			req.Header.Del("X-API-Key")
 		},
-		Transport: m.httpc.Transport,
+		Transport:     m.httpc.Transport,
 		FlushInterval: -1, // 流式响应直通
 		ErrorHandler: func(rw http.ResponseWriter, req *http.Request, err error) {
 			auditLog("SIDECAR_PROXY_ERROR", "sidecarHub", fmt.Sprintf("模块 %s 代理失败: %v", id, err))

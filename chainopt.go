@@ -119,10 +119,10 @@ func applyHintsToChatBody(body map[string]interface{}, hints ChatOptHints) {
 // ===================== 资源监控与降载 =====================
 
 var (
-	optFailCount   int64 // 最近失败计数（滑动窗口）
-	optFailWindow  = time.Minute
+	optFailCount     int64 // 最近失败计数（滑动窗口）
+	optFailWindow    = time.Minute
 	optFailLastReset time.Time
-	optFailMu      sync.Mutex
+	optFailMu        sync.Mutex
 )
 
 // recordOptFail 记录调用链失败，用于触发降载
@@ -155,15 +155,15 @@ func handleV38ChainOptStatus(w http.ResponseWriter, r *http.Request) {
 	p := currentPersona()
 	hints := currentChatHints()
 	writeJSON(w, map[string]interface{}{
-		"persona":        p.ID,
-		"hints":          hints,
+		"persona": p.ID,
+		"hints":   hints,
 		"resource": map[string]interface{}{
 			"maxConcurrent":  p.ResourceStrategy.MaxConcurrent,
 			"cachePriority":  p.ResourceStrategy.CachePriority,
 			"lowPowerMode":   p.ResourceStrategy.LowPowerMode,
 			"stabilityFirst": p.ResourceStrategy.StabilityFirst,
 		},
-		"throttle": shouldThrottle(),
+		"throttle":  shouldThrottle(),
 		"failCount": atomic.LoadInt64(&optFailCount),
 	})
 }

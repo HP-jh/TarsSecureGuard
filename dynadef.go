@@ -25,12 +25,12 @@ import (
 
 // DynadefConfig 动态防护配置
 type DynadefConfig struct {
-	Enabled          bool            `json:"enabled"`
-	ShadowRules      []ShadowRule    `json:"shadow_rules"`
-	HoneyTokens      HoneyTokenCfg   `json:"honey_tokens"`
-	DecodePerturb    DecodePerturbCfg `json:"decode_perturb"`
-	HoneypotRoutes   []string        `json:"honeypot_routes"`
-	HoneypotDelay    time.Duration   `json:"honeypot_delay"`
+	Enabled        bool             `json:"enabled"`
+	ShadowRules    []ShadowRule     `json:"shadow_rules"`
+	HoneyTokens    HoneyTokenCfg    `json:"honey_tokens"`
+	DecodePerturb  DecodePerturbCfg `json:"decode_perturb"`
+	HoneypotRoutes []string         `json:"honeypot_routes"`
+	HoneypotDelay  time.Duration    `json:"honeypot_delay"`
 }
 
 // ShadowRule 影子规则（只记录不阻断）
@@ -69,11 +69,11 @@ type DynadefEngine struct {
 	cfg DynadefConfig
 	mu  sync.RWMutex
 
-	shadowHits      map[string]*int64 // 规则 ID -> 命中计数
-	shadowFPs       map[string]*int64
-	honeyTokenSet   map[string]bool   // 已发出的蜜令牌
-	decodeAttempts  int64
-	honeypotHits    int64
+	shadowHits     map[string]*int64 // 规则 ID -> 命中计数
+	shadowFPs      map[string]*int64
+	honeyTokenSet  map[string]bool // 已发出的蜜令牌
+	decodeAttempts int64
+	honeypotHits   int64
 }
 
 func initDynadef(cfg DynadefConfig) *DynadefEngine {
@@ -282,7 +282,6 @@ func (d *DynadefEngine) handleHoneypot(w http.ResponseWriter, r *http.Request) {
 }
 
 // ===================== 中间件集成 =====================
-
 
 // readBodyString 读取请求体供影子流水线/解码扰动使用。
 // v4.3.1 修复：此前为避免消费 body 直接返回 RawQuery，导致两层扫描都看不见

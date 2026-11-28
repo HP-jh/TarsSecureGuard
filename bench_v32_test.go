@@ -124,8 +124,9 @@ func TestBenchOutboundV32(t *testing.T) {
 }
 
 // 场景 B：响应缓存命中率——两个口径都测，如实报告：
-//   B1 混合负载（60% 重复请求、200 模板池）：命中率上限受负载结构限制
-//   B2 模板型负载（70% 重复请求、150 模板池）：网关典型场景（系统提示词/常用模板复用）
+//
+//	B1 混合负载（60% 重复请求、200 模板池）：命中率上限受负载结构限制
+//	B2 模板型负载（70% 重复请求、150 模板池）：网关典型场景（系统提示词/常用模板复用）
 func TestBenchCacheHit(t *testing.T) {
 	srv, spec, restore := v32BenchSetup(t)
 	defer srv.Close()

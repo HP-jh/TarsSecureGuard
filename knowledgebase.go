@@ -25,10 +25,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"net/http"
 	"sync"
 	"time"
 )
@@ -37,29 +37,34 @@ import (
 type KnowledgeLevel int
 
 const (
-	LevelPublic     KnowledgeLevel = 0 // L0 公开
-	LevelInternal   KnowledgeLevel = 1 // L1 内部
-	LevelSensitive  KnowledgeLevel = 2 // L2 敏感
+	LevelPublic       KnowledgeLevel = 0 // L0 公开
+	LevelInternal     KnowledgeLevel = 1 // L1 内部
+	LevelSensitive    KnowledgeLevel = 2 // L2 敏感
 	LevelConfidential KnowledgeLevel = 3 // L3 机密
 )
 
 func (l KnowledgeLevel) String() string {
 	switch l {
-	case LevelPublic:     return "public"
-	case LevelInternal:   return "internal"
-	case LevelSensitive:  return "sensitive"
-	case LevelConfidential: return "confidential"
-	default:              return "unknown"
+	case LevelPublic:
+		return "public"
+	case LevelInternal:
+		return "internal"
+	case LevelSensitive:
+		return "sensitive"
+	case LevelConfidential:
+		return "confidential"
+	default:
+		return "unknown"
 	}
 }
 
 // KnowledgeEntry 单条知识库条目
 type KnowledgeEntry struct {
 	ID          string                 `json:"id"`
-	Category    string                 `json:"category"`     // 分类：protocol/waf/pii/semantic/policy/persona/extender
+	Category    string                 `json:"category"` // 分类：protocol/waf/pii/semantic/policy/persona/extender
 	Name        string                 `json:"name"`
 	Level       KnowledgeLevel         `json:"level"`
-	Content     string                 `json:"content"`      // 明文内容（内存中），存盘时按 Level 加密
+	Content     string                 `json:"content"` // 明文内容（内存中），存盘时按 Level 加密
 	Tags        []string               `json:"tags"`
 	Meta        map[string]interface{} `json:"meta"`
 	CreatedAt   time.Time              `json:"created_at"`
@@ -71,9 +76,9 @@ type KnowledgeEntry struct {
 
 // KnowledgeBase 知识库管理器
 type KnowledgeBase struct {
-	mu       sync.RWMutex
-	entries  map[string]*KnowledgeEntry
-	dir      string
+	mu      sync.RWMutex
+	entries map[string]*KnowledgeEntry
+	dir     string
 
 	systemKey []byte // L1 系统密钥（从 cfg 派生或环境变量）
 	userKey   []byte // L2/L3 用户自管密钥（运行时注入，不持久化）
@@ -82,22 +87,22 @@ type KnowledgeBase struct {
 
 // BackupConfig 云端备份配置
 type BackupConfig struct {
-	Enabled      bool          `json:"enabled"`
-	Interval     time.Duration `json:"interval"`      // 备份间隔
-	MinLevel     KnowledgeLevel `json:"min_level"`    // 最低备份等级（>=该等级才备份）
-	LastBackupAt time.Time     `json:"last_backup_at"`
-	BackupPath   string        `json:"backup_path"`   // 本地暂存路径
+	Enabled      bool           `json:"enabled"`
+	Interval     time.Duration  `json:"interval"`  // 备份间隔
+	MinLevel     KnowledgeLevel `json:"min_level"` // 最低备份等级（>=该等级才备份）
+	LastBackupAt time.Time      `json:"last_backup_at"`
+	BackupPath   string         `json:"backup_path"` // 本地暂存路径
 }
 
 // 分类常量
 const (
-	CatProtocol  = "protocol"   // HTTP/JSON/正则/URL 规范
-	CatWAF       = "waf"        // WAF 规则模板
-	CatPII       = "pii"        // PII 检测规则
-	CatSemantic  = "semantic"   // 语义护栏分类
-	CatPolicy    = "policy"     // 策略模板
-	CatPersona   = "persona"    // 职业上下文
-	CatExtender  = "extender"   // 扩展器接入片段
+	CatProtocol = "protocol" // HTTP/JSON/正则/URL 规范
+	CatWAF      = "waf"      // WAF 规则模板
+	CatPII      = "pii"      // PII 检测规则
+	CatSemantic = "semantic" // 语义护栏分类
+	CatPolicy   = "policy"   // 策略模板
+	CatPersona  = "persona"  // 职业上下文
+	CatExtender = "extender" // 扩展器接入片段
 )
 
 var kb *KnowledgeBase
@@ -259,7 +264,7 @@ type diskEntry struct {
 	Category    string                 `json:"category"`
 	Name        string                 `json:"name"`
 	Level       KnowledgeLevel         `json:"level"`
-	CipherText  string                 `json:"cipher_text"`   // base64 密文（L0 为明文）
+	CipherText  string                 `json:"cipher_text"` // base64 密文（L0 为明文）
 	Tags        []string               `json:"tags"`
 	Meta        map[string]interface{} `json:"meta"`
 	CreatedAt   time.Time              `json:"created_at"`
@@ -535,7 +540,7 @@ func (k *KnowledgeBase) performBackup() []string {
 				Level: e.Level, Tags: e.Tags, Meta: e.Meta,
 				CreatedAt: e.CreatedAt, UpdatedAt: e.UpdatedAt,
 				Version: e.Version, Checksum: e.Checksum,
-				EncryptedBy: "", // 备份为解密视图
+				EncryptedBy: "",        // 备份为解密视图
 				CipherText:  e.Content, // 明文
 			}
 			entries = append(entries, de)

@@ -8,9 +8,9 @@ import "time"
 type MCPSource struct {
 	ID           string    `json:"id"`
 	Name         string    `json:"name"`
-	Type         string    `json:"type"`         // "github" | "http" | "local" | "registry"
+	Type         string    `json:"type"` // "github" | "http" | "local" | "registry"
 	URL          string    `json:"url"`
-	TrustLevel   string    `json:"trustLevel"`   // "official" | "community" | "personal"
+	TrustLevel   string    `json:"trustLevel"` // "official" | "community" | "personal"
 	Enabled      bool      `json:"enabled"`
 	LastSync     time.Time `json:"lastSync"`
 	PackageCount int       `json:"packageCount"`
@@ -32,9 +32,9 @@ type MCPPackage struct {
 
 // MCPManifest describes tools, permissions and resource usage.
 type MCPManifest struct {
-	Tools      []string          `json:"tools"`
-	Permissions []string         `json:"permissions"`
-	Resources  map[string]string `json:"resources"` // e.g. {"memory":"512MB"}
+	Tools       []string          `json:"tools"`
+	Permissions []string          `json:"permissions"`
+	Resources   map[string]string `json:"resources"` // e.g. {"memory":"512MB"}
 }
 
 // TrustBadge returns a short badge for UI.

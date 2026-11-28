@@ -549,8 +549,6 @@ func toolNames() []string {
 	return names
 }
 
-
-
 // ===================== v3.2.2 治理层工具注册 =====================
 
 // registerV322Tools v3.2.2 共享记忆 / 共享信息 / 上下文拓展 MCP 工具
@@ -571,7 +569,7 @@ func registerV322Tools() {
 		Description: "写入共享记忆（命名空间化 KV：user/tenant/global，读走就近覆盖解析链）。跨客户端/跨会话共享",
 		InputSchema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{
 			"key": strProp("记忆键（≤256 字符）"), "value": strProp("记忆值（≤64KB）"),
-			"namespace": strProp("user（默认）/ tenant / global"),
+			"namespace":  strProp("user（默认）/ tenant / global"),
 			"ttlSeconds": numProp("可选 TTL（秒），过期自动失效"),
 		}, "required": []string{"key", "value"}},
 		Handler: func(a map[string]interface{}) (interface{}, error) {
@@ -651,9 +649,9 @@ func registerV322Tools() {
 		Description: "新增共享信息条目（fact/preference/note/link，带标签与置信度，供上下文组装检索）",
 		InputSchema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{
 			"title": strProp("标题（≤200 字符）"), "content": strProp("内容（≤32KB）"),
-			"type": strProp("fact / preference / note / link（默认 note）"),
-			"tags": map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}},
-			"scope": strProp("tenant（默认）/ global（仅全局角色）"),
+			"type":       strProp("fact / preference / note / link（默认 note）"),
+			"tags":       map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}},
+			"scope":      strProp("tenant（默认）/ global（仅全局角色）"),
 			"confidence": map[string]interface{}{"type": "number", "description": "0~1，默认 0.5"},
 		}, "required": []string{"title", "content"}},
 		Handler: func(a map[string]interface{}) (interface{}, error) {
@@ -729,10 +727,10 @@ func registerV322Tools() {
 		Name:        "tars_context_build",
 		Description: "组装上下文包：共享信息 + 共享记忆按租户隔离与预算合成为可注入 system 文本",
 		InputSchema: map[string]interface{}{"type": "object", "properties": map[string]interface{}{
-			"topic": strProp("可选主题（提升相关共享信息排序）"),
-			"includeSharedInfo": map[string]interface{}{"type": "boolean", "description": "默认 true"},
+			"topic":               strProp("可选主题（提升相关共享信息排序）"),
+			"includeSharedInfo":   map[string]interface{}{"type": "boolean", "description": "默认 true"},
 			"includeSharedMemory": map[string]interface{}{"type": "boolean", "description": "默认 true"},
-			"maxChars": numProp("字符预算（默认 4096）"),
+			"maxChars":            numProp("字符预算（默认 4096）"),
 		}},
 		Handler: func(a map[string]interface{}) (interface{}, error) {
 			id, _ := identityFromArgs(a)

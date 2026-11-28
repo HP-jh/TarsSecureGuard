@@ -1,4 +1,5 @@
 package main
+
 import (
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"sync"
 	"time"
 )
+
 // ===================== 前端 =====================
 func handleFrontend(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
@@ -43,6 +45,7 @@ func handleFrontend(w http.ResponseWriter, r *http.Request) {
 	}
 	http.NotFound(w, r)
 }
+
 // ===================== 状态 =====================
 func statusPayload() map[string]interface{} {
 	uptime := time.Since(startTime).Milliseconds()
@@ -77,9 +80,9 @@ var onboardingCompleted bool
 
 func handleOnboardingStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{
-		"firstRun":   isFirstRun(),
-		"completed":  onboardingCompleted,
-		"version":    version,
+		"firstRun":  isFirstRun(),
+		"completed": onboardingCompleted,
+		"version":   version,
 	})
 }
 
@@ -211,6 +214,7 @@ func handleAuditLogs(w http.ResponseWriter, r *http.Request) {
 		fmt.Sprintf("查看审计日志 %d 条（租户=%s）", len(lines), tenant))
 	writeJSON(w, map[string]interface{}{"logs": lines, "count": len(lines), "tenant": tenant})
 }
+
 // validateConfigValue v2.0.0 值域校验：安全与档位类配置拒绝非法值。
 // handleConfig POST 与 set_config 内置工具共用，防止绕过（安全模块不可关的铁律在值层也封死）。
 func validateConfigValue(path string, val interface{}) bool {
@@ -354,6 +358,7 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 		"tools": toolNames(),
 	})
 }
+
 // handleConfigRevert v4.6.2：回滚到上一份合法配置（admin only）
 func handleConfigRevert(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
@@ -371,6 +376,7 @@ func handleConfigRevert(w http.ResponseWriter, r *http.Request) {
 	auditLog("CONFIG_REVERT", name, "配置已回滚至上一份合法快照")
 	writeJSON(w, map[string]string{"status": "reverted"})
 }
+
 // ===================== 搜索 / 占位 / 发现 =====================
 func handleSearch(w http.ResponseWriter, r *http.Request) {
 	if !requireMethod(w, r, http.MethodPost) {
@@ -393,6 +399,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, res)
 }
+
 // handleFeishu 为飞书 API 占位端点（保留给后续集成）
 func handleFeishu(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{
@@ -410,12 +417,14 @@ func handleDiscoveryScan(w http.ResponseWriter, r *http.Request) {
 func handleDiscoveryResults(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, discoverLocal())
 }
+
 // ===================== 统计面板 API（新增：v1.0.2 功能强化） =====================
 // 按小时请求量统计：key 为 Unix 小时时间戳（time.Unix()/3600），供 /api/stats/history 查询
 var (
 	historyMu    sync.Mutex
 	hourlyCounts = map[int64]int{}
 )
+
 // recordHourlyRequest 把当前小时的请求量 +1，并顺带清理 24 小时以前的旧桶（防 map 无限增长）
 func recordHourlyRequest() {
 	h := time.Now().Unix() / 3600
@@ -428,6 +437,7 @@ func recordHourlyRequest() {
 	}
 	historyMu.Unlock()
 }
+
 // handleStats GET /api/stats —— 统计面板数据：
 // 总请求数 / 成功率 / WAF 拦截数 / 平均响应时间 / 运行时长 / 当前模型 / 内存占用
 func handleStats(w http.ResponseWriter, r *http.Request) {
@@ -474,6 +484,7 @@ func handleStats(w http.ResponseWriter, r *http.Request) {
 		},
 	})
 }
+
 // handleStatsHistory GET /api/stats/history —— 最近 24 小时每小时的请求量
 // 返回 24 个小时桶（从 23 小时前到当前小时），count 为该小时内的请求数
 func handleStatsHistory(w http.ResponseWriter, r *http.Request) {
@@ -490,21 +501,21 @@ func handleStatsHistory(w http.ResponseWriter, r *http.Request) {
 	historyMu.Unlock()
 	writeJSON(w, map[string]interface{}{"history": history})
 }
+
 // handleHealth GET /health —— 健康检查端点（免鉴权，供监控/负载均衡探活）
 func handleHealth(w http.ResponseWriter, r *http.Request) {
 	// v4.35.0 health 增强：暴露运行时指标（整合历史可观测性 + 性能监控优点）
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 	writeJSON(w, map[string]interface{}{
-		"status":       "ok",
-		"version":      version,
-		"uptime":       time.Since(startTime).Round(time.Second).String(),
-		"first_run":    isFirstRun(), // v4.11.0 首次运行标记
-		"goroutines":   runtime.NumGoroutine(),
-		"cpus":         runtime.NumCPU(),
-		"memory_mb":    float64(m.Alloc) / (1024 * 1024),
+		"status":        "ok",
+		"version":       version,
+		"uptime":        time.Since(startTime).Round(time.Second).String(),
+		"first_run":     isFirstRun(), // v4.11.0 首次运行标记
+		"goroutines":    runtime.NumGoroutine(),
+		"cpus":          runtime.NumCPU(),
+		"memory_mb":     float64(m.Alloc) / (1024 * 1024),
 		"memory_sys_mb": float64(m.Sys) / (1024 * 1024),
-		"gc_count":     m.NumGC,
+		"gc_count":      m.NumGC,
 	})
 }
-

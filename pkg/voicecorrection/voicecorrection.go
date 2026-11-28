@@ -11,25 +11,25 @@ import (
 
 // CorrectRequest 纠错请求
 type CorrectRequest struct {
-	Text     string   `json:"text"`
-	Context  string   `json:"context,omitempty"`
-	Dict     []string `json:"dict,omitempty"` // 自定义词典
+	Text    string   `json:"text"`
+	Context string   `json:"context,omitempty"`
+	Dict    []string `json:"dict,omitempty"` // 自定义词典
 }
 
 // CorrectResult 纠错结果
 type CorrectResult struct {
-	Original   string            `json:"original"`
-	Corrected  string            `json:"corrected"`
-	Changes    []Change          `json:"changes"`
-	Confidence float64           `json:"confidence"`
+	Original   string   `json:"original"`
+	Corrected  string   `json:"corrected"`
+	Changes    []Change `json:"changes"`
+	Confidence float64  `json:"confidence"`
 }
 
 // Change 单处修改
 type Change struct {
-	From       string `json:"from"`
-	To         string `json:"to"`
-	Position   int    `json:"position"`
-	Reason     string `json:"reason"`
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Position int    `json:"position"`
+	Reason   string `json:"reason"`
 }
 
 // 常见语音误识别替换表（中文同音/近音词）

@@ -21,7 +21,7 @@ const (
 )
 
 var (
-	syslogMu     sync.Mutex
+	syslogMu      sync.Mutex
 	syslogEnabled = true
 )
 

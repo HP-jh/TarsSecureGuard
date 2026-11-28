@@ -40,12 +40,12 @@ type ProviderSpec struct {
 	Models   []string `json:"models"`
 	Notes    string   `json:"notes"`
 	// v3.3.0：
-	ApplyURL    string              `json:"applyUrl,omitempty"`    // API 申请直达链接（UI「获取 Key」入口）
-	DefaultCaps []string            `json:"defaultCaps,omitempty"` // 模型默认能力继承
-	ModelCaps   map[string][]string `json:"modelCaps,omitempty"`   // 模型级能力覆盖
-	Pricing     *Pricing            `json:"pricing,omitempty"`     // provider 级默认定价（USD/1M tokens）
+	ApplyURL     string              `json:"applyUrl,omitempty"`     // API 申请直达链接（UI「获取 Key」入口）
+	DefaultCaps  []string            `json:"defaultCaps,omitempty"`  // 模型默认能力继承
+	ModelCaps    map[string][]string `json:"modelCaps,omitempty"`    // 模型级能力覆盖
+	Pricing      *Pricing            `json:"pricing,omitempty"`      // provider 级默认定价（USD/1M tokens）
 	ModelPricing map[string]*Pricing `json:"modelPricing,omitempty"` // 模型级定价覆盖
-	Custom      *CustomAdapterSpec  `json:"custom,omitempty"`      // custom 协议模板（任意后端接入）
+	Custom       *CustomAdapterSpec  `json:"custom,omitempty"`       // custom 协议模板（任意后端接入）
 }
 
 // CustomAdapterSpec v3.3.0：custom 协议模板——任意 HTTP 后端的声明式接入。
@@ -261,23 +261,23 @@ func handleV32Providers(w http.ResponseWriter, r *http.Request) {
 			cb = st
 		}
 		list = append(list, map[string]interface{}{
-			"id":       s.ID,
-			"name":     s.Name,
-			"kind":     s.Kind,
-			"protocol": s.Protocol,
-			"baseURL":  s.BaseURL,
-			"keyEnv":   s.KeyEnv,
-			"keySet":   keySet,
-			"enabled":  providerEnabled(s),
-			"ready":    ready,
-			"reason":   reason,
-			"circuit":  cb,
-			"models":   providerEffectiveModels(s),
-			"applyUrl": s.ApplyURL,
-			"pricing":  s.Pricing,
+			"id":           s.ID,
+			"name":         s.Name,
+			"kind":         s.Kind,
+			"protocol":     s.Protocol,
+			"baseURL":      s.BaseURL,
+			"keyEnv":       s.KeyEnv,
+			"keySet":       keySet,
+			"enabled":      providerEnabled(s),
+			"ready":        ready,
+			"reason":       reason,
+			"circuit":      cb,
+			"models":       providerEffectiveModels(s),
+			"applyUrl":     s.ApplyURL,
+			"pricing":      s.Pricing,
 			"modelPricing": s.ModelPricing,
-			"docs":     s.Docs,
-			"notes":    s.Notes,
+			"docs":         s.Docs,
+			"notes":        s.Notes,
 		})
 	}
 	writeJSON(w, map[string]interface{}{

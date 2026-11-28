@@ -17,26 +17,26 @@ import (
 // ========== 数据模型 ==========
 
 type SecurityScanResult struct {
-	Score       int              `json:"score"`
-	Status      string           `json:"status"` // safe / warning / danger
-	ScanTime    time.Time        `json:"scanTime"`
-	DurationMs  int64            `json:"durationMs"`
-	Categories  []ScanCategory   `json:"categories"`
-	Threats     []ThreatItem     `json:"threats"`
-	Recommendations []string     `json:"recommendations"`
+	Score           int            `json:"score"`
+	Status          string         `json:"status"` // safe / warning / danger
+	ScanTime        time.Time      `json:"scanTime"`
+	DurationMs      int64          `json:"durationMs"`
+	Categories      []ScanCategory `json:"categories"`
+	Threats         []ThreatItem   `json:"threats"`
+	Recommendations []string       `json:"recommendations"`
 }
 
 type ScanCategory struct {
-	Name     string `json:"name"`
-	Score    int    `json:"score"`    // 0-100
-	Status   string `json:"status"`   // safe / warning / danger
-	Icon     string `json:"icon"`
-	Details  string `json:"details"`
+	Name    string `json:"name"`
+	Score   int    `json:"score"`  // 0-100
+	Status  string `json:"status"` // safe / warning / danger
+	Icon    string `json:"icon"`
+	Details string `json:"details"`
 }
 
 type ThreatItem struct {
 	ID          string    `json:"id"`
-	Level       string    `json:"level"`       // high / medium / low
+	Level       string    `json:"level"` // high / medium / low
 	Category    string    `json:"category"`
 	Title       string    `json:"title"`
 	Description string    `json:"description"`
@@ -46,22 +46,22 @@ type ThreatItem struct {
 }
 
 type QuarantineItem struct {
-	ID          string    `json:"id"`
-	OriginalPath string   `json:"originalPath"`
-	ThreatID    string    `json:"threatId"`
+	ID            string    `json:"id"`
+	OriginalPath  string    `json:"originalPath"`
+	ThreatID      string    `json:"threatId"`
 	QuarantinedAt time.Time `json:"quarantinedAt"`
-	Size        int64     `json:"size"`
-	Hash        string    `json:"hash"`
+	Size          int64     `json:"size"`
+	Hash          string    `json:"hash"`
 }
 
 // ========== 内存存储 ==========
 
 var (
-	sec360Mu        sync.RWMutex
-	lastScanResult  *SecurityScanResult
-	threatDB        = map[string]*ThreatItem{}
-	quarantineDB    = map[string]*QuarantineItem{}
-	scanInProgress  bool
+	sec360Mu       sync.RWMutex
+	lastScanResult *SecurityScanResult
+	threatDB       = map[string]*ThreatItem{}
+	quarantineDB   = map[string]*QuarantineItem{}
+	scanInProgress bool
 )
 
 // ========== 处理器 ==========
@@ -90,7 +90,6 @@ func handleSecurity360Scan(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, map[string]interface{}{"status": "started", "message": "安全扫描已启动"})
 }
-
 
 func handleSecurity360Threats(w http.ResponseWriter, r *http.Request) {
 	sec360Mu.RLock()
@@ -191,10 +190,10 @@ func runSecurityScan() *SecurityScanResult {
 	// 1. WAF 防护检查
 	wafScore, wafThreats := scanWAF()
 	result.Categories = append(result.Categories, ScanCategory{
-		Name:   "WAF 防护",
-		Score:  wafScore,
-		Status: statusFromScore(wafScore),
-		Icon:   "shield",
+		Name:    "WAF 防护",
+		Score:   wafScore,
+		Status:  statusFromScore(wafScore),
+		Icon:    "shield",
 		Details: fmt.Sprintf("拦截次数: %d", wafBlocks),
 	})
 	result.Threats = append(result.Threats, wafThreats...)
@@ -207,10 +206,10 @@ func runSecurityScan() *SecurityScanResult {
 		fwPolicy = p
 	}
 	result.Categories = append(result.Categories, ScanCategory{
-		Name:   "防火墙",
-		Score:  fwScore,
-		Status: statusFromScore(fwScore),
-		Icon:   "firewall",
+		Name:    "防火墙",
+		Score:   fwScore,
+		Status:  statusFromScore(fwScore),
+		Icon:    "firewall",
 		Details: fwPolicy,
 	})
 	result.Threats = append(result.Threats, fwThreats...)
@@ -218,10 +217,10 @@ func runSecurityScan() *SecurityScanResult {
 	// 3. 配置安全检查
 	cfgScore, cfgThreats := scanConfigSecurity()
 	result.Categories = append(result.Categories, ScanCategory{
-		Name:   "配置安全",
-		Score:  cfgScore,
-		Status: statusFromScore(cfgScore),
-		Icon:   "config",
+		Name:    "配置安全",
+		Score:   cfgScore,
+		Status:  statusFromScore(cfgScore),
+		Icon:    "config",
 		Details: "检查密钥强度与默认配置",
 	})
 	result.Threats = append(result.Threats, cfgThreats...)
@@ -229,10 +228,10 @@ func runSecurityScan() *SecurityScanResult {
 	// 4. 访问控制
 	aclScore, aclThreats := scanACL()
 	result.Categories = append(result.Categories, ScanCategory{
-		Name:   "访问控制",
-		Score:  aclScore,
-		Status: statusFromScore(aclScore),
-		Icon:   "lock",
+		Name:    "访问控制",
+		Score:   aclScore,
+		Status:  statusFromScore(aclScore),
+		Icon:    "lock",
 		Details: "RBAC / 白名单 / 租户隔离",
 	})
 	result.Threats = append(result.Threats, aclThreats...)
@@ -240,10 +239,10 @@ func runSecurityScan() *SecurityScanResult {
 	// 5. 审计链路
 	auditScore, auditThreats := scanAudit()
 	result.Categories = append(result.Categories, ScanCategory{
-		Name:   "审计链路",
-		Score:  auditScore,
-		Status: statusFromScore(auditScore),
-		Icon:   "audit",
+		Name:    "审计链路",
+		Score:   auditScore,
+		Status:  statusFromScore(auditScore),
+		Icon:    "audit",
 		Details: "日志完整性 hash 链",
 	})
 	result.Threats = append(result.Threats, auditThreats...)
@@ -251,10 +250,10 @@ func runSecurityScan() *SecurityScanResult {
 	// 6. 系统健康
 	healthScore, healthThreats := scanSystemHealth()
 	result.Categories = append(result.Categories, ScanCategory{
-		Name:   "系统健康",
-		Score:  healthScore,
-		Status: statusFromScore(healthScore),
-		Icon:   "health",
+		Name:    "系统健康",
+		Score:   healthScore,
+		Status:  statusFromScore(healthScore),
+		Icon:    "health",
 		Details: "运行时长与资源状态",
 	})
 	result.Threats = append(result.Threats, healthThreats...)
@@ -262,10 +261,10 @@ func runSecurityScan() *SecurityScanResult {
 	// 7. MCP 安全
 	mcpScore, mcpThreats := scanMCPSecurity()
 	result.Categories = append(result.Categories, ScanCategory{
-		Name:   "MCP 安全",
-		Score:  mcpScore,
-		Status: statusFromScore(mcpScore),
-		Icon:   "mcp",
+		Name:    "MCP 安全",
+		Score:   mcpScore,
+		Status:  statusFromScore(mcpScore),
+		Icon:    "mcp",
 		Details: "外部 MCP 服务器配置安全检查",
 	})
 	result.Threats = append(result.Threats, mcpThreats...)
@@ -603,11 +602,11 @@ func generateRecommendations(r *SecurityScanResult) []string {
 // ========== MCP 安全管理 ==========
 
 type MCPServerSecurity struct {
-	Name      string `json:"name"`
-	Command   string `json:"command"`
-	Enabled   bool   `json:"enabled"`
-	Healthy   bool   `json:"healthy"`
-	RiskLevel string `json:"riskLevel"` // safe / warning / danger
+	Name      string   `json:"name"`
+	Command   string   `json:"command"`
+	Enabled   bool     `json:"enabled"`
+	Healthy   bool     `json:"healthy"`
+	RiskLevel string   `json:"riskLevel"` // safe / warning / danger
 	Issues    []string `json:"issues"`
 }
 
@@ -748,7 +747,7 @@ func handleSecurity360Summary(w http.ResponseWriter, r *http.Request) {
 		"wafEnabled":            wafOn,
 		"firewall":              firewallStatus(),
 		"scanned":               result != nil,
-		"scanTime":              func() interface{} {
+		"scanTime": func() interface{} {
 			if result != nil {
 				return result.ScanTime
 			}

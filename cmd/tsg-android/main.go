@@ -141,15 +141,15 @@ func NewService(dataDir string) (*Service, error) {
 
 func (s *Service) handleStatus(w http.ResponseWriter, r *http.Request) {
 	status := map[string]interface{}{
-		"running":      s.gateway != nil && s.gateway.running,
-		"uptime":       time.Since(s.startTime).Seconds(),
-		"gateway":      s.gateway.Status(),
-		"listenAddr":   s.config.ListenAddr,
-		"autoStart":    s.config.BootAutoStart,
-		"goVersion":    runtime.Version(),
-		"goOS":         runtime.GOOS,
-		"goArch":       runtime.GOARCH,
-		"dataDir":      s.dataDir,
+		"running":    s.gateway != nil && s.gateway.running,
+		"uptime":     time.Since(s.startTime).Seconds(),
+		"gateway":    s.gateway.Status(),
+		"listenAddr": s.config.ListenAddr,
+		"autoStart":  s.config.BootAutoStart,
+		"goVersion":  runtime.Version(),
+		"goOS":       runtime.GOOS,
+		"goArch":     runtime.GOARCH,
+		"dataDir":    s.dataDir,
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(status)

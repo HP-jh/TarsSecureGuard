@@ -54,10 +54,12 @@ func resolveModelAlias(input string) (target string, providerID string, ok bool)
 }
 
 // resolveModelByPrefix 前缀回退解析（LLMux 思路借鉴）：
-//   claude-*      → anthropic 协议
-//   gemini-*      → gemini 协议
-//   models/gemini → gemini 协议
-//   其余          → openai-compat 协议
+//
+//	claude-*      → anthropic 协议
+//	gemini-*      → gemini 协议
+//	models/gemini → gemini 协议
+//	其余          → openai-compat 协议
+//
 // 返回 providerID 建议值（空表示让上层自动决策）
 func resolveModelByPrefix(model string) (providerID string, protocol string) {
 	m := strings.ToLower(model)

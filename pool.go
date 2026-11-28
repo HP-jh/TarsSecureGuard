@@ -36,8 +36,8 @@ var (
 	poolRequests   atomic.Int64
 
 	// v4.25.0 自适应连接池状态
-	poolAdaptiveEnabled atomic.Bool // 默认 true，可经 config 关闭
-	poolCurrentMaxIdle  atomic.Int32 // 当前生效的 MaxIdleConnsPerHost
+	poolAdaptiveEnabled atomic.Bool   // 默认 true，可经 config 关闭
+	poolCurrentMaxIdle  atomic.Int32  // 当前生效的 MaxIdleConnsPerHost
 	poolAdaptiveStop    chan struct{} // 停止自适应 goroutine
 )
 
@@ -207,15 +207,15 @@ func poolStats() map[string]interface{} {
 	// Transport 未暴露空闲/活跃连接计数 API（IdleConnCount 不存在于标准库），
 	// 连接级指标以 trackedTransport 实测的 connNew/connReused 为准。
 	return map[string]interface{}{
-		"requests":          poolRequests.Load(),
-		"connNew":           poolConnNew.Load(),
-		"connReused":        poolConnReused.Load(),
-		"reuseRatePct":      round2(reuseRate),
-		"maxIdlePerHost":    currentMaxIdle,
-		"idleConnTimeout":   "90s",
-		"http2":             true,
-		"adaptiveEnabled":   poolAdaptiveEnabled.Load(),
-		"adaptiveRange":     "5~200",
+		"requests":        poolRequests.Load(),
+		"connNew":         poolConnNew.Load(),
+		"connReused":      poolConnReused.Load(),
+		"reuseRatePct":    round2(reuseRate),
+		"maxIdlePerHost":  currentMaxIdle,
+		"idleConnTimeout": "90s",
+		"http2":           true,
+		"adaptiveEnabled": poolAdaptiveEnabled.Load(),
+		"adaptiveRange":   "5~200",
 	}
 }
 

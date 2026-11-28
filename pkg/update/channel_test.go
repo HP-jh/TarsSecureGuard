@@ -7,9 +7,9 @@ func TestIsStableRelease(t *testing.T) {
 		cur, rel string
 		want     bool
 	}{
-		{"v4.14.0", "v4.15.0", true},   // minor bump patch==0
-		{"v4.15.0", "v4.15.1", false},  // patch bump
-		{"v4.15.0", "v5.0.0", true},    // major bump
+		{"v4.14.0", "v4.15.0", true},       // minor bump patch==0
+		{"v4.15.0", "v4.15.1", false},      // patch bump
+		{"v4.15.0", "v5.0.0", true},        // major bump
 		{"v4.15.0", "v4.16.0-beta", false}, // prerelease
 		{"v4.15.0", "v4.15.0-rc1", false},
 	}

@@ -82,8 +82,8 @@ type v464FakeEvaluator struct {
 	score  float64
 }
 
-func (f *v464FakeEvaluator) Name() string              { return f.name }
-func (f *v464FakeEvaluator) Weight() float64           { return f.weight }
+func (f *v464FakeEvaluator) Name() string    { return f.name }
+func (f *v464FakeEvaluator) Weight() float64 { return f.weight }
 func (f *v464FakeEvaluator) Evaluate(ctx context.Context) (security.Dimension, error) {
 	return security.Dimension{Name: f.name, Score: f.score, Weight: f.weight}, nil
 }

@@ -45,7 +45,7 @@ import (
 // OAuthCfg OAuth / IdP 配置段（config.json 顶层键 oauth）
 type OAuthCfg struct {
 	Enabled           bool              `json:"enabled"`
-	IssuerURL         string            `json:"issuerUrl"`     // 如 https://idp.example.com/realms/main
+	IssuerURL         string            `json:"issuerUrl"` // 如 https://idp.example.com/realms/main
 	ClientID          string            `json:"clientId"`
 	ClientSecret      string            `json:"clientSecret"`
 	RedirectURL       string            `json:"redirectUrl"` // 如 http://127.0.0.1:18889/oauth/callback
@@ -73,11 +73,11 @@ func oauthReady() bool {
 // ===================== 会话与 state 存储 =====================
 
 type oauthSession struct {
-	Name     string
-	Role     string
-	Tenant   string
-	Groups   []string
-	Global   bool
+	Name      string
+	Role      string
+	Tenant    string
+	Groups    []string
+	Global    bool
 	ExpiresAt time.Time
 }
 
@@ -165,11 +165,11 @@ type oidcDiscovery struct {
 }
 
 var (
-	oidcMu       sync.Mutex
-	oidcDisco    *oidcDiscovery
-	oidcDiscoAt  time.Time
-	oidcJWKS     map[string]interface{}
-	oidcJWKSAt   time.Time
+	oidcMu      sync.Mutex
+	oidcDisco   *oidcDiscovery
+	oidcDiscoAt time.Time
+	oidcJWKS    map[string]interface{}
+	oidcJWKSAt  time.Time
 )
 
 const oidcCacheTTL = 15 * time.Minute
@@ -415,7 +415,7 @@ func handleOAuthStatus(w http.ResponseWriter, r *http.Request) {
 		"enabled": c.Enabled, "ready": oauthReady(),
 		"issuer": c.IssuerURL, "clientId": c.ClientID,
 		"roleClaim": c.RoleClaim, "defaultRole": c.DefaultRole,
-		"roleMapKeys": len(c.RoleMap),
+		"roleMapKeys":    len(c.RoleMap),
 		"activeSessions": n, "sessionTtlMinutes": oauthTTL().Minutes(),
 	})
 }

@@ -13,9 +13,9 @@ import (
 // 常见安全软件进程名（不带 .exe）
 var knownAVProcesses = []string{
 	"360Safe", "360Tray", "QHSafeTray", "QHActiveDefense", // 360
-	"HipsTray", "HR", "HipsMain",                          // 火绒
-	"MsMpEng", "MpCmdRun", "SecurityHealthService",        // Windows Defender
-	"avast", "avgsvc", "mcshield", "ccsvchst",             // 其他国际杀软
+	"HipsTray", "HR", "HipsMain", // 火绒
+	"MsMpEng", "MpCmdRun", "SecurityHealthService", // Windows Defender
+	"avast", "avgsvc", "mcshield", "ccsvchst", // 其他国际杀软
 }
 
 func scanAVCompatPlatform(status *AVCompatStatus) {

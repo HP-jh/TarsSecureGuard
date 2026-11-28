@@ -14,7 +14,7 @@ func (f *fakeHandler) Start(ctx context.Context) error {
 	f.started = true
 	return nil
 }
-func (f *fakeHandler) Stop(ctx context.Context) error  { return nil }
+func (f *fakeHandler) Stop(ctx context.Context) error { return nil }
 func (f *fakeHandler) Status(ctx context.Context) (ModuleStatus, error) {
 	return ModuleStatus{State: "running"}, nil
 }

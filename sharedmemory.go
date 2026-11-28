@@ -46,16 +46,16 @@ type SharedMemEntry struct {
 }
 
 var (
-	sharedMemMu    sync.Mutex
-	sharedMem      = map[string]map[string]SharedMemEntry{} // ns -> key -> entry
-	sharedMemRev   int64                                     // 全局修订号（单调递增）
+	sharedMemMu  sync.Mutex
+	sharedMem    = map[string]map[string]SharedMemEntry{} // ns -> key -> entry
+	sharedMemRev int64                                    // 全局修订号（单调递增）
 )
 
 // 治理上限（代码级默认；config 仅允许收紧）
 const (
-	smDefaultMaxPerNS  = 1000
-	smDefaultMaxValue  = 64 * 1024
-	smDefaultMaxTotal  = 10000
+	smDefaultMaxPerNS = 1000
+	smDefaultMaxValue = 64 * 1024
+	smDefaultMaxTotal = 10000
 )
 
 // smMaxPerNS / smMaxValue / smMaxTotal 读取上限（未配置 = 默认；配置值只能更小）
@@ -74,8 +74,9 @@ func smLimits() (maxPerNS, maxValue, maxTotal int) {
 	return
 }
 
-func smUserNS(tenant, user string) string   { return "user:" + tenant + "/" + user }
-func smTenantNS(tenant string) string       { return "tenant:" + tenant }
+func smUserNS(tenant, user string) string { return "user:" + tenant + "/" + user }
+func smTenantNS(tenant string) string     { return "tenant:" + tenant }
+
 const smGlobalNS = "global"
 
 // smNormalizeNS 规范化调用方请求的 namespace：自动限定到调用方可写的合法范围

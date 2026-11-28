@@ -33,12 +33,12 @@ const (
 )
 
 var (
-	guardMu      sync.Mutex
-	guardTier    = guardL0             // 当前层级
-	guardSince   = map[int]time.Time{} // 层级条件首次满足时间（持续判定）
-	guardEco     bool                  // eco 省资源档已启用
-	guardL3At    time.Time             // 本次进程最近一次 L3 触发时间
-	memLimit     int64                 // 软内存上限（字节）
+	guardMu    sync.Mutex
+	guardTier  = guardL0             // 当前层级
+	guardSince = map[int]time.Time{} // 层级条件首次满足时间（持续判定）
+	guardEco   bool                  // eco 省资源档已启用
+	guardL3At  time.Time             // 本次进程最近一次 L3 触发时间
+	memLimit   int64                 // 软内存上限（字节）
 	// modelLoadFuse：L2 熔断标志——本地模型加载入口检查（true = 拒绝新加载）
 	modelLoadFuse bool
 )

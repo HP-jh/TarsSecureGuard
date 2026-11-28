@@ -12,20 +12,20 @@ import (
 
 // VaultConfig Obsidian Vault 配置
 type VaultConfig struct {
-	Path      string `json:"path"`
-	AutoSync  bool   `json:"autoSync"`
-	SyncInterval int `json:"syncInterval"` // minutes
+	Path         string `json:"path"`
+	AutoSync     bool   `json:"autoSync"`
+	SyncInterval int    `json:"syncInterval"` // minutes
 }
 
 // ObsidianDoc Vault 中的文档
 type ObsidianDoc struct {
-	Path      string            `json:"path"`
-	Title     string            `json:"title"`
-	Content   string            `json:"content"`
+	Path        string                 `json:"path"`
+	Title       string                 `json:"title"`
+	Content     string                 `json:"content"`
 	FrontMatter map[string]interface{} `json:"frontMatter"`
-	Links     []string          `json:"links"`     // [[link]] 解析
-	Tags      []string          `json:"tags"`
-	Modified  time.Time         `json:"modified"`
+	Links       []string               `json:"links"` // [[link]] 解析
+	Tags        []string               `json:"tags"`
+	Modified    time.Time              `json:"modified"`
 }
 
 // ParseVault 扫描并解析整个 Vault
@@ -199,10 +199,10 @@ func HandleSync(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"ok":      true,
-		"vault":   req.Path,
-		"count":   len(docs),
-		"docs":    docs,
+		"ok":    true,
+		"vault": req.Path,
+		"count": len(docs),
+		"docs":  docs,
 	})
 }
 
@@ -212,7 +212,7 @@ func HandleParseNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		FilePath string `json:"filePath"`
+		FilePath  string `json:"filePath"`
 		VaultRoot string `json:"vaultRoot"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

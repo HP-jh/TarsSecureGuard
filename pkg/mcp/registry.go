@@ -11,10 +11,10 @@ import (
 // Integration describes one MCP server available in the marketplace.
 type Integration struct {
 	Name        string   `json:"name"`
-	Repo        string   `json:"repo"`        // e.g. HP-jh/TarsBifrost
+	Repo        string   `json:"repo"` // e.g. HP-jh/TarsBifrost
 	Description string   `json:"description"`
-	BinaryName  string   `json:"binaryName"`  // asset pattern prefix
-	Tools       []string `json:"tools"`       // tool names exposed by this MCP
+	BinaryName  string   `json:"binaryName"` // asset pattern prefix
+	Tools       []string `json:"tools"`      // tool names exposed by this MCP
 }
 
 // Registry holds the static list of 15 integrations.

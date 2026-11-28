@@ -62,8 +62,8 @@ type wlIntegrityEntry struct {
 }
 
 type wlIntegrityFile struct {
-	Version   int                          `json:"version"`
-	UpdatedAt string                       `json:"updatedAt"`
+	Version   int                         `json:"version"`
+	UpdatedAt string                      `json:"updatedAt"`
 	Kinds     map[string]wlIntegrityEntry `json:"kinds"`
 }
 
@@ -393,7 +393,6 @@ func enforceDefaultKeyChannel(freshInstall bool) {
 		logMsg("[SECURITY] 默认密钥通道已剔除（零信任基线）：新密钥已写入 gateway-key.txt")
 	}
 }
-
 
 // wlValidateOnLoad v3.0.4 [ZT_EXPLICIT]：加载期白名单值域校验入口（loadConfig 调用）。
 // 非法值（CIDR / 通配 / 相对路径）剔除并审计 WHITELIST_INVALID_ENTRY；合法值保持不变。

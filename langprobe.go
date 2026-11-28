@@ -32,10 +32,10 @@ type LangCapability struct {
 
 // CapabilityReport 全系统能力报告
 type CapabilityReport struct {
-	Available []LangCapability   `json:"available"`
-	Missing   []string           `json:"missing"`
-	Recommend []InstallTip       `json:"recommend"`
-	Selected  map[string]string  `json:"selected"` // module -> best lang (backward compat)
+	Available []LangCapability    `json:"available"`
+	Missing   []string            `json:"missing"`
+	Recommend []InstallTip        `json:"recommend"`
+	Selected  map[string]string   `json:"selected"` // module -> best lang (backward compat)
 	Adapters  map[string][]string `json:"adapters"` // module -> priority-sorted langs (v4.10.0+)
 }
 
@@ -49,12 +49,12 @@ type InstallTip struct {
 
 // langProbeTarget 探测目标定义
 type langProbeTarget struct {
-	Name      string
-	Commands  []string          // 探测命令候选（按优先级）
-	VersionArg string           // --version / -V 等
+	Name        string
+	Commands    []string          // 探测命令候选（按优先级）
+	VersionArg  string            // --version / -V 等
 	FeatureTest map[string]string // feature -> 验证脚本片段
-	Score     int               // 基础分
-	Features  []string          // 该语言默认解锁的能力标签
+	Score       int               // 基础分
+	Features    []string          // 该语言默认解锁的能力标签
 }
 
 // 探测目标库（按优先级排序）
@@ -70,10 +70,10 @@ var langProbeTargets = func() []langProbeTarget {
 	if isWin {
 		tgts = append(tgts,
 			langProbeTarget{Name: "pwsh", Commands: []string{"pwsh", "pwsh.exe"}, VersionArg: "--version", Score: 90,
-				Features: []string{"windows-firewall", "eventlog", "hardware-wmi", "process-monitor"},
+				Features:    []string{"windows-firewall", "eventlog", "hardware-wmi", "process-monitor"},
 				FeatureTest: map[string]string{"NetSecurity": `try { Import-Module NetSecurity -EA Stop; "ok" } catch { "no" }`}},
 			langProbeTarget{Name: "powershell", Commands: []string{"powershell", "powershell.exe"}, VersionArg: "-Command", Score: 70,
-				Features: []string{"windows-firewall", "eventlog", "hardware-wmi"},
+				Features:    []string{"windows-firewall", "eventlog", "hardware-wmi"},
 				FeatureTest: map[string]string{"NetSecurity": `try { Import-Module NetSecurity -EA Stop; "ok" } catch { "no" }`}},
 			langProbeTarget{Name: "cmd", Commands: []string{"cmd", "cmd.exe"}, VersionArg: "/c", Score: 40,
 				Features: []string{"batch-script"}},
@@ -83,10 +83,10 @@ var langProbeTargets = func() []langProbeTarget {
 	} else {
 		tgts = append(tgts,
 			langProbeTarget{Name: "python3", Commands: []string{"python3", "python"}, VersionArg: "--version", Score: 95,
-				Features: []string{"linux-firewall", "process-monitor", "log-parser", "net-connections", "hardware-psutil"},
+				Features:    []string{"linux-firewall", "process-monitor", "log-parser", "net-connections", "hardware-psutil"},
 				FeatureTest: map[string]string{"psutil": `import psutil; print("ok")`, "iptables": `import iptc; print("ok")`}},
 			langProbeTarget{Name: "python", Commands: []string{"python", "python3"}, VersionArg: "--version", Score: 90,
-				Features: []string{"linux-firewall", "process-monitor", "log-parser", "net-connections", "hardware-psutil"},
+				Features:    []string{"linux-firewall", "process-monitor", "log-parser", "net-connections", "hardware-psutil"},
 				FeatureTest: map[string]string{"psutil": `import psutil; print("ok")`, "iptables": `import iptc; print("ok")`}},
 			langProbeTarget{Name: "node", Commands: []string{"node"}, VersionArg: "--version", Score: 60,
 				Features: []string{"json-tool", "frontend-build"}},
@@ -143,7 +143,7 @@ func runLangProbe() *CapabilityReport {
 	}
 
 	type result struct {
-		cap *LangCapability
+		cap  *LangCapability
 		name string
 	}
 	ch := make(chan result, len(langProbeTargets))
@@ -276,11 +276,11 @@ func selectBestLangs(avail []LangCapability) (selected map[string]string, adapte
 	adapters = map[string][]string{}
 	// 模块到所需能力标签的映射
 	moduleNeeds := map[string][]string{
-		"firewall":        {"windows-firewall", "linux-firewall"},
-		"logging":         {"eventlog", "log-parser", "unified-log"},
-		"process":         {"process-monitor"},
-		"network":         {"net-connections"},
-		"hardware":        {"hardware-wmi", "hardware-psutil"},
+		"firewall":         {"windows-firewall", "linux-firewall"},
+		"logging":          {"eventlog", "log-parser", "unified-log"},
+		"process":          {"process-monitor"},
+		"network":          {"net-connections"},
+		"hardware":         {"hardware-wmi", "hardware-psutil"},
 		"prompt-injection": {"go-native"}, // v4.10.0 tripwire — GoCore first
 	}
 	for mod, needs := range moduleNeeds {
@@ -291,7 +291,10 @@ func selectBestLangs(avail []LangCapability) (selected map[string]string, adapte
 		for _, c := range avail {
 			for _, need := range needs {
 				if hasFeature(c.Features, need) {
-					scored = append(scored, struct{ lang string; score int }{c.Lang, c.Score})
+					scored = append(scored, struct {
+						lang  string
+						score int
+					}{c.Lang, c.Score})
 				}
 			}
 		}
@@ -394,8 +397,6 @@ func generateInstallTips(r *CapabilityReport) []InstallTip {
 }
 
 // ===================== HTTP API =====================
-
-
 
 // ===================== LangBridge 脚本执行 =====================
 
@@ -546,4 +547,3 @@ func doctorLangProbeChecks() []doctorCheck {
 
 	return checks
 }
-

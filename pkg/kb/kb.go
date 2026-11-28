@@ -32,18 +32,18 @@ type Chunk struct {
 
 // QueryResult 检索结果
 type QueryResult struct {
-	Query   string    `json:"query"`
-	Chunks  []Chunk   `json:"chunks"`
-	Total   int       `json:"total"`
-	Latency int64     `json:"latencyMs"`
+	Query   string  `json:"query"`
+	Chunks  []Chunk `json:"chunks"`
+	Total   int     `json:"total"`
+	Latency int64   `json:"latencyMs"`
 }
 
 // KB 知识库实例
 type KB struct {
-	mu      sync.RWMutex
-	docs    map[string]*Document
-	chunks  []Chunk
-	index   *InvertedIndex
+	mu     sync.RWMutex
+	docs   map[string]*Document
+	chunks []Chunk
+	index  *InvertedIndex
 }
 
 func New() *KB {

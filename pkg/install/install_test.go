@@ -104,7 +104,10 @@ func TestIsManaged(t *testing.T) {
 }
 
 func TestCompareVersion(t *testing.T) {
-	cases := []struct{ a, b string; want int }{
+	cases := []struct {
+		a, b string
+		want int
+	}{
 		{"4.15.1", "4.15.0", 1},
 		{"4.14.0", "4.15.0", -1},
 		{"4.15.0", "4.15.0", 0},

@@ -65,5 +65,3 @@ func (lb *LangBridge) Report() *CapabilityReport {
 	defer lb.mu.RUnlock()
 	return lb.report
 }
-
-

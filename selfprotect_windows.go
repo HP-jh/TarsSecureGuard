@@ -11,11 +11,11 @@ import (
 )
 
 var (
-	modkernel32_sp         = syscall.NewLazyDLL("kernel32.dll")
-	procGetCurrentProcess = modkernel32_sp.NewProc("GetCurrentProcess")
-	procOpenProcessToken  = modkernel32_sp.NewProc("OpenProcessToken")
-	modadvapi32         = syscall.NewLazyDLL("advapi32.dll")
-	procGetTokenInformation = modadvapi32.NewProc("GetTokenInformation")
+	modkernel32_sp           = syscall.NewLazyDLL("kernel32.dll")
+	procGetCurrentProcess    = modkernel32_sp.NewProc("GetCurrentProcess")
+	procOpenProcessToken     = modkernel32_sp.NewProc("OpenProcessToken")
+	modadvapi32              = syscall.NewLazyDLL("advapi32.dll")
+	procGetTokenInformation  = modadvapi32.NewProc("GetTokenInformation")
 	procCheckTokenMembership = modadvapi32.NewProc("CheckTokenMembership")
 )
 
@@ -92,7 +92,7 @@ func registerShutdownInterceptor() {
 
 var (
 	modkernel32_setConsoleCtrlHandler = syscall.NewLazyDLL("kernel32.dll")
-	procSetConsoleCtrlHandler       = modkernel32_setConsoleCtrlHandler.NewProc("SetConsoleCtrlHandler")
+	procSetConsoleCtrlHandler         = modkernel32_setConsoleCtrlHandler.NewProc("SetConsoleCtrlHandler")
 )
 
 func registerConsoleCtrlHandler() {

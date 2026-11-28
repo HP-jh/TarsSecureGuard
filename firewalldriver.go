@@ -351,12 +351,10 @@ func firewallStatus() map[string]interface{} {
 	return firewallStatusSnapshot()
 }
 
-
-
 // ===================== v3.0.0 扩展：信誉联动二倍时长封禁 + 解封 =====================
 
 // firewallBanIPExtra IP 信誉联动封禁：在 firewallBanIP 基础上把封禁时长翻倍
-//（锦衣卫裁定 6：低于 40 分触发动态封禁时长 banDuration×2）。os-link 档无独立
+// （锦衣卫裁定 6：低于 40 分触发动态封禁时长 banDuration×2）。os-link 档无独立
 // 时长概念（规则常驻直至清理），等效单次；dynamic-ban 档覆盖 until 至 2 倍。
 func firewallBanIPExtra(ip string) {
 	if firewallPolicy() != fwPolicyDynamicBan {

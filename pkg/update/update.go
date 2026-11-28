@@ -55,14 +55,14 @@ func NewUpdater(currentVersion, owner, repo, installRoot, dataRoot string) *Upda
 
 // CheckResult holds the result of a version check.
 type CheckResult struct {
-	HasUpdate   bool     `json:"hasUpdate"`
-	Latest      string   `json:"latest"`
-	Current     string   `json:"current"`
-	DownloadURL string   `json:"downloadURL"`
-	SumsURL     string   `json:"sumsURL"`
-	ReleaseURL  string   `json:"releaseURL"`
-	Channel     string   `json:"channel"`
-	Error       string   `json:"error"`
+	HasUpdate   bool   `json:"hasUpdate"`
+	Latest      string `json:"latest"`
+	Current     string `json:"current"`
+	DownloadURL string `json:"downloadURL"`
+	SumsURL     string `json:"sumsURL"`
+	ReleaseURL  string `json:"releaseURL"`
+	Channel     string `json:"channel"`
+	Error       string `json:"error"`
 }
 
 // Check queries GitHub for a newer version respecting the channel.

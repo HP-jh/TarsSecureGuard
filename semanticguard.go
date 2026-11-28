@@ -52,8 +52,8 @@ func (v sgVerdict) String() string {
 type sgDecision struct {
 	Verdict   sgVerdict `json:"verdict"`
 	Reason    string    `json:"reason"`
-	Source    string    `json:"source"`    // static-deny | static-allow | cache | engine | fail-close
-	Fp        string    `json:"fp"`        // 指纹（前 16 位）
+	Source    string    `json:"source"`   // static-deny | static-allow | cache | engine | fail-close
+	Fp        string    `json:"fp"`       // 指纹（前 16 位）
 	EngineLat int64     `json:"engineMs"` // 引擎耗时（ms，仅 engine 来源）
 }
 
@@ -117,6 +117,7 @@ func sgStaticCheck(text string) (sgVerdict, string) {
 //   - ai=block → block（AI 加严）
 //   - ai=allow → allow（引擎裁决灰区放行）
 //   - 其余 → gray（引擎自身不确定，由上层 fail-close 兜底）
+//
 // 若 AI 判定试图把静态 block 放宽 → 运行时 POLICY_VIOLATION 审计（锦衣卫裁定 2 三层约束之运行时层）。
 func sgMerge(static, ai sgVerdict, ctx string) sgVerdict {
 	if static == sgBlock && ai != sgBlock {
@@ -142,11 +143,11 @@ type sgCacheEntry struct {
 }
 
 var (
-	sgMu       sync.Mutex
-	sgCache    = map[string]sgCacheEntry{} // fp -> verdict
-	sgGrayIP   = map[string]*tokenBucket{} // 灰区单 IP 令牌桶（5/min）
-	sgStats    = struct{ Total, Gray, Blocked, CacheHit, EngineFail uint64 }{}
-	sgHTTPCli  = &http.Client{Timeout: 3 * time.Second}
+	sgMu      sync.Mutex
+	sgCache   = map[string]sgCacheEntry{} // fp -> verdict
+	sgGrayIP  = map[string]*tokenBucket{} // 灰区单 IP 令牌桶（5/min）
+	sgStats   = struct{ Total, Gray, Blocked, CacheHit, EngineFail uint64 }{}
+	sgHTTPCli = &http.Client{Timeout: 3 * time.Second}
 )
 
 // ===================== 配置 =====================
@@ -438,16 +439,16 @@ func handleSemanticStatus(w http.ResponseWriter, r *http.Request) {
 	cacheLen := len(sgCache)
 	sgMu.Unlock()
 	writeJSON(w, map[string]interface{}{
-		"enabled":        sgGetConfig().Enabled,
-		"total":          st.Total,
-		"gray":           st.Gray,
-		"blocked":        st.Blocked,
-		"cacheHit":       st.CacheHit,
-		"engineFail":     st.EngineFail,
-		"cacheItems":     cacheLen,
-		"grayShare":      sharePct(st.Gray, st.Total),
-		"fallbackMode":   sgGetConfig().FallbackMode,
-		"engineURLSet":   sgGetConfig().EngineURL != "",
+		"enabled":      sgGetConfig().Enabled,
+		"total":        st.Total,
+		"gray":         st.Gray,
+		"blocked":      st.Blocked,
+		"cacheHit":     st.CacheHit,
+		"engineFail":   st.EngineFail,
+		"cacheItems":   cacheLen,
+		"grayShare":    sharePct(st.Gray, st.Total),
+		"fallbackMode": sgGetConfig().FallbackMode,
+		"engineURLSet": sgGetConfig().EngineURL != "",
 	})
 }
 

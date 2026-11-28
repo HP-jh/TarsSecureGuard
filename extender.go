@@ -43,8 +43,8 @@ type extenderSnippet struct {
 type extenderTarget struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
-	Kind     string `json:"kind"`     // agent / editor-plugin / cli
-	License  string `json:"license"`  // 上游协议（全部为 MIT/Apache 兼容，无 GPL 污染）
+	Kind     string `json:"kind"`    // agent / editor-plugin / cli
+	License  string `json:"license"` // 上游协议（全部为 MIT/Apache 兼容，无 GPL 污染）
 	Homepage string `json:"homepage"`
 	Desc     string `json:"desc"`
 	// Status: ok = 可正常对接；warn = 已检测但上游已停摆等需要提示的情况
@@ -148,7 +148,7 @@ func extenderTargets() []*extenderTarget {
 }`
 				return extenderSnippet{
 					Lang: "json5", File: "~/.openclaw/openclaw.json",
-					Code: code,
+					Code:  code,
 					Steps: "将片段合并进 ~/.openclaw/openclaw.json（JSON5，保留既有字段）；providers 与 agents.defaults.model 同级。若已有 providers，只需追加 tars-guard 一项。",
 				}
 			},
@@ -178,7 +178,7 @@ func extenderTargets() []*extenderTarget {
 }`
 				return extenderSnippet{
 					Lang: "json", File: "~/.continue/config.json",
-					Code: code,
+					Code:  code,
 					Steps: "将 models 数组合并进 ~/.continue/config.json（保留既有模型条目）；保存后 Continue 面板即可选择「TSG Local」。",
 				}
 			},
@@ -197,7 +197,7 @@ openai-api-base: ` + baseURL + `
 api-key: openai=` + key + "\n"
 				return extenderSnippet{
 					Lang: "yaml", File: ".aider.conf.yml（项目根目录）",
-					Code: code,
+					Code:  code,
 					Steps: "将片段写入项目根目录 .aider.conf.yml（或合并进已有文件）；也可用命令行等效参数 aider --model openai/" + model + " --openai-api-base " + baseURL,
 				}
 			},
@@ -214,7 +214,7 @@ api-key: openai=` + key + "\n"
 				code := "Provider: OpenAI Compatible\nBase URL: " + baseURL + "\nAPI Key: " + key + "\nModel ID: " + model
 				return extenderSnippet{
 					Lang: "text", File: "Cline 插件设置（VS Code 内）",
-					Code: code,
+					Code:  code,
 					Steps: "VS Code → Cline 插件 → 设置图标 → API Provider 选「OpenAI Compatible」，依次粘贴 Base URL / API Key / Model ID。",
 				}
 			},
@@ -231,7 +231,7 @@ api-key: openai=` + key + "\n"
 				code := "Provider: OpenAI Compatible\nBase URL: " + baseURL + "\nAPI Key: " + key + "\nModel ID: " + model
 				return extenderSnippet{
 					Lang: "text", File: "ZooCode 插件设置（VS Code 内）",
-					Code: code,
+					Code:  code,
 					Steps: "VS Code → ZooCode → Settings → API Provider 选「OpenAI Compatible」，粘贴 Base URL / API Key / Model ID。",
 				}
 			},
@@ -249,7 +249,7 @@ api-key: openai=` + key + "\n"
 				code := "Provider: OpenAI Compatible\nBase URL: " + baseURL + "\nAPI Key: " + key + "\nModel ID: " + model
 				return extenderSnippet{
 					Lang: "text", File: "Roo Code 插件设置（VS Code 内）",
-					Code: code,
+					Code:  code,
 					Steps: "VS Code → Roo Code → Settings → API Provider 选「OpenAI Compatible」，粘贴 Base URL / API Key / Model ID。建议尽快迁移 ZooCode。",
 				}
 			},
@@ -279,7 +279,7 @@ model = "` + model + `"
 model_provider = "tars-guard"`
 				return extenderSnippet{
 					Lang: "toml", File: "~/.codex/config.toml",
-					Code: code,
+					Code:  code,
 					Steps: "将片段合并进 ~/.codex/config.toml；env_key 指定的环境变量需在 shell 中 export TSG_API_KEY=" + key + "（密钥不建议写入文件）。",
 				}
 			},
@@ -309,15 +309,15 @@ func handleV37Extender(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		writeJSON(w, map[string]interface{}{
-			"version":    version,
-			"module":     "extender",
-			"baseUrl":    extenderBaseURL(),
-			"model":      extenderDefaultModel,
-			"chatApiOn":  moduleEnabledByID("chatApi"),
-			"installed":  installed,
-			"total":      len(targets),
-			"targets":    out,
-			"keyMasked":  "YOUR_TSG_API_KEY（生成片段时可勾选内嵌真实密钥）",
+			"version":   version,
+			"module":    "extender",
+			"baseUrl":   extenderBaseURL(),
+			"model":     extenderDefaultModel,
+			"chatApiOn": moduleEnabledByID("chatApi"),
+			"installed": installed,
+			"total":     len(targets),
+			"targets":   out,
+			"keyMasked": "YOUR_TSG_API_KEY（生成片段时可勾选内嵌真实密钥）",
 		})
 	case http.MethodPost:
 		var req struct {

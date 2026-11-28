@@ -42,7 +42,7 @@ type ConnectorTemplate struct {
 	Endpoint    string            `json:"endpoint"` // {{.param}} 占位
 	Method      string            `json:"method"`
 	Headers     map[string]string `json:"headers,omitempty"` // 值支持 env:VAR
-	Params      []ConnectorParam `json:"params,omitempty"`
+	Params      []ConnectorParam  `json:"params,omitempty"`
 	Docs        string            `json:"docs,omitempty"`
 	NoAuth      bool              `json:"noAuth"` // true = 无需任何密钥即可用
 }

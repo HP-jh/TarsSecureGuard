@@ -5,16 +5,16 @@ type Direction int
 
 const (
 	DirectionInbound  Direction = iota // 进入模型（用户/系统/工具/文档输入）
-	DirectionOutbound                    // 返回调用方（模型输出）
+	DirectionOutbound                  // 返回调用方（模型输出）
 )
 
 // Kind 发现类型
 type Kind int
 
 const (
-	KindInjection     Kind = iota // 指令注入
-	KindExfiltration              // 数据外泄
-	KindObfuscation               // 混淆/走私
+	KindInjection    Kind = iota // 指令注入
+	KindExfiltration             // 数据外泄
+	KindObfuscation              // 混淆/走私
 )
 
 // Severity 严重等级
@@ -32,22 +32,22 @@ const (
 type Source int
 
 const (
-	SourceUser          Source = iota // 用户输入
-	SourceSystem                      // 系统提示词
-	SourceTool                        // 工具输出（不可信）
-	SourceDocument                    // 获取的文档内容（不可信）
-	SourceMcpDescription              // MCP工具描述（不可信；投毒面）
-	SourceModelOutput                 // 模型自身输出（外泄面）
+	SourceUser           Source = iota // 用户输入
+	SourceSystem                       // 系统提示词
+	SourceTool                         // 工具输出（不可信）
+	SourceDocument                     // 获取的文档内容（不可信）
+	SourceMcpDescription               // MCP工具描述（不可信；投毒面）
+	SourceModelOutput                  // 模型自身输出（外泄面）
 )
 
 // Finding 单次检测结果
 type Finding struct {
 	Kind     Kind     `json:"kind"`
-	Label    string   `json:"label"`    // 稳定机器标签，如 instruction_override
+	Label    string   `json:"label"` // 稳定机器标签，如 instruction_override
 	Severity Severity `json:"severity"`
-	Score    float64  `json:"score"`    // 0.0..=1.0
-	Start    int      `json:"start"`    // 原始文本中的字节偏移起始
-	End      int      `json:"end"`      // 原始文本中的字节偏移结束
+	Score    float64  `json:"score"` // 0.0..=1.0
+	Start    int      `json:"start"` // 原始文本中的字节偏移起始
+	End      int      `json:"end"`   // 原始文本中的字节偏移结束
 	Source   Source   `json:"source"`
 	Detail   string   `json:"detail,omitempty"` // 可选人类/调试详情
 }

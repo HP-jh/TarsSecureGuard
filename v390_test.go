@@ -2,12 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"os"
-	"time"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // ===================== 版本号校验 =====================
@@ -24,8 +24,8 @@ func TestMain(m *testing.M) {
 			{ID: "shadow-sqli", Name: "影子-SQL注入探测", Pattern: "UNION SELECT", Enabled: true},
 			{ID: "shadow-xss", Name: "影子-XSS探测", Pattern: "<script", Enabled: true},
 		},
-		HoneyTokens: HoneyTokenCfg{Enabled: true, HTMLComment: "ht", CookieName: "__ht_session"},
-		DecodePerturb: DecodePerturbCfg{Enabled: true, MaxRounds: 3, Techniques: []string{"url", "base64", "html"}},
+		HoneyTokens:    HoneyTokenCfg{Enabled: true, HTMLComment: "ht", CookieName: "__ht_session"},
+		DecodePerturb:  DecodePerturbCfg{Enabled: true, MaxRounds: 3, Techniques: []string{"url", "base64", "html"}},
 		HoneypotRoutes: []string{"/admin.php", "/wp-login.php", "/.env"},
 		HoneypotDelay:  100 * time.Millisecond,
 	})

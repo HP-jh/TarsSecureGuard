@@ -74,7 +74,7 @@ var structuralPatterns = func() []struct {
 	re    *regexp.Regexp
 	label string
 	score float64
-}{
+} {
 	pats := []struct {
 		pat   string
 		label string
