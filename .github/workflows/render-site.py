@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import urllib.request
 
@@ -46,33 +47,66 @@ def fetch_text(url):
         return r.read().decode("utf-8", "replace")
 
 
-def pick_release():
-    """按 具体 tag -> latest -> 最新一条（含 prerelease） 的顺序取，取到就返回。
+def newest_tags(limit=8):
+    """按版本号倒序列出远端 tag，去掉 ^{} 解引用行。
 
-    只用 /releases/latest 不够：它按设计会跳过 prerelease，而仓库当前发的是
-    v5.0.0-rc.N，结果站点上版本显示成「—」、产物表是空的。
+    用 git 而不是 REST 列表接口：仓库里有几百条历史 draft release，
+    列表前几页全是没有正文的草稿，翻不到真正的新版本。
+    """
+    try:
+        out = subprocess.run(
+            ["git", "ls-remote", "--tags", "--sort=-version:refname", "origin"],
+            capture_output=True, text=True, timeout=30, check=True,
+        ).stdout
+    except Exception as e:  # noqa: BLE001
+        print(f"warn: git ls-remote -> {e}", file=sys.stderr)
+        return []
+    tags = []
+    for line in out.splitlines():
+        ref = line.split("\t")[-1]
+        tag = ref.replace("refs/tags/", "").replace("^{}", "")
+        if tag and tag not in tags:
+            tags.append(tag)
+    return tags[:limit]
+
+
+def release_by_tag(tag):
+    try:
+        rel = api(f"/releases/tags/{tag}")
+        if rel and not rel.get("draft"):
+            return rel
+    except Exception as e:  # noqa: BLE001
+        print(f"warn: /releases/tags/{tag} -> {e}", file=sys.stderr)
+    return None
+
+
+def pick_release():
+    """具体 tag -> 版本倒序 tags 里第一个有正式 release 的 -> latest。
+
+    只用 /releases/latest 不够：它按设计跳过 prerelease，而仓库当前发
+    v5.0.0-rc.N，取 latest 会退回上一版稳定版，站点显示旧版本。
+    tag 也可能只有标签没有 release（如 v5.1.0-rc.1），所以要逐个试。
     """
     ref = os.environ.get("GITHUB_REF_NAME", "")
-    candidates = []
     if ref and ref.startswith("v"):
-        candidates.append(f"/releases/tags/{ref}")
-    candidates.append("/releases/latest")
-    for path in candidates:
-        try:
-            rel = api(path)
-            if rel and rel.get("tag_name"):
-                return rel
-        except Exception as e:  # noqa: BLE001
-            print(f"warn: {path} -> {e}", file=sys.stderr)
+        rel = release_by_tag(ref)
+        if rel:
+            return rel
 
-    # 兜底：直接拉列表，跳过 draft，取最新的一条（无论是否 prerelease）
+    for tag in newest_tags():
+        if tag == ref:
+            continue
+        rel = release_by_tag(tag)
+        if rel:
+            print(f"note: 选用 tag {tag} 的 release", file=sys.stderr)
+            return rel
+
     try:
-        for rel in api("/releases?per_page=20"):
-            if rel.get("tag_name") and not rel.get("draft"):
-                print(f"note: fallback to release list -> {rel['tag_name']}", file=sys.stderr)
-                return rel
+        rel = api("/releases/latest")
+        if rel and rel.get("tag_name"):
+            return rel
     except Exception as e:  # noqa: BLE001
-        print(f"warn: /releases -> {e}", file=sys.stderr)
+        print(f"warn: /releases/latest -> {e}", file=sys.stderr)
     return None
 
 
