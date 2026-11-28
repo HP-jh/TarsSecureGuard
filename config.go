@@ -24,7 +24,9 @@ type V4101Config struct {
 }
 
 type Config struct {
-	Cloud struct {
+	// SchemaVersion 配置版本号（迁移链见 configschema.go）。缺省 0 视为历史配置。
+	SchemaVersion int `json:"schemaVersion"`
+	Cloud         struct {
 		OpenAI   CloudCfg   `json:"openai"`
 		DeepSeek CloudCfg   `json:"deepseek"`
 		Custom   []CloudCfg `json:"custom"`
@@ -211,6 +213,16 @@ func loadConfig() {
 	if data, err := os.ReadFile(configPath); err == nil {
 		// 剥离 UTF-8 BOM：记事本等编辑器保存的 JSON 可能带 BOM，Go 解析会失败
 		data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+		// 版本化：迁移到当前 schema；失败即记录并拒绝使用这份配置（fail-closed）
+		migratedData, schemaChanged, schemaErr := applyConfigSchema(data, configPath)
+		if schemaErr != nil {
+			configLoadErr = schemaErr
+			logMsg(fmt.Sprintf("[config] schema 校验失败：%v", schemaErr))
+			return
+		}
+		if schemaChanged {
+			data = migratedData
+		}
 		var c Config
 		if json.Unmarshal(data, &c) == nil {
 			cfg = c
@@ -352,6 +364,8 @@ func validateAndCorrectConfig() {
 
 func saveConfig() {
 	defer invalidateSecretCache()
+	// 落盘永远带当前 schemaVersion，避免老配置反复被迁移
+	cfg.SchemaVersion = currentSchemaVersion
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return

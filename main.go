@@ -127,6 +127,7 @@ func main() {
 		initFileLogging()
 		resolveConfigPath()
 		loadConfig()
+		exitOnConfigLoadErr()
 		loadGuardState()
 		ipRepLoad()
 		rtLoad()
@@ -138,6 +139,7 @@ func main() {
 	initFileLogging()
 	resolveConfigPath()
 	loadConfig()
+	exitOnConfigLoadErr()
 	// v4.15.1 unified install path + persistent data
 	resolveInstallDataRoots()
 	// v4.9.0 kingdom：初始化动物分类学注册中心并迁移现有配置
