@@ -1,0 +1,23 @@
+name: v5-import
+
+on:
+  push:
+    branches: [v5-import]
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: fetch bundle and fast-forward main
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/v5.bundle "https://aka.doubaocdn.com/s/ZiawbN6fbD"
+          git fetch /tmp/v5.bundle main:refs/heads/v5src
+          git log --oneline -3 v5src
+          git push origin v5src:main
