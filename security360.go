@@ -741,6 +741,7 @@ func handleSecurity360Summary(w http.ResponseWriter, r *http.Request) {
 		"score":                 score,
 		"status":                statusFromScore(score),
 		"wafBlockCount":         blocks,
+		"lockTiers":             lockTable(),
 		"threatIntelBlockCount": 0,
 		"domainBlockCount":      0,
 		"safeModeTriggerCount":  0,

@@ -210,13 +210,11 @@ func wlReconcile(reason string) {
 func wlRollbackKind(kind string, entries []string) {
 	switch kind {
 	case wlKindIPRep:
-		cfgMu.Lock()
-		cfg.V3Config.IPReputation.Whitelist = append([]string(nil), entries...)
-		cfgMu.Unlock()
-		// guardsupport v3 快照同步回退（iprep.go 运行时读该快照）
-		v3cfgMu.Lock()
-		v3cfg.IPReputation.Whitelist = append([]string(nil), entries...)
-		v3cfgMu.Unlock()
+		// 权威配置 + 派生快照必须同步回退，锁序按 locktiers.go（config→snapshot）
+		withConfigSnapshot(func() {
+			cfg.V3Config.IPReputation.Whitelist = append([]string(nil), entries...)
+			v3cfg.IPReputation.Whitelist = append([]string(nil), entries...)
+		})
 	case wlKindFileRoots:
 		cfgMu.Lock()
 		cfg.Paths.AllowedRoots = append([]string(nil), entries...)
@@ -410,12 +408,10 @@ func wlValidateOnLoad() {
 						fmt.Sprintf("kind=%s entry=%s —— %v（[ZT_EXPLICIT] 剔除）", wlKindIPRep, ip, e))
 				}
 			}
-			cfgMu.Lock()
-			cfg.V3Config.IPReputation.Whitelist = append([]string(nil), keep...)
-			cfgMu.Unlock()
-			v3cfgMu.Lock()
-			v3cfg.IPReputation.Whitelist = append([]string(nil), keep...)
-			v3cfgMu.Unlock()
+			withConfigSnapshot(func() {
+				cfg.V3Config.IPReputation.Whitelist = append([]string(nil), keep...)
+				v3cfg.IPReputation.Whitelist = append([]string(nil), keep...)
+			})
 		}
 	}
 	// 文件授权根
