@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# scripts/build.sh —— 三档档案构建（E2）。
+#
+#   tsg-full    完整网关，默认发布形态
+#   tsg-node    网关节点：去模型下载/自动拉起/扩展器/职业系统
+#   tsg-sensor  传感器节点：只留安全判定与遥测
+#
+# 用法：
+#   bash scripts/build.sh            # 宿主机三个都编，产物在 dist/
+#   bash scripts/build.sh full       # 只编一档
+#   bash scripts/build.sh --check    # 只做编译校验（不落产物，交叉编译四个目标）
+#
+# 产物命名：dist/tsg-<profile>-<os>-<arch>[.exe]
+
+set -uo pipefail
+
+GO="${GO:-go}"
+if [ -x /opt/go/bin/go ]; then GO=/opt/go/bin/go; fi
+
+PROFILES=(full node sensor)
+fail=0
+
+build_one() {
+  local prof=$1 os=$2 arch=$3 out=$4
+  local tags="tsg_${prof}"
+  [ "$prof" = "full" ] && tags="tsg_full"
+  if GOOS=$os GOARCH=$arch CGO_ENABLED=0 "$GO" build -tags "$tags" \
+      -ldflags "-s -w" -o "$out" . >/tmp/tsg_build_${prof}_${os}_${arch}.log 2>&1; then
+    printf '  \033[32mOK\033[0m   %-7s %s/%s -> %s\n' "$prof" "$os" "$arch" "$out"
+  else
+    printf '  \033[31mFAIL\033[0m %-7s %s/%s\n' "$prof" "$os" "$arch"
+    head -5 "/tmp/tsg_build_${prof}_${os}_${arch}.log"
+    fail=1
+  fi
+}
+
+echo "== TSG build =="
+
+if [ "${1:-}" = "--check" ]; then
+  # 只有 tsg-full 需要四平台；node/sensor 主要跑在本机与 ARM 小机上
+  for t in "linux amd64" "linux arm64" "windows amd64" "darwin arm64"; do
+    set -- $t
+    build_one full "$1" "$2" "/tmp/tsg-check-full-$1-$2"
+  done
+  for prof in node sensor; do
+    for t in "linux arm64" "linux amd64"; do
+      set -- $t
+      build_one "$prof" "$1" "$2" "/tmp/tsg-check-$prof-$1-$2"
+    done
+  done
+  [ $fail -eq 0 ] && echo "ALL PASS" || echo "HAS FAILURE"
+  exit $fail
+fi
+
+mkdir -p dist
+pick="${1:-}"
+if [ -n "$pick" ]; then
+  case "$pick" in full|node|sensor) PROFILES=("$pick") ;; *) echo "未知档案: $pick（full|node|sensor）"; exit 2 ;; esac
+fi
+
+os=$(uname -s | tr 'A-Z' 'a-z')
+arch=$(uname -m)
+case "$arch" in x86_64|amd64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; esac
+ext=""; [ "$os" = "windows" ] && ext=".exe"
+
+for prof in "${PROFILES[@]}"; do
+  build_one "$prof" "$os" "$arch" "dist/tsg-${prof}-${os}-${arch}${ext}"
+done
+
+[ $fail -eq 0 ] && echo "ALL PASS" || echo "HAS FAILURE"
+exit $fail

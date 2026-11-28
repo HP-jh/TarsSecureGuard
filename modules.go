@@ -94,7 +94,8 @@ func initModuleDefaults() {
 	defer modMu.Unlock()
 	modStates = map[string]bool{}
 	for _, m := range moduleRegistry {
-		modStates[m.ID] = m.Default
+		// 编译期档案是上限：档案裁掉的模块即使 Default=true 也不开
+		modStates[m.ID] = m.Default && profileAllowsModule(m.ID)
 	}
 }
 
@@ -104,14 +105,18 @@ func initModuleDefaults() {
 //   - 关闭某模块但被已开启模块依赖 -> 连带关闭依赖者
 func applyModulesFromConfig() {
 	modMu.Lock()
-	// 1) 以注册表为基准展开配置
+	// 1) 以注册表为基准展开配置，并按编译档案裁剪（档案优先于配置文件）
 	states := map[string]bool{}
 	for _, m := range moduleRegistry {
-		if v, ok := cfg.Modules[m.ID]; ok {
-			states[m.ID] = v
-		} else {
-			states[m.ID] = m.Default
+		v := m.Default
+		if cv, ok := cfg.Modules[m.ID]; ok {
+			v = cv
 		}
+		if v && !profileAllowsModule(m.ID) {
+			v = false
+			auditLog("MODULE_PROFILE_DENY", "system", fmt.Sprintf("模块 %s 被编译档案 %s 裁掉", m.ID, profileName()))
+		}
+		states[m.ID] = v
 	}
 	// 2) 依赖闭合：迭代直至稳定（最多 N 轮，防环死循环）
 	for iter := 0; iter <= len(moduleRegistry); iter++ {
@@ -159,7 +164,7 @@ func moduleEnabledByID(id string) bool {
 	}
 	for _, m := range moduleRegistry {
 		if m.ID == id {
-			return m.Default
+			return m.Default && profileAllowsModule(m.ID)
 		}
 	}
 	return false
@@ -175,6 +180,9 @@ func setModuleEnabled(id string, enabled bool) error {
 	}
 	if !known {
 		return fmt.Errorf("未知模块: %s", id)
+	}
+	if enabled && !profileAllowsModule(id) {
+		return fmt.Errorf("模块 %s 在当前编译档案（%s）下不可开启", id, profileName())
 	}
 	modMu.Lock()
 	next := map[string]bool{}
@@ -317,16 +325,20 @@ func handleModules(w http.ResponseWriter, r *http.Request) {
 		for _, m := range moduleRegistry {
 			list = append(list, map[string]interface{}{
 				"id": m.ID, "name": m.Name, "description": m.Description,
-				"category":  m.Category,
-				"enabled":   moduleEnabledByID(m.ID),
-				"locked":    false,
-				"deps":      m.Deps,
-				"default":   m.Default,
-				"hasWorker": m.HasWorker,
-				"running":   moduleEnabledByID(m.ID),
+				"category":     m.Category,
+				"enabled":      moduleEnabledByID(m.ID),
+				"locked":       false,
+				"buildAllowed": profileAllowsModule(m.ID),
+				"deps":         m.Deps,
+				"default":      m.Default,
+				"hasWorker":    m.HasWorker,
+				"running":      moduleEnabledByID(m.ID),
 			})
 		}
-		kernel.WriteJSON(w, map[string]interface{}{"modules": list, "total": len(list)})
+		kernel.WriteJSON(w, map[string]interface{}{
+			"modules": list, "total": len(list),
+			"profile": profileName(), "profileDenied": profileDeniedCount(),
+		})
 		return
 	}
 	var body struct {
