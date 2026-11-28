@@ -412,107 +412,38 @@ func routeChatEx(model string, msgs []Message, opts ChatOpts, trace ...string) (
 		res.Backend = backend
 		return res, e
 	}
-	backend := "llama"
-	target := model
-	if strings.HasPrefix(model, "lmstudio/") {
-		backend = "lmstudio"
-		target = strings.TrimPrefix(model, "lmstudio/")
-	} else if strings.HasPrefix(model, "ollama/") {
-		backend = "ollama"
-		target = strings.TrimPrefix(model, "ollama/")
-	} else if model == "" || model == "auto" || model == "local" || model == "cloud-default" {
-		running, cur := modelState()
-		if running {
-			backend = "llama"
-			target = cur
-		} else if lmsReachable() {
-			backend = "lmstudio"
-			target = ""
-		} else if ollamaReachable() {
-			backend = "ollama"
-			target = ""
-		} else {
-			return fail(backend, fmt.Errorf("无可用后端：请先启动本地模型，或启动 LM Studio / Ollama"))
-		}
-	} else if pid, rest, ok := splitProviderModel(model); ok {
-		// v3.2.0 provider-registry 显式路由："anthropic/claude-sonnet-4-5" 这类
-		// "providerId/model" 形式优先于既有本地/云端判定
-		spec, _ := providerSpec(pid)
+	// 决策层：纯逻辑 + 探测接口（改造前内联在此处，逐分支无法测试）
+	rt := decideChatRoute(model, liveProbe{})
+	if rt.err != nil {
+		return fail(rt.backend, rt.err)
+	}
+	// provider 注册表显式路由：直连 provider，不进 backend 表
+	if rt.provider {
+		spec, _ := providerSpec(rt.backend)
 		if !moduleEnabledByID("cloudModels") && spec.Kind == "cloud" {
-			return fail(pid, fmt.Errorf("云端模型已关闭。如需使用，请在「模块」页面开启「云端模型」开关。"))
+			return fail(rt.backend, errCloudModelsOff())
 		}
-		content, usage, toolCalls, err := callProviderChatFull(spec, rest, msgs, "", obsTr, opts)
-		res = ChatResult{Content: content, Backend: pid, Usage: usage, ToolCalls: toolCalls}
-		if err != nil {
-			return res, err
-		}
-		return res, nil
-	} else {
-		if findGGUFFile(model) != "" {
-			backend = "llama"
-			target = model
-		} else if isCloudModel(model) {
-			backend = "cloud"
-			target = model
-		} else if lmsReachable() {
-			backend = "lmstudio"
-			target = model
-		} else if ollamaReachable() {
-			backend = "ollama"
-			target = model
-		} else if _, cur := modelState(); findGGUFFile(cur) != "" {
-			backend = "llama"
-			target = cur
-		} else {
-			return fail(backend, fmt.Errorf("暂时找不到模型「%s」。请检查名称拼写是否正确，或先在「模型」页面添加该模型。", model))
-		}
+		content, usage, toolCalls, err := callProviderChatFull(spec, rt.target, msgs, "", obsTr, opts)
+		res = ChatResult{Content: content, Backend: rt.backend, Usage: usage, ToolCalls: toolCalls}
+		return res, err
 	}
-
-	switch backend {
-	case "llama":
-		if !moduleEnabledByID("localModels") {
-			return fail(backend, fmt.Errorf("本地模型已关闭。如需使用，请在「模块」页面开启「本地模型」开关。"))
+	// 执行层：后端注册表。新增后端口只需实现 ChatBackend + 注册一行
+	if b := chatBackendByName(rt.backend); b != nil {
+		res, err = b.Chat(rt.target, msgs, opts, obsTr)
+		if err != nil && res.Backend == "" {
+			res.Backend = b.Name()
 		}
-		if running, _ := modelState(); !running {
-			if err := startLocalModel(target); err != nil {
-				return fail(backend, err)
+		return res, err
+	}
+	// 未注册的 backend：兜底遍历 legacy cloud 配置（原 default 分支）
+	for _, cc := range allCloudCfgs() {
+		for _, mdl := range cc.Models {
+			if mdl == rt.target {
+				return callOpenAICompatibleEx(strings.TrimSuffix(cc.BaseURL, "/")+"/chat/completions", cc.APIKey, mdl, msgs, opts, obsTr)
 			}
 		}
-		// v2.0.0 直连层切换点：direct.transport = native | grpc-sidecar（边车不可用自动回落 native）
-		ep, err := directChatEndpoint()
-		if err != nil {
-			return fail(backend, err)
-		}
-		return callOpenAICompatibleEx(ep, "", target, msgs, opts, obsTr)
-	case "lmstudio", "ollama":
-		if !moduleEnabledByID("localModels") {
-			return fail(backend, fmt.Errorf("本地模型已关闭。如需使用，请在「模块」页面开启「本地模型」开关。"))
-		}
-		if backend == "lmstudio" {
-			return callOpenAICompatibleEx(lmStudioBase+"/v1/chat/completions", "", target, msgs, opts, obsTr)
-		}
-		return callOllamaChatEx(target, msgs, obsTr)
-	case "cloud":
-		if !moduleEnabledByID("cloudModels") {
-			return fail(backend, fmt.Errorf("云端模型已关闭。如需使用，请在「模块」页面开启「云端模型」开关。"))
-		}
-		// v3.2.0：注册表 provider 的裸模型名（无 providerId 前缀）在此接管；
-		// 未命中再回落 v3.0.x 的 legacy cloud 配置（config.json cloud 段）
-		if spec, ok := findCloudProviderByModel(target); ok {
-			content, usage, toolCalls, err := callProviderChatFull(spec, target, msgs, "", obsTr, opts)
-			return ChatResult{Content: content, Backend: spec.ID, Usage: usage, ToolCalls: toolCalls}, err
-		}
-		return callCloudChatEx(target, msgs, opts, obsTr)
-	default:
-		for _, cc := range allCloudCfgs() {
-			for _, mdl := range cc.Models {
-				if mdl == target {
-					return callOpenAICompatibleEx(strings.TrimSuffix(cc.BaseURL, "/")+"/chat/completions", cc.APIKey, mdl, msgs, opts, obsTr)
-				}
-			}
-		}
-		return fail(backend, fmt.Errorf("无可用云端后端"))
 	}
+	return fail(rt.backend, fmt.Errorf("无可用云端后端"))
 }
 
 // backendNameFromURL 从出站 URL 提取低基数后端标签（仅用于观测指标/span，
