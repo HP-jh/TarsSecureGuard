@@ -238,6 +238,8 @@ func registerGovernanceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/agent/shell", requireRole(handleAgentShell, "agent", "verifier", "admin", "global_admin"))
 	// R5 意图声明与能力令牌：先声明再执行；令牌可查、可吊销
 	mux.HandleFunc("/api/agent/intent", requireRole(handleAgentIntent, "agent", "verifier", "admin", "global_admin"))
+	mux.HandleFunc("/api/agent/plan", requireRole(handleAgentPlan, "agent", "verifier", "admin", "global_admin", "team_lead", "user"))
+	mux.HandleFunc("/api/agent/plan/run", requireRole(handleAgentPlanRun, "agent", "admin", "global_admin", "team_lead", "user"))
 	mux.HandleFunc("/api/agent/capabilities", requireRole(handleAgentCapabilities, "agent", "verifier", "admin", "global_admin"))
 	mux.HandleFunc("/api/admin/agent/tokens", requireRole(handleAgentTokens, "admin", "global_admin"))
 	mux.HandleFunc("/api/admin/agent/tokens/revoke", requireRole(handleAgentTokensRevoke, "admin", "global_admin"))

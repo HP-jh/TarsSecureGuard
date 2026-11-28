@@ -180,6 +180,8 @@ func routeClass(path string) string {
 		strings.HasPrefix(path, "/api/agents"), strings.HasPrefix(path, "/api/feishu"),
 		strings.HasPrefix(path, "/v1"):
 		return "chat"
+	case strings.HasPrefix(path, "/api/agent/plan"):
+		return "agent.plan"
 	case strings.HasPrefix(path, "/api/tools"), strings.HasPrefix(path, "/api/search"):
 		return "tools"
 	case strings.HasPrefix(path, "/api/ext"):
@@ -199,17 +201,17 @@ func isWriteMethod(m string) bool {
 // rbacMatrix 角色 × 端点类 allow/deny 矩阵（代码层硬编码 = 权限天花板，[RBAC_TEAM_LEAD]）
 // 值：""=允许；非空=拒绝原因（记入审计）
 var rbacMatrix = map[string]map[string]string{
-	"global_admin":   {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "", "admin.write": "", "audit": "", "tenant.status": ""},
-	"global_auditor": {"app": "", "chat": "global_auditor 仅只读审计", "tools": "global_auditor 仅只读审计", "ext": "global_auditor 仅只读审计", "mcp": "global_auditor 仅只读审计", "admin.read": "", "admin.write": "auditor 铁律：禁止任何写接口", "audit": "", "tenant.status": ""},
-	"admin":          {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "", "admin.write": "admin.write 属全局安全项，须 global_admin（本租户运营项经 config.json tenants 段变更）", "audit": "", "tenant.status": ""},
-	"team_lead":      {"app": "", "chat": "", "tools": "", "ext": "team_lead 禁止调用 MCP 管理类工具 / sidecar 代理", "mcp": "team_lead 禁止调用 MCP 工具（含管理类）", "admin.read": "", "admin.write": "team_lead 无任何写权限（防自授权）", "audit": "", "tenant.status": ""},
-	"auditor":        {"app": "", "chat": "auditor 仅只读审计", "tools": "auditor 仅只读审计", "ext": "auditor 仅只读审计", "mcp": "auditor 仅只读审计", "admin.read": "", "admin.write": "auditor 铁律：禁止任何写接口", "audit": "", "tenant.status": ""},
-	"user":           {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "admin 端点仅 admin/审计角色可读", "admin.write": "admin 端点仅 admin 可写", "audit": "审计日志仅 admin/team_lead/auditor 可读", "tenant.status": "租户状态仅管理角色可读"},
-	"readonly":       {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "admin 端点仅 admin/审计角色可读", "admin.write": "admin 端点仅 admin 可写", "audit": "审计日志仅 admin/team_lead/auditor 可读", "tenant.status": "租户状态仅管理角色可读"},
+	"global_admin":   {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "", "admin.write": "", "audit": "", "tenant.status": "", "agent.plan": ""},
+	"global_auditor": {"app": "", "chat": "global_auditor 仅只读审计", "tools": "global_auditor 仅只读审计", "ext": "global_auditor 仅只读审计", "mcp": "global_auditor 仅只读审计", "admin.read": "", "admin.write": "auditor 铁律：禁止任何写接口", "audit": "", "tenant.status": "", "agent.plan": "只读审计角色不驱动计划"},
+	"admin":          {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "", "admin.write": "admin.write 属全局安全项，须 global_admin（本租户运营项经 config.json tenants 段变更）", "audit": "", "tenant.status": "", "agent.plan": ""},
+	"team_lead":      {"app": "", "chat": "", "tools": "", "ext": "team_lead 禁止调用 MCP 管理类工具 / sidecar 代理", "mcp": "team_lead 禁止调用 MCP 工具（含管理类）", "admin.read": "", "admin.write": "team_lead 无任何写权限（防自授权）", "audit": "", "tenant.status": "", "agent.plan": ""},
+	"auditor":        {"app": "", "chat": "auditor 仅只读审计", "tools": "auditor 仅只读审计", "ext": "auditor 仅只读审计", "mcp": "auditor 仅只读审计", "admin.read": "", "admin.write": "auditor 铁律：禁止任何写接口", "audit": "", "tenant.status": "", "agent.plan": "只读审计角色不驱动计划"},
+	"user":           {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "admin 端点仅 admin/审计角色可读", "admin.write": "admin 端点仅 admin 可写", "audit": "审计日志仅 admin/team_lead/auditor 可读", "tenant.status": "租户状态仅管理角色可读", "agent.plan": ""},
+	"readonly":       {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "admin 端点仅 admin/审计角色可读", "admin.write": "admin 端点仅 admin 可写", "audit": "审计日志仅 admin/team_lead/auditor 可读", "tenant.status": "租户状态仅管理角色可读", "agent.plan": "readonly 禁止写操作"},
 	// 机器角色（v5.0）：只允许受限 shell 与能力表，其他端点位一律写清拒绝原因。
 	// agent = 产出侧（信任级 write）；verifier = 验证侧（信任级 observe，显式只读）。
-	"agent":    {"app": "", "chat": "agent 角色仅限 /api/agent/* 受限接口", "tools": "agent 角色仅限 /api/agent/* 受限接口", "ext": "agent 角色仅限 /api/agent/* 受限接口", "mcp": "agent 角色仅限 /api/agent/* 受限接口", "admin.read": "agent 无管理面读取权限", "admin.write": "agent 禁止任何管理面写接口", "audit": "agent 不读审计（审计由验证者/审计角色读）", "tenant.status": "agent 无租户状态权限"},
-	"verifier": {"app": "", "chat": "verifier 仅做只读验证", "tools": "verifier 仅做只读验证", "ext": "verifier 仅做只读验证", "mcp": "verifier 仅做只读验证", "admin.read": "", "admin.write": "verifier 禁止任何写接口（含自授权）", "audit": "", "tenant.status": "verifier 无租户状态权限"},
+	"agent":    {"app": "", "chat": "agent 角色仅限 /api/agent/* 受限接口", "tools": "agent 角色仅限 /api/agent/* 受限接口", "ext": "agent 角色仅限 /api/agent/* 受限接口", "mcp": "agent 角色仅限 /api/agent/* 受限接口", "admin.read": "agent 无管理面读取权限", "admin.write": "agent 禁止任何管理面写接口", "audit": "agent 不读审计（审计由验证者/审计角色读）", "tenant.status": "agent 无租户状态权限", "agent.plan": ""},
+	"verifier": {"app": "", "chat": "verifier 仅做只读验证", "tools": "verifier 仅做只读验证", "ext": "verifier 仅做只读验证", "mcp": "verifier 仅做只读验证", "admin.read": "", "admin.write": "verifier 禁止任何写接口（含自授权）", "audit": "", "tenant.status": "verifier 无租户状态权限", "agent.plan": ""},
 }
 
 // rbacCheck 入口层权限判定（gatewayMiddleware 调用；返回 ok=false 时带拒绝原因）
