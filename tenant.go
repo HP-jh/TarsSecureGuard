@@ -206,6 +206,10 @@ var rbacMatrix = map[string]map[string]string{
 	"auditor":        {"app": "", "chat": "auditor 仅只读审计", "tools": "auditor 仅只读审计", "ext": "auditor 仅只读审计", "mcp": "auditor 仅只读审计", "admin.read": "", "admin.write": "auditor 铁律：禁止任何写接口", "audit": "", "tenant.status": ""},
 	"user":           {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "admin 端点仅 admin/审计角色可读", "admin.write": "admin 端点仅 admin 可写", "audit": "审计日志仅 admin/team_lead/auditor 可读", "tenant.status": "租户状态仅管理角色可读"},
 	"readonly":       {"app": "", "chat": "", "tools": "", "ext": "", "mcp": "", "admin.read": "admin 端点仅 admin/审计角色可读", "admin.write": "admin 端点仅 admin 可写", "audit": "审计日志仅 admin/team_lead/auditor 可读", "tenant.status": "租户状态仅管理角色可读"},
+	// 机器角色（v5.0）：只允许受限 shell 与能力表，其他端点位一律写清拒绝原因。
+	// agent = 产出侧（信任级 write）；verifier = 验证侧（信任级 observe，显式只读）。
+	"agent":    {"app": "", "chat": "agent 角色仅限 /api/agent/* 受限接口", "tools": "agent 角色仅限 /api/agent/* 受限接口", "ext": "agent 角色仅限 /api/agent/* 受限接口", "mcp": "agent 角色仅限 /api/agent/* 受限接口", "admin.read": "agent 无管理面读取权限", "admin.write": "agent 禁止任何管理面写接口", "audit": "agent 不读审计（审计由验证者/审计角色读）", "tenant.status": "agent 无租户状态权限"},
+	"verifier": {"app": "", "chat": "verifier 仅做只读验证", "tools": "verifier 仅做只读验证", "ext": "verifier 仅做只读验证", "mcp": "verifier 仅做只读验证", "admin.read": "", "admin.write": "verifier 禁止任何写接口（含自授权）", "audit": "", "tenant.status": "verifier 无租户状态权限"},
 }
 
 // rbacCheck 入口层权限判定（gatewayMiddleware 调用；返回 ok=false 时带拒绝原因）

@@ -34,15 +34,19 @@ type kbCap interface {
 var startAt = time.Now()
 
 func (sh *Shell) register() {
-	reg := func(name, desc string, adminOnly bool, fn func(sh *Shell, c Caller, args []string) (interface{}, error)) {
-		sh.commands[name] = command{Desc: desc, AdminOnly: adminOnly, Run: fn}
+	// R1：每条命令必须显式声明信任级与最少参数个数；语义门控可留 nil，
+	// 但信任级不允许省略——省略即 TrustNone，等于默认禁用。
+	reg := func(name, desc string, trust Trust, minArgs int, sem func([]string) error, adminOnly bool,
+		fn func(sh *Shell, c Caller, args []string) (interface{}, error)) {
+		sh.commands[name] = command{Desc: desc, AdminOnly: adminOnly, Trust: trust,
+			MinArgs: minArgs, Semantic: sem, Run: fn}
 	}
 
-	reg("help", "列出全部可用命令", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("help", "列出全部可用命令", TrustObserve, 0, nil, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		return sh.Commands(), nil
 	})
 
-	reg("version", "网关版本与运行时长", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("version", "网关版本与运行时长", TrustObserve, 0, nil, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		return map[string]interface{}{
 			"version":  sh.version,
 			"uptime_s": int(time.Since(startAt).Seconds()),
@@ -50,7 +54,15 @@ func (sh *Shell) register() {
 	})
 
 	// ---- 知识库：智能体唯一可写的面 ----
-	reg("kb.search", "搜索长期知识库：kb.search <关键词>", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("kb.search", "搜索长期知识库：kb.search <关键词>", TrustObserve, 1, func(a []string) error {
+		if strings.TrimSpace(a[0]) == "" {
+			return fmt.Errorf("关键词不能为空")
+		}
+		if len(a[0]) > maxQueryLen {
+			return fmt.Errorf("关键词最长 %d 字节", maxQueryLen)
+		}
+		return nil
+	}, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if len(args) < 1 || strings.TrimSpace(args[0]) == "" {
 			return nil, fmt.Errorf("%w: 需要 1 个关键词", ErrBadArgs)
 		}
@@ -60,7 +72,9 @@ func (sh *Shell) register() {
 		return sh.kb.Search(c, sanitizeText(args[0], maxQueryLen), 20)
 	})
 
-	reg("kb.get", "读取一条知识：kb.get <id>", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("kb.get", "读取一条知识：kb.get <id>", TrustObserve, 1, func(a []string) error {
+		return checkID(a[0])
+	}, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if len(args) < 1 {
 			return nil, fmt.Errorf("%w: 需要 1 个条目 id", ErrBadArgs)
 		}
@@ -70,7 +84,7 @@ func (sh *Shell) register() {
 		return sh.kb.GetByID(c, sanitizeText(args[0], 64))
 	})
 
-	reg("kb.list", "按分类列出知识：kb.list [分类]", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("kb.list", "按分类列出知识：kb.list [分类]", TrustObserve, 0, nil, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		cat := ""
 		if len(args) > 0 {
 			cat = sanitizeText(args[0], 32)
@@ -81,47 +95,61 @@ func (sh *Shell) register() {
 		return sh.kb.ListByCategory(c, cat, 50)
 	})
 
-	reg("kb.stats", "知识库统计", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("kb.stats", "知识库统计", TrustObserve, 0, nil, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if sh.kb == nil {
 			return nil, errKBMissing()
 		}
 		return sh.kb.Stats(c), nil
 	})
 
-	reg("kb.add", "写入长期知识（固定 L1 内部级）：kb.add <标题> <分类> <内容> [标签,逗号分隔]", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
-		if len(args) < 3 {
-			return nil, fmt.Errorf("%w: 需要 标题 分类 内容 三个参数", ErrBadArgs)
-		}
-		title := sanitizeText(args[0], maxTitleLen)
-		category := sanitizeText(args[1], 32)
-		content := sanitizeText(args[2], maxContentLen)
-		if title == "" || category == "" || content == "" {
-			return nil, fmt.Errorf("%w: 标题/分类/内容不能为空", ErrBadArgs)
-		}
-		var tags []string
-		if len(args) > 3 {
-			for _, t := range strings.Split(args[3], ",") {
-				if t = sanitizeText(t, 24); t != "" {
-					tags = append(tags, t)
-				}
-				if len(tags) >= maxTagCount {
-					break
+	reg("kb.add", "写入长期知识（固定 L1 内部级）：kb.add <标题> <分类> <内容> [标签,逗号分隔]",
+		TrustWrite, 3, func(a []string) error {
+			if len(a[0]) > maxTitleLen {
+				return fmt.Errorf("标题最长 %d 字节", maxTitleLen)
+			}
+			if len(a[2]) > maxContentLen {
+				return fmt.Errorf("内容最长 %d 字节", maxContentLen)
+			}
+			if len(a[1]) > 32 {
+				return fmt.Errorf("分类最长 32 字节")
+			}
+			return nil
+		}, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+			if len(args) < 3 {
+				return nil, fmt.Errorf("%w: 需要 标题 分类 内容 三个参数", ErrBadArgs)
+			}
+			title := sanitizeText(args[0], maxTitleLen)
+			category := sanitizeText(args[1], 32)
+			content := sanitizeText(args[2], maxContentLen)
+			if title == "" || category == "" || content == "" {
+				return nil, fmt.Errorf("%w: 标题/分类/内容不能为空", ErrBadArgs)
+			}
+			var tags []string
+			if len(args) > 3 {
+				for _, t := range strings.Split(args[3], ",") {
+					if t = sanitizeText(t, 24); t != "" {
+						tags = append(tags, t)
+					}
+					if len(tags) >= maxTagCount {
+						break
+					}
 				}
 			}
-		}
-		if sh.kb == nil {
-			return nil, errKBMissing()
-		}
-		out, err := sh.kb.Add(c, title, category, content, tags)
-		if err != nil {
-			return nil, err
-		}
-		out["written_by"] = c.Name
-		out["level"] = "internal" // 智能体写入固定 L1，见包注释
-		return out, nil
-	})
+			if sh.kb == nil {
+				return nil, errKBMissing()
+			}
+			out, err := sh.kb.Add(c, title, category, content, tags)
+			if err != nil {
+				return nil, err
+			}
+			out["written_by"] = c.Name
+			out["level"] = "internal" // 智能体写入固定 L1，见包注释
+			return out, nil
+		})
 
-	reg("kb.delete", "删除知识条目（仅管理员）：kb.delete <id>", true, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("kb.delete", "删除知识条目（仅管理员）：kb.delete <id>", TrustPrivileged, 1, func(a []string) error {
+		return checkID(a[0])
+	}, true, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if len(args) < 1 {
 			return nil, fmt.Errorf("%w: 需要 1 个条目 id", ErrBadArgs)
 		}
@@ -132,21 +160,30 @@ func (sh *Shell) register() {
 	})
 
 	// ---- 主机只读命令：无权限时显式报错，不返回空 ----
-	reg("sys.info", "主机系统信息（只读）", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("sys.info", "主机系统信息（只读）", TrustObserve, 0, nil, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if sh.host == nil {
 			return nil, errHostMissing()
 		}
 		return sh.cachedSys()
 	})
 
-	reg("net.ports", "本机监听端口（只读）", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("net.ports", "本机监听端口（只读）", TrustObserve, 0, nil, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if sh.host == nil {
 			return nil, errHostMissing()
 		}
 		return sh.cachedPorts()
 	})
 
-	reg("proc.list", "进程列表（只读）：proc.list [数量上限]", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("proc.list", "进程列表（只读）：proc.list [数量上限]", TrustObserve, 0, func(a []string) error {
+		if len(a) == 0 {
+			return nil
+		}
+		n, err := strconv.Atoi(a[0])
+		if err != nil || n <= 0 || n > maxProcLimit {
+			return fmt.Errorf("上限必须是 1..%d 的整数", maxProcLimit)
+		}
+		return nil
+	}, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if sh.host == nil {
 			return nil, errHostMissing()
 		}
@@ -164,14 +201,14 @@ func (sh *Shell) register() {
 		return sh.cachedProcs(limit)
 	})
 
-	reg("svc.list", "系统服务状态（只读）", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("svc.list", "系统服务状态（只读）", TrustObserve, 0, nil, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if sh.host == nil {
 			return nil, errHostMissing()
 		}
 		return sh.cachedServices()
 	})
 
-	reg("fw.status", "防火墙状态（只读）", false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
+	reg("fw.status", "防火墙状态（只读）", TrustObserve, 0, nil, false, func(sh *Shell, c Caller, args []string) (interface{}, error) {
 		if sh.host == nil {
 			return nil, errHostMissing()
 		}

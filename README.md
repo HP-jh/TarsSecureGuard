@@ -129,6 +129,26 @@ GET /api/admin/audit/verify?date=2026-11-28
 
 RBAC 角色×端点矩阵、租户/用户/组三层日配额、OAuth2 + PKCE（标准库验签）、租户行级审计过滤、Prometheus 指标、6 种语言 i18n、中文管理面板、桌面客户端。
 
+### 🔟 智能体面：可执行，但每一步都要先声明
+
+给 agent 用的那层不是"给它一个 shell"，而是**先批准、再执行、可追溯**：
+
+```bash
+# 1) 声明意图，换一张能力令牌（5 分钟有效，绑定 用户+角色+命令+意图）
+POST /api/agent/intent  {"cmd":"kb.add","intent":"记录本次审计结论"}
+→ {"cap_token":"...", "jti":"...", "expires_in":300}
+
+# 2) 带声明与令牌执行；没声明、没令牌、令牌对不上，一律 403 并写审计
+POST /api/agent/shell   {"cmd":"kb.add","args":[...],"intent":"...","cap_token":"..."}
+→ {"ok":true, "out":{...}, "trail":["schema:ok","trust:ok","rate:ok","inject:ok","semantic:ok","policy:ok"]}
+```
+
+- **六层闸门**：schema 校验 → 信任级白名单 → 限流 → 注入预过滤 → 语义门控 → 政策匹配。全部本地字符串与表查找，**实测平均 2.4µs**（验收线 1ms）；
+- **信任级三分**：`agent` 只能写知识库 L1，`verifier` 显式只读（写类命令在信任层就被拒），`admin/global_admin` 才有特权命令；
+- **注入有防线**：知识库是长期记忆，写进去的内容将来会被重新喂给模型，所以写入载荷要过指令劫持语预过滤，还要过"凭据不得入库"的政策；
+- **令牌可吊销**：`GET /api/admin/agent/tokens` 看在场令牌，`POST /api/admin/agent/tokens/revoke` 按 jti / 按用户 / 全部吊销，立即生效；
+- **审计分得出谁在干活**：每条调用带 `actor` 与 `phase`（`produce` / `verify`），验证调用和产出调用不会混成一条线。
+
 ---
 
 ## 🧪 能力边界对账表

@@ -13,6 +13,7 @@ package shell
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -27,9 +28,17 @@ var ErrRateLimited = errors.New("shell: 调用频率超限")
 // ErrBadArgs 表示参数缺失、超长或非法。
 var ErrBadArgs = errors.New("shell: 参数非法")
 
-// 角色常量：与 doctor.go validRoles 对齐。agent 是本轮新增的机器角色。
+// ErrInjection 表示意图声明或参数里出现指令劫持语。
+var ErrInjection = errors.New("shell: 检测到指令注入特征")
+
+// ErrPolicy 表示命中静态政策（如凭据入库、特权越权）。
+var ErrPolicy = errors.New("shell: 命中安全政策")
+
+// 角色常量：与 doctor.go validRoles 对齐。
+// agent 是产出侧机器角色；verifier 是验证侧机器角色（显式只读，R6）。
 const (
 	RoleAgent       = "agent"
+	RoleVerifier    = "verifier"
 	RoleAdmin       = "admin"
 	RoleGlobalAdmin = "global_admin"
 )
@@ -60,10 +69,16 @@ func isPrivileged(role string) bool {
 	return role == RoleAdmin || role == RoleGlobalAdmin
 }
 
-// command 是一个具名动词。Run 收到的 args 已经过长度与数量校验。
+// command 是一个具名动词。Run 收到的 args 已经过六层闸门校验。
+//
+// 每条命令必须显式声明信任级（R1：信任级白名单），不再有默认值——
+// 漏声明的命令就是零值 TrustNone，谁都执行不了，属 fail-closed。
 type command struct {
 	Desc      string
 	AdminOnly bool
+	Trust     Trust                     // 命令声明的信任级
+	MinArgs   int                       // 语义门控：最少参数个数
+	Semantic  func(args []string) error // 语义门控：命令级参数形状
 	Run       func(sh *Shell, c Caller, args []string) (interface{}, error)
 }
 
@@ -98,32 +113,119 @@ func (sh *Shell) Commands() map[string]string {
 
 // Run 执行一条命令。整个过程不创建任何进程。
 //
-// 顺序：限流 → 命令存在 → 角色检查 → 参数预检 → 执行（带超时）。
-// 审计由网关 HTTP 层负责（能拿到完整请求上下文），本层只做判定。
-func (sh *Shell) Run(c Caller, cmd string, args []string) (interface{}, error) {
-	if !sh.allow(c) {
-		return nil, ErrRateLimited
+// 顺序即六层闸门（schema → trust → rate → inject → semantic → policy），
+// 全部通过才执行。intent 是必填的意图声明（R5）：没有声明就不能执行，
+// 声明同时进入审计，让"为什么调这条命令"可追溯。
+func (sh *Shell) Run(c Caller, cmd string, args []string, intent string) (interface{}, error) {
+	d := sh.preflight(c, cmd, args, intent)
+	if !d.Allowed {
+		return nil, d.err()
 	}
-	if len(args) > maxArgs {
-		return nil, fmt.Errorf("%w: 参数最多 %d 个", ErrBadArgs, maxArgs)
-	}
-	for _, a := range args {
-		if len(a) > maxArgLen {
-			return nil, fmt.Errorf("%w: 单个参数最长 %d 字节", ErrBadArgs, maxArgLen)
-		}
-	}
-	entry, ok := sh.commands[cmd]
-	if !ok {
-		return nil, fmt.Errorf("%w: %q", ErrDenied, cmd)
-	}
-	if entry.AdminOnly && !isPrivileged(c.Role) {
-		return nil, fmt.Errorf("%w: %q 需要管理员角色", ErrDenied, cmd)
-	}
+	entry := sh.commands[cmd]
 	out, err := entry.Run(sh, c, args)
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// Preflight 暴露闸门判定给网关层：网关先拿它做审计，再调用 Run。
+// 单独暴露的意义是可度量——R1 要求非推理层开销 < 1ms，测试只测这一层。
+func (sh *Shell) Preflight(c Caller, cmd string, args []string, intent string) Decision {
+	return sh.preflight(c, cmd, args, intent)
+}
+
+// Execute 执行一条已通过 Preflight 的命令。
+// 网关用 Preflight 取判定写审计、再用 Execute 执行，避免限流被消费两次。
+// 未放行的判定一律拒绝（防止调用方绕过闸门直接执行）。
+func (sh *Shell) Execute(c Caller, cmd string, args []string, d Decision) (interface{}, error) {
+	if !d.Allowed {
+		return nil, d.err()
+	}
+	entry, ok := sh.commands[cmd]
+	if !ok {
+		return nil, fmt.Errorf("%w: %q", ErrDenied, cmd)
+	}
+	return entry.Run(sh, c, args)
+}
+
+// AuthorizeFor 给令牌签发层使用：返回角色信任级、命令信任级，以及该角色
+// 是否有资格申请这条命令的能力。与 Preflight 的 trust 层同一套映射，
+// 不另立标准。
+func (sh *Shell) AuthorizeFor(role, cmd string) (Trust, Trust, bool) {
+	rt := roleTrust(role)
+	e, ok := sh.commands[cmd]
+	if !ok {
+		return rt, TrustNone, false
+	}
+	ct := e.Trust
+	if e.AdminOnly {
+		ct = TrustPrivileged
+	}
+	if rt == TrustNone {
+		return rt, ct, false
+	}
+	return rt, ct, rt >= ct
+}
+
+// CapabilitiesFor 输出某角色的能力表（R6 验收：验证者能力表显式只读）。
+// 返回每条命令的 名称/描述/声明信任级/该角色信任级/是否允许。
+// 这张表就是"验证者能做什么"的唯一口径，代码与文档共用同一份事实。
+func (sh *Shell) CapabilitiesFor(role string) []map[string]interface{} {
+	rt := roleTrust(role)
+	names := make([]string, 0, len(sh.commands))
+	for n := range sh.commands {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	out := make([]map[string]interface{}, 0, len(names))
+	for _, n := range names {
+		e := sh.commands[n]
+		ct := e.Trust
+		if e.AdminOnly {
+			ct = TrustPrivileged
+		}
+		out = append(out, map[string]interface{}{
+			"command": e.Desc, "name": n, "required": ct.String(),
+			"your_trust": rt.String(), "allowed": rt != TrustNone && rt >= ct,
+			"admin_only": e.AdminOnly,
+		})
+	}
+	return out
+}
+
+// TrustOf 返回命令声明的信任级；命令不存在时 ok=false。
+// 供令牌签发层判断"这个角色能不能申请这条命令的能力"。
+func (sh *Shell) TrustOf(cmd string) (Trust, bool) {
+	e, ok := sh.commands[cmd]
+	if !ok {
+		return TrustNone, false
+	}
+	if e.AdminOnly {
+		return TrustPrivileged, true
+	}
+	return e.Trust, true
+}
+
+// err 把闸门判定转成带哨兵错误的 error，保持 errors.Is 语义。
+func (d Decision) err() error {
+	base := ErrDenied
+	switch d.Layer {
+	case LayerSchema:
+		base = ErrBadArgs
+		if strings.Contains(d.Reason, "命令不存在") {
+			base = ErrDenied
+		}
+	case LayerRate:
+		base = ErrRateLimited
+	case LayerInject:
+		base = ErrInjection
+	case LayerSemantic:
+		base = ErrBadArgs
+	case LayerPolicy:
+		base = ErrPolicy
+	}
+	return fmt.Errorf("%w: %s", base, d.Reason)
 }
 
 // allow 滑动窗口限流：每调用方每分钟 perMinuteCalls 次。

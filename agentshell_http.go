@@ -222,7 +222,12 @@ func structToMap(v interface{}) map[string]interface{} {
 }
 
 // handleAgentShell POST /api/agent/shell
-// 请求体：{"cmd":"kb.search","args":["xxx"]}
+// 请求体：{"cmd":"kb.search","args":["xxx"],"intent":"...","cap_token":"..."}
+//
+// 三条硬性要求（R5）：
+//  1. intent 必填——没有声明就拒绝，并记 AGENT_SHELL_DENY；
+//  2. cap_token 必须由 /api/agent/intent 签发，绑定同一用户/命令/意图；
+//  3. 每次调用都写一条审计，带六层闸门轨迹与 actor/phase（R1/R6）。
 func handleAgentShell(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
@@ -233,26 +238,79 @@ func handleAgentShell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Cmd  string   `json:"cmd"`
-		Args []string `json:"args"`
+		Cmd      string   `json:"cmd"`
+		Args     []string `json:"args"`
+		Intent   string   `json:"intent"`
+		CapToken string   `json:"cap_token"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "bad json: " + err.Error()})
 		return
 	}
 	caller := shell.Caller{Name: name, Role: role, IP: kernel.ClientIP(r)}
-	out, err := agentShell.Run(caller, req.Cmd, req.Args)
-	status := "ok"
-	if err != nil {
-		status = "error"
+
+	deny := func(reason string, err error) {
+		auditLog("AGENT_SHELL_DENY", name,
+			fmt.Sprintf("cmd=%s reason=%s actor=%s phase=%s intent=%q err=%v",
+				req.Cmd, reason, role, actorPhase(role), truncateIntent(req.Intent), err))
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]interface{}{
+			"ok": false, "error": err.Error(), "reason": reason, "cmd": req.Cmd,
+			"hint": "先 POST /api/agent/intent 声明意图并换取 cap_token，再把两者一起提交",
+		})
 	}
-	// 审计每一次调用，含失败——失败模式本身就是情报
-	auditLog("AGENT_SHELL", name, "cmd="+req.Cmd+" args="+shell.LogArgs(req.Args)+" status="+status)
+
+	if req.Args == nil {
+		req.Args = []string{}
+	}
+	// 令牌校验先于闸门：没有合法授权就不用浪费六层的计算。
+	if err := capVerify(req.CapToken, name, role, req.Cmd, req.Intent); err != nil {
+		deny("token_invalid", err)
+		return
+	}
+
+	d := agentShell.Preflight(caller, req.Cmd, req.Args, req.Intent)
+	status := "ok"
+	if !d.Allowed {
+		status = "deny@" + string(d.Layer)
+	}
+	// 每次调用一条审计：六个层的结果全在 trail 里，拒绝能定位到层。
+	auditLog("AGENT_SHELL", name,
+		fmt.Sprintf("cmd=%s status=%s trust=%s/%s layer=%s trail=%s actor=%s phase=%s intent=%q",
+			req.Cmd, status, d.Trust, d.Command, d.Layer, d.TrailString(),
+			role, actorPhase(role), truncateIntent(req.Intent)))
+
+	if !d.Allowed {
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]interface{}{
+			"ok": false, "error": d.Reason, "layer": string(d.Layer), "cmd": req.Cmd,
+			"trust": d.Trust.String(), "required": d.Command.String(), "trail": d.Trail,
+		})
+		return
+	}
+
+	out, err := agentShell.Execute(caller, req.Cmd, req.Args, d)
 	if err != nil {
+		auditLog("AGENT_SHELL_FAIL", name, fmt.Sprintf("cmd=%s actor=%s err=%v", req.Cmd, role, err))
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{
 			"ok": false, "error": err.Error(), "cmd": req.Cmd,
 		})
 		return
 	}
-	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "cmd": req.Cmd, "out": out})
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "cmd": req.Cmd, "out": out, "trail": d.Trail})
+}
+
+// handleAgentCapabilities GET /api/agent/capabilities
+// 返回"我这个角色能调哪些命令"的清单：验证者看到的就是一份只读能力表。
+func handleAgentCapabilities(w http.ResponseWriter, r *http.Request) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
+		return
+	}
+	name, role, ok := userFromRequest(r)
+	if !ok {
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	kernel.WriteJSON(w, map[string]interface{}{
+		"ok": true, "user": name, "role": role, "phase": actorPhase(role),
+		"capabilities": agentShell.CapabilitiesFor(role),
+	})
 }

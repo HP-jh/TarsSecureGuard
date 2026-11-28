@@ -234,8 +234,13 @@ func registerGovernanceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/v38/model-matrix", moduleRoute("persona", handleV38ModelMatrix))
 	mux.HandleFunc("/api/admin/v38/model-preheat", moduleRoute("persona", handleV38ModelPreheat))
 	mux.HandleFunc("/api/admin/v38/chainopt/status", moduleRoute("persona", handleV38ChainOptStatus))
-	// v7 智能体受限 shell：requireRole 门禁，agent 角色专属 + 管理员可代管
-	mux.HandleFunc("/api/agent/shell", requireRole(handleAgentShell, "agent", "admin", "global_admin"))
+	// v5.0 智能体受限 shell：requireRole 门禁，agent/verifier 机器角色 + 管理员可代管
+	mux.HandleFunc("/api/agent/shell", requireRole(handleAgentShell, "agent", "verifier", "admin", "global_admin"))
+	// R5 意图声明与能力令牌：先声明再执行；令牌可查、可吊销
+	mux.HandleFunc("/api/agent/intent", requireRole(handleAgentIntent, "agent", "verifier", "admin", "global_admin"))
+	mux.HandleFunc("/api/agent/capabilities", requireRole(handleAgentCapabilities, "agent", "verifier", "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/agent/tokens", requireRole(handleAgentTokens, "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/agent/tokens/revoke", requireRole(handleAgentTokensRevoke, "admin", "global_admin"))
 }
 
 // registerI18nRoutes：v4.9.0 六国语言 i18n 全栈引擎

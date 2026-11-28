@@ -8,7 +8,7 @@ import (
 
 func TestShellDeniesUnknownCommand(t *testing.T) {
 	sh := New(nil, nil, "test")
-	_, err := sh.Run(Caller{Name: "bot", Role: RoleAgent, IP: "127.0.0.1"}, "rm -rf", nil)
+	_, err := sh.Run(Caller{Name: "bot", Role: RoleAgent, IP: "127.0.0.1"}, "rm -rf", nil, "测试：未知命令")
 	if !errors.Is(err, ErrDenied) {
 		t.Fatalf("未知命令应返回 ErrDenied，得到 %v", err)
 	}
@@ -17,11 +17,11 @@ func TestShellDeniesUnknownCommand(t *testing.T) {
 func TestShellAdminOnlyCommands(t *testing.T) {
 	fk := &fakeKB{}
 	sh := New(nil, fk, "test")
-	_, err := sh.Run(Caller{Name: "bot", Role: RoleAgent, IP: "127.0.0.1"}, "kb.delete", []string{"x"})
+	_, err := sh.Run(Caller{Name: "bot", Role: RoleAgent, IP: "127.0.0.1"}, "kb.delete", []string{"x"}, "测试：越权删除")
 	if !errors.Is(err, ErrDenied) {
 		t.Fatalf("agent 调 kb.delete 应被拒，得到 %v", err)
 	}
-	out, err := sh.Run(Caller{Name: "root", Role: RoleGlobalAdmin, IP: "127.0.0.1"}, "kb.delete", []string{"x"})
+	out, err := sh.Run(Caller{Name: "root", Role: RoleGlobalAdmin, IP: "127.0.0.1"}, "kb.delete", []string{"x"}, "测试：管理员删除")
 	if err != nil {
 		t.Fatalf("global_admin 调 kb.delete 不应报错: %v", err)
 	}
@@ -34,7 +34,7 @@ func TestShellKBAddForcedLevel(t *testing.T) {
 	fk := &fakeKB{}
 	sh := New(nil, fk, "test")
 	out, err := sh.Run(Caller{Name: "bot", Role: RoleAgent, IP: "127.0.0.1"},
-		"kb.add", []string{"测试条目", "persona", "内容正文", "a,b"})
+		"kb.add", []string{"测试条目", "persona", "内容正文", "a,b"}, "测试：写入知识")
 	if err != nil {
 		t.Fatalf("kb.add 失败: %v", err)
 	}
@@ -59,12 +59,12 @@ func TestShellSanitizesControlChars(t *testing.T) {
 func TestShellArgLimits(t *testing.T) {
 	sh := New(nil, nil, "test")
 	long := strings.Repeat("a", maxArgLen+1)
-	_, err := sh.Run(Caller{Name: "b", Role: RoleAgent, IP: "1"}, "kb.search", []string{long})
+	_, err := sh.Run(Caller{Name: "b", Role: RoleAgent, IP: "1"}, "kb.search", []string{long}, "测试：超长参数")
 	if !errors.Is(err, ErrBadArgs) {
 		t.Fatalf("超长参数应被拒: %v", err)
 	}
 	_, err = sh.Run(Caller{Name: "b", Role: RoleAgent, IP: "1"}, "kb.add",
-		[]string{"t", "c", strings.Repeat("x", maxContentLen+1)})
+		[]string{"t", "c", strings.Repeat("x", maxContentLen+1)}, "测试：超长内容")
 	if !errors.Is(err, ErrBadArgs) && err == nil {
 		t.Fatal("超长内容应被拒或截断")
 	}
@@ -75,7 +75,7 @@ func TestShellRateLimit(t *testing.T) {
 	c := Caller{Name: "bot", Role: RoleAgent, IP: "9"}
 	denied := 0
 	for i := 0; i < perMinuteCalls+5; i++ {
-		_, err := sh.Run(c, "version", nil)
+		_, err := sh.Run(c, "version", nil, "测试：限流")
 		if errors.Is(err, ErrRateLimited) {
 			denied++
 		}
@@ -87,7 +87,7 @@ func TestShellRateLimit(t *testing.T) {
 
 func TestShellHostMissing(t *testing.T) {
 	sh := New(nil, nil, "test")
-	_, err := sh.Run(Caller{Name: "b", Role: RoleAgent, IP: "1"}, "sys.info", nil)
+	_, err := sh.Run(Caller{Name: "b", Role: RoleAgent, IP: "1"}, "sys.info", nil, "测试：主机缺能力")
 	if err == nil || !strings.Contains(err.Error(), "未注入") {
 		t.Fatalf("主机能力未注入应显式报错: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestShellHostMissing(t *testing.T) {
 
 func TestShellHelp(t *testing.T) {
 	sh := New(nil, nil, "test")
-	out, err := sh.Run(Caller{Name: "b", Role: RoleAgent, IP: "1"}, "help", nil)
+	out, err := sh.Run(Caller{Name: "b", Role: RoleAgent, IP: "1"}, "help", nil, "测试：帮助")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -190,7 +190,8 @@ func (d *doctorChecks) checkConfig(c *doctorCfg, parseErr error) {
 	// 用户角色合法性
 	validRoles := map[string]bool{"global_admin": true, "global_auditor": true, "admin": true,
 		"team_lead": true, "auditor": true, "user": true, "readonly": true,
-		"agent": true} // v7：机器角色，仅供智能体受限 shell 使用
+		"agent":    true, // 产出侧机器角色，信任级 write
+		"verifier": true} // 验证侧机器角色，信任级 observe（R6：显式只读）
 	badRole, dupUser := "", ""
 	seen := map[string]bool{}
 	for _, u := range c.Users {
@@ -205,7 +206,7 @@ func (d *doctorChecks) checkConfig(c *doctorCfg, parseErr error) {
 	}
 	if badRole != "" {
 		d.add(doctorCheck{cat, "用户角色合法性", doctorFail, "未知角色: " + badRole,
-			"角色必须是 admin/user/readonly/team_lead/auditor/global_admin/global_auditor 之一，修正 users 段后重启"})
+			"角色必须是 admin/user/readonly/team_lead/auditor/global_admin/global_auditor/agent/verifier 之一，修正 users 段后重启"})
 	} else if dupUser != "" {
 		d.add(doctorCheck{cat, "用户名唯一性", doctorFail, "重复用户名: " + dupUser,
 			"删除或重命名重复的 users 条目（网关启动时会强校验拒绝）"})
