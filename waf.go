@@ -157,9 +157,9 @@ func isOwnAppRoute(p string) bool {
 // v4.7.6 性能优化：用预编译的合并正则替代 N 次 strings.Contains 子串循环
 // （一次 FindStringIndex ≈ 30 次 Contains，UA 是每个请求必走的热路径）
 var (
-	scannerUARe      = regexp.MustCompile(`(?i)(` + strings.Join(scannerUABlacklist, "|") + `)`)
-	scannerUACache   sync.Map // ua 小写 → 匹配特征串（命中即返回，省 regex 重跑）
-	scannerUACap     = 4096   // UA 长度上限；超过视为 DoS 攻击候选，直接 miss（不命中也不放入）
+	scannerUARe    = regexp.MustCompile(`(?i)(` + strings.Join(scannerUABlacklist, "|") + `)`)
+	scannerUACache sync.Map // ua 小写 → 匹配特征串（命中即返回，省 regex 重跑）
+	scannerUACap   = 4096   // UA 长度上限；超过视为 DoS 攻击候选，直接 miss（不命中也不放入）
 )
 
 // scannerUAMatch 检测 User-Agent 是否命中扫描器黑名单，命中返回特征串
@@ -468,11 +468,13 @@ func maskPII(s string) string {
 	return s
 }
 
-// maskPIIInMessages 对聊天消息数组中的 content 进行 PII 脱敏
+// maskPIIInMessages 对聊天消息数组中的 content 进行 PII 脱敏。
+// v4.3.1 修复：原实现重建 Message 时丢弃了 Images 字段——脱敏后多模态图片
+// 全部丢失，vision 能力改道（capabilityNeeds）也随之失效。现保留 Images。
 func maskPIIInMessages(msgs []Message) []Message {
 	out := make([]Message, len(msgs))
 	for i, m := range msgs {
-		out[i] = Message{Role: m.Role, Content: maskPII(m.Content)}
+		out[i] = Message{Role: m.Role, Content: maskPII(m.Content), Images: m.Images}
 	}
 	return out
 }

@@ -1,0 +1,254 @@
+package main
+
+// routes.go v4.3.1-refactor：路由注册从 main() 中拆出，按业务域分组。
+// 每个注册函数只做一件事；Go ServeMux 按「最具体模式优先」匹配，
+// 分组顺序不影响行为（与拆分前逐条注册完全等价）。
+
+import (
+	"net/http"
+
+	"github.com/HP-jh/TarsSecureGuard/pkg/interop"
+	pkgkb "github.com/HP-jh/TarsSecureGuard/pkg/kb"
+	"github.com/HP-jh/TarsSecureGuard/pkg/obsidian"
+	"github.com/HP-jh/TarsSecureGuard/pkg/voicecorrection"
+)
+
+// registerRoutes 把全部业务路由挂到 mux。安全核心链（WAF/鉴权/RBAC/审计）
+// 不在此处——它硬编码在 gatewayMiddleware 中，对所有路由统一生效。
+func registerRoutes(mux *http.ServeMux) {
+	registerFrontendRoutes(mux)
+	registerOnboardingRoutes(mux)
+	registerChatRoutes(mux)
+	registerLocalModelRoutes(mux)
+	registerSecurityRoutes(mux)
+	registerAdminOpsRoutes(mux)
+	registerTenantRoutes(mux)
+	registerKnowledgeRoutes(mux)
+	registerInteropRoutes(mux)
+	registerUpdateRoutes(mux)
+	registerMarketRoutes(mux)
+	registerToolAgentRoutes(mux)
+	registerObservabilityRoutes(mux)
+	registerGovernanceRoutes(mux)
+	registerI18nRoutes(mux)
+	registerOAuthRoutes(mux)
+	registerClientRoutes(mux)
+}
+
+// registerFrontendRoutes：静态前端 / 健康检查 / SSE 事件流 / 状态面板
+func registerFrontendRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/", handleFrontend)
+	mux.HandleFunc("/health", handleHealth)      // 健康检查（免鉴权）
+	mux.HandleFunc("/ws/events", handleWSEvents) // v4.11.0 SSE 实时事件流
+	mux.HandleFunc("/api/status", handleStatus)
+	mux.HandleFunc("/api/stats", moduleRoute("stats", handleStats))                // 统计面板
+	mux.HandleFunc("/api/stats/history", moduleRoute("stats", handleStatsHistory)) // 24 小时请求量
+	mux.HandleFunc("/api/search", moduleRoute("webSearch", handleSearch))
+	mux.HandleFunc("/api/feishu/", handleFeishu)
+	mux.HandleFunc("/api/admin/kingdom/status", handleKingdomStatus) // v4.9.0 kingdom
+}
+
+// registerOnboardingRoutes：v4.27.0 首次启动引导 API（免鉴权，见 isPublicRoute）
+func registerOnboardingRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/onboarding/status", handleOnboardingStatus)
+	mux.HandleFunc("/api/onboarding/apikey", handleOnboardingAPIKey)
+	mux.HandleFunc("/api/onboarding/demo", handleOnboardingDemo)
+	mux.HandleFunc("/api/onboarding/complete", handleOnboardingComplete)
+}
+
+// registerChatRoutes：聊天主链路（OpenAI 兼容 /v1 与内部 /api/chat）
+func registerChatRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/chat/completions", moduleRoute("chatApi", handleChat))
+	mux.HandleFunc("/api/chat/test", moduleRoute("chatApi", handleChatTest))
+	mux.HandleFunc("/api/chat/test/history", moduleRoute("chatApi", handleChatTestHistory))
+	mux.HandleFunc("/api/urgent/chat", moduleRoute("urgentChat", handleUrgent))
+	mux.HandleFunc("/v1/", moduleRoute("chatApi", handleV1))
+	mux.HandleFunc("/v1", moduleRoute("chatApi", handleV1Root))
+	// v4.10.1 Surpass: 多协议透传（Anthropic / Gemini）
+	mux.HandleFunc("/v1/messages", moduleRoute("chatApi", handleV1AnthropicMessages))
+	mux.HandleFunc("/v1beta/models/", moduleRoute("chatApi", handleV1BetaGeminiGenerate))
+}
+
+// registerLocalModelRoutes：本地模型管理（启停/下载/打开）与设备探测
+func registerLocalModelRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/models", moduleRoute("localModels", handleModels))
+	mux.HandleFunc("/api/admin/models/start", moduleRoute("localModels", handleModelStart))
+	mux.HandleFunc("/api/admin/models/stop", moduleRoute("localModels", handleModelStop))
+	mux.HandleFunc("/api/admin/models/status", moduleRoute("localModels", handleModelStatus))
+	mux.HandleFunc("/api/admin/device", handleDevice)
+	mux.HandleFunc("/api/admin/device/scan", handleDeviceScan)
+	mux.HandleFunc("/api/admin/model/download", moduleRoute("modelDownload", handleModelDownload))
+	mux.HandleFunc("/api/admin/model/download/status", moduleRoute("modelDownload", handleModelDownloadStatus))
+	mux.HandleFunc("/api/admin/models/open", moduleRoute("localModels", handleOpenModels))
+	mux.HandleFunc("/api/admin/fallback/status", handleFallback)
+}
+
+// registerSecurityRoutes：security360 扫描 / WAF 日志 / CSP / 隔离区
+func registerSecurityRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/security/status", handleSecurity360Summary)
+	mux.HandleFunc("/api/admin/security/waf-logs", handleWAFLogs)
+	mux.HandleFunc("/api/admin/security/scan", handleSecurity360Scan)
+	mux.HandleFunc("/api/admin/security/threats", handleSecurity360Threats)
+	mux.HandleFunc("/api/admin/security/resolve", handleSecurity360ResolveThreat)
+	mux.HandleFunc("/api/admin/security/quarantine", handleSecurity360Quarantine)
+	mux.HandleFunc("/api/admin/security/quarantine/restore", handleSecurity360QuarantineRestore)
+	mux.HandleFunc("/api/admin/security/mcp/servers", handleSecurity360MCPServers)
+	mux.HandleFunc("/api/admin/security/mcp/validate", handleSecurity360MCPValidate)
+	// v4.34.0 CSP 策略管理端点
+	mux.HandleFunc("/api/admin/security/csp", handleAdminCSPStatus)
+	mux.HandleFunc("/api/admin/security/csp/update", handleAdminCSPUpdate)
+	mux.HandleFunc("/api/admin/security/csp/reports", handleAdminCSPReports)
+	mux.HandleFunc("/api/admin/security/csp-report", handleCSPReport)
+}
+
+// registerAdminOpsRoutes：日志 / 配置 / 模块 / 硬件 / sidecar / IP 信誉等运维面
+func registerAdminOpsRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/logs", handleLogs)
+	mux.HandleFunc("/api/admin/audit-logs", handleAuditLogs)
+	mux.HandleFunc("/api/admin/config", handleConfig)
+	mux.HandleFunc("/api/admin/config/revert", handleConfigRevert)                                             // v4.6.2：配置回滚
+	mux.HandleFunc("/api/admin/modules", handleModules)                                                        // v2.0.0 模块管理
+	mux.HandleFunc("/api/admin/hardware/assessment", moduleRoute("hardwareAdvisor", handleHardwareAssessment)) // v2.0.0 硬件评估
+	mux.HandleFunc("/api/admin/sidecar/status", moduleRoute("sidecarHub", handleSidecarStatus))                // v3.0.1：sidecar 宿主状态面板
+	mux.HandleFunc("/api/admin/sidecar/reload", moduleRoute("sidecarHub", handleSidecarReload))                // v3.0.1：全量重载（admin）
+	mux.HandleFunc("/api/ext/", moduleRoute("sidecarHub", handleSidecarProxy))                                 // v3.0.1：外置模块反向代理（过网关 WAF/RBAC/审计）
+	mux.HandleFunc("/api/admin/iprep/status", handleIPRepStatus)
+	mux.HandleFunc("/api/admin/iprep/unban", handleIPRepUnban)
+	mux.HandleFunc("/api/admin/router/status", handleRouterStatus) // v3.0.0 C 线：路由决策透明化
+	mux.HandleFunc("/api/admin/scoreboard", handleScoreBoard)      // v3.0.0 C 线：模型评分榜
+	mux.HandleFunc("/api/admin/guard/status", handleGuardStatus)   // v3.0.0 A 线：资源守护器面板数据
+	mux.HandleFunc("/api/admin/semantic/status", handleSemanticStatus)
+	mux.HandleFunc("/api/admin/v32/auto-discovery/scan", moduleRoute("autoDiscovery", handleDiscoveryScan))
+	mux.HandleFunc("/api/admin/v32/auto-discovery/results", moduleRoute("autoDiscovery", handleDiscoveryResults))
+	mux.HandleFunc("/api/admin/shutdown", handleShutdown)
+}
+
+// registerTenantRoutes：v3.0.4 多租户 / 零信任面板
+func registerTenantRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/tenants/status", handleTenantsStatus)
+	mux.HandleFunc("/api/admin/whitelist/status", handleWhitelistStatus)
+	mux.HandleFunc("/api/admin/audit/group-summary", handleAuditGroupSummary)
+	// v3.2.2 治理层：审计 v2（verify 需全局审计视野；export 租户行级过滤）
+	mux.HandleFunc("/api/admin/v322/status", handleV322Status)
+	mux.HandleFunc("/api/admin/audit/verify", handleAuditVerify)
+	mux.HandleFunc("/api/admin/audit/export", handleAuditExport)
+	// v3.2.2 治理层端点：共享记忆 / 共享信息 / 上下文组装（contextGov 模块）
+	mux.HandleFunc("/api/context/memory", moduleRoute("contextGov", handleSharedMemoryREST))
+	mux.HandleFunc("/api/context/info", moduleRoute("contextGov", handleSharedInfoREST))
+	mux.HandleFunc("/api/context/build", moduleRoute("contextGov", handleContextBuildREST))
+}
+
+// registerKnowledgeRoutes：v3.9.0 知识库 v1 + v4.15.0 知识库 v2 / Obsidian / 语音纠错
+func registerKnowledgeRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/kb/list", handleKBList)
+	mux.HandleFunc("/api/kb/get", handleKBGet)
+	mux.HandleFunc("/api/kb/setkey", handleKBSetKey)
+	mux.HandleFunc("/api/kb/ingest", pkgkb.HandleIngest) // v4.15.0 知识库 v2（pkg/kb 倒排索引 + chunk）
+	mux.HandleFunc("/api/kb/query", pkgkb.HandleQuery)
+	mux.HandleFunc("/api/kb/docs", pkgkb.HandleListDocs)
+	mux.HandleFunc("/api/kb/delete", pkgkb.HandleDeleteDoc)
+	mux.HandleFunc("/api/kb/stats", pkgkb.HandleStats)
+	mux.HandleFunc("/api/obsidian/sync", obsidian.HandleSync)
+	mux.HandleFunc("/api/obsidian/parse", obsidian.HandleParseNote)
+	mux.HandleFunc("/api/voicecorrection/correct", voicecorrection.HandleCorrect)
+}
+
+// registerInteropRoutes：v4.15.0 TSG ↔ TarsEnterprise 互操作
+func registerInteropRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/v1/interop/receive-command", interop.HandleReceiveCommand)
+	mux.HandleFunc("/api/v1/interop/events", interop.HandleEvents)
+}
+
+// registerUpdateRoutes：v4.15.0 auto-update 管理端点
+func registerUpdateRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/update/check", handleUpdateCheck)
+	mux.HandleFunc("/api/admin/update/apply", handleUpdateApply)
+	mux.HandleFunc("/api/admin/update/rollback", handleUpdateRollback)
+	mux.HandleFunc("/api/admin/update/status", handleUpdateStatus)
+	mux.HandleFunc("/api/admin/installer-info", handleInstallerInfo) // v4.6.0 客户端安装器元信息
+}
+
+// registerMarketRoutes：v4.16/4.17 MCP Marketplace（官方 + 社区）
+func registerMarketRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/v1/mcp/marketplace", mcpMarketplace.HandleList)                           // GET list
+	mux.HandleFunc("/api/v1/mcp/marketplace/check-all", mcpMarketplace.HandleCheckAll)             // POST check-all
+	mux.HandleFunc("/api/v1/mcp/marketplace/", mcpMarketplace.HandleDispatch)                      // /:name and /:name/:action
+	mux.HandleFunc("/api/v1/mcp/community/sources", mcpCommunity.HandleSourcesList)                // GET list
+	mux.HandleFunc("/api/v1/mcp/community/sources/", mcpCommunity.HandleSourcesCreate)             // POST create
+	mux.HandleFunc("/api/v1/mcp/community/sources/delete/", mcpCommunity.HandleSourcesDelete)      // DELETE /:id
+	mux.HandleFunc("/api/v1/mcp/community/sources/refresh/", mcpCommunity.HandleSourceRefresh)     // POST /:id/refresh
+	mux.HandleFunc("/api/v1/mcp/community/refresh-all", mcpCommunity.HandleRefreshAll)             // POST refresh-all
+	mux.HandleFunc("/api/v1/mcp/community/packages", mcpCommunity.HandlePackagesList)              // GET list
+	mux.HandleFunc("/api/v1/mcp/community/packages/", mcpCommunity.HandlePackageDetail)            // GET /:id
+	mux.HandleFunc("/api/v1/mcp/community/packages/download/", mcpCommunity.HandlePackageDownload) // POST /:id/download
+	mux.HandleFunc("/api/v1/mcp/community/packages/verify/", mcpCommunity.HandlePackageVerify)     // POST /:id/verify
+	mux.HandleFunc("/mcp", moduleRoute("mcpExternal", handleMCP))
+}
+
+// registerToolAgentRoutes：内置工具调用 / 多智能体 / 团队
+func registerToolAgentRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/agents/", moduleRoute("chatApi", handleAgent))
+	mux.HandleFunc("/api/agents", moduleRoute("chatApi", handleAgentList))
+	mux.HandleFunc("/api/chat/team", moduleRoute("chatApi", handleAgentTeam))
+	mux.HandleFunc("/api/tools/", moduleRoute("builtinTools", handleToolCall))
+}
+
+// registerObservabilityRoutes：v3.0.5 可观测性（Prometheus / traces）
+// 经 gatewayMiddleware 鉴权；RBAC 归 app 类全角色可读 / admin.read 类。
+func registerObservabilityRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/metrics", handleMetrics)
+	mux.HandleFunc("/api/admin/traces", handleTraces)
+}
+
+// registerGovernanceRoutes：v3.2.0–v3.8.0 连接性 / 能力库 / Token 计量 / 连接器 / 自适应 / 职业系统
+func registerGovernanceRoutes(mux *http.ServeMux) {
+	// v3.2.0 连接池与 provider 注册表（keySet 布尔，永不回显密钥）
+	mux.HandleFunc("/api/admin/v32/providers", moduleRoute("cloudModels", handleV32Providers))
+	mux.HandleFunc("/api/admin/v32/providers/probe", moduleRoute("cloudModels", handleV32ProvidersProbe))
+	mux.HandleFunc("/api/admin/v32/pool", moduleRoute("stats", handleV32Pool))
+	mux.HandleFunc("/api/admin/v32/cache", moduleRoute("stats", handleV32Cache))
+	// v3.3.0 模型能力库（capabilityHub 模块）
+	mux.HandleFunc("/api/admin/v33/capabilities", moduleRoute("capabilityHub", handleV33Capabilities))
+	// v3.4.0 Token 测量器（tokenMeter 模块）
+	mux.HandleFunc("/api/admin/v34/meter", moduleRoute("tokenMeter", handleV34Meter))
+	mux.HandleFunc("/api/v34/meter/estimate", moduleRoute("tokenMeter", handleV34MeterEstimate))
+	// v3.4.0 连接器生态（connectors 模块）
+	mux.HandleFunc("/api/admin/v34/connectors", moduleRoute("connectors", handleV34Connectors))
+	// v3.5.0 裁剪档案 / 自适应建议 / UI 模式（adaptive 模块）
+	mux.HandleFunc("/api/admin/v35/profile", moduleRoute("adaptive", handleV35Profile))
+	mux.HandleFunc("/api/admin/v35/adaptive", moduleRoute("adaptive", handleV35Adaptive))
+	mux.HandleFunc("/api/admin/v35/ui-mode", moduleRoute("adaptive", handleV35UIMode))
+	// v3.7.0 扩展器 / 一键配置器
+	mux.HandleFunc("/api/admin/v37/extender", moduleRoute("extender", handleV37Extender))
+	// v3.8.0 职业系统（persona 模块）
+	mux.HandleFunc("/api/admin/v38/personas", moduleRoute("persona", handleV38Personas))
+	mux.HandleFunc("/api/admin/v38/persona/select", moduleRoute("persona", handleV38PersonaSelect))
+	mux.HandleFunc("/api/admin/v38/persona/current", moduleRoute("persona", handleV38PersonaCurrent))
+	mux.HandleFunc("/api/admin/v38/model-matrix", moduleRoute("persona", handleV38ModelMatrix))
+	mux.HandleFunc("/api/admin/v38/model-preheat", moduleRoute("persona", handleV38ModelPreheat))
+	mux.HandleFunc("/api/admin/v38/chainopt/status", moduleRoute("persona", handleV38ChainOptStatus))
+}
+
+// registerI18nRoutes：v4.9.0 六国语言 i18n 全栈引擎
+func registerI18nRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/i18n/bundle", handleI18nBundle)
+	mux.HandleFunc("/api/i18n/t", handleI18nTranslate)
+	mux.HandleFunc("/api/i18n/languages", handleI18nLanguages)
+	mux.HandleFunc("/api/i18n/dashboard", handleI18nDashboard)
+	mux.HandleFunc("/api/admin/i18n/reload", handleAdminI18nReload)
+	mux.HandleFunc("/api/i18n/stream", handleI18nSSE)
+}
+
+// registerOAuthRoutes：v3.2.2 OAuth / IdP（login/callback 为公共路由，见 isPublicRoute）
+func registerOAuthRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/oauth/login", handleOAuthLogin)
+	mux.HandleFunc("/oauth/callback", handleOAuthCallback)
+	mux.HandleFunc("/oauth/logout", handleOAuthLogout)
+	mux.HandleFunc("/api/admin/oauth/status", handleOAuthStatus)
+}
+
+// registerClientRoutes：v4.7.3 B15 客户端稳定性（防自关 / 安全软件兼容 / 系统日志）
+func registerClientRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/admin/selfprotect/status", handleSelfProtectStatus)
+	mux.HandleFunc("/api/admin/av-compat/status", handleAVCompatStatus)
+}

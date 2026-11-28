@@ -21,7 +21,7 @@ type ChatRequest struct {
 	Search   bool      `json:"search"`
 	Agent    bool      `json:"agent"`
 	// v4.11.5: 多智能体路由
-	AgentID  string    `json:"agentId,omitempty"`
+	AgentID string `json:"agentId,omitempty"`
 	// v3.3.0 OpenAI 兼容透传：tools / tool_choice 原样传给支持函数调用的后端
 	// （openai-compat 协议；其余协议忽略并记日志，见 docs/v3.3.0）
 	Tools      json.RawMessage `json:"tools,omitempty"`
@@ -66,7 +66,6 @@ type ChatResult struct {
 	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
 }
 
-
 // ChatContextOpts chat 请求的上下文注入选项
 type ChatContextOpts struct {
 	SharedMemory bool   `json:"sharedMemory"`
@@ -75,10 +74,9 @@ type ChatContextOpts struct {
 	Topic        string `json:"topic"`
 }
 
-
 type Message struct {
-	Role    string   `json:"role"`
-	Content string   `json:"content"`
+	Role    string `json:"role"`
+	Content string `json:"content"`
 	// v3.3.0 多模态：content 为 OpenAI 数组格式时提取出的图片 URL 列表
 	// （http(s):// 或 data:URL），序列化时不含此字段（出站体由适配层按协议重建）
 	Images []string `json:"-"`
@@ -101,8 +99,10 @@ type ContentPart struct {
 }
 
 // UnmarshalJSON 兼容 OpenAI 两种 content 形态：
-//   "content": "文本"            —— 普通文本（历史路径，零开销）
-//   "content": [{"type":"text"...},{"type":"image_url"...}] —— 多模态
+//
+//	"content": "文本"            —— 普通文本（历史路径，零开销）
+//	"content": [{"type":"text"...},{"type":"image_url"...}] —— 多模态
+//
 // 多模态时 Content = 全部 text 段拼接；图片 URL 收进 Images（data:URL 与
 // http(s):// 均收）；file 部件仅接受 data:URL / file_url 内联形态（网关不主动
 // 拉取外部文件，避免新增出站面）；不认识的部件类型忽略并保留文本。
@@ -156,7 +156,6 @@ func (m *Message) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-
 type ChatResponse struct {
 	Choices []Choice `json:"choices"`
 	Model   string   `json:"model"`
@@ -166,52 +165,106 @@ type Choice struct {
 	Message Message `json:"message"`
 }
 
+// requirePOST 统一的 POST 方法闸门：非 POST 返回 405 并 false
+func requirePOST(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method == http.MethodPost {
+		return true
+	}
+	writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	return false
+}
+
+// decodeJSONBody 统一的请求体解码：失败返回 400 并 false
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, v interface{}) bool {
+	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
+		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+		return false
+	}
+	return true
+}
+
+// prependSystemMessage 把 system 消息插到消息序列最前（上下文包 / agent 提示词共用）
+func prependSystemMessage(msgs []Message, content string) []Message {
+	return append([]Message{{Role: "system", Content: content}}, msgs...)
+}
+
+// injectContextPack v3.2.2 上下文拓展：context 段开启任一来源时，组装上下文包注入
+// 为首条 system 消息（在 PII 脱敏/语义分流之前注入——注入文本同样过安全链）。
+func injectContextPack(w http.ResponseWriter, r *http.Request, req *ChatRequest) {
+	if req.Context == nil || (!req.Context.SharedMemory && !req.Context.SharedInfo) {
+		return
+	}
+	id, ok := identityFromRequest(r)
+	if !ok {
+		return
+	}
+	pack := buildContextPack(id, ContextBuildOpts{
+		IncludeSharedInfo:   req.Context.SharedInfo,
+		IncludeSharedMemory: req.Context.SharedMemory,
+		MaxChars:            req.Context.MaxChars,
+		Topic:               req.Context.Topic,
+	})
+	req.Messages = prependSystemMessage(req.Messages, pack.Text)
+}
+
+// tripwireInboundGate v4.3.1 接线：入站 prompt 注入扫描（此前 1770 行为死代码，
+// 现接主链；高危 finding 即拒绝，fail-close 与语义护栏同哲学）。
+// 拦截时已写 403 响应并审计，返回 false 表示请求已终结。
+func tripwireInboundGate(w http.ResponseWriter, r *http.Request, msgs []Message) bool {
+	lastUser := sgLastUserText(msgs)
+	if lastUser == "" {
+		return true
+	}
+	blocked, findings := scanInbound(lastUser)
+	if !blocked {
+		return true
+	}
+	auditLog("TRIPIWIRE_INBOUND_BLOCK", userFromRequestSafe(r),
+		fmt.Sprintf("findings=%d ip=%s", len(findings), clientIP(r)))
+	ipRepPenalty(clientIP(r), 15, "tripwire-inbound", "")
+	writeJSONStatus(w, http.StatusForbidden, map[string]string{
+		"error": "prompt 注入检测拦截（tripwire inbound）",
+	})
+	return false
+}
+
+// recordChatQuota v3.0.4 [MT_QUOTA]：成功完成的请求记入日配额（tokens 按字符数/4 估算）
+func recordChatQuota(id Identity, msgs []Message, reply string) {
+	inTok := int64(0)
+	for _, m := range msgs {
+		inTok += estimateTokens(m.Content)
+	}
+	quotaRecord(id.Tenant, id.Name, id.Groups, inTok+estimateTokens(reply))
+}
+
+// bumpSuccessReq 成功请求计数（独立小锁，避免与日志锁互相争用）
+func bumpSuccessReq() {
+	mu.Lock()
+	successReq++
+	mu.Unlock()
+}
+
 func handleChat(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requirePOST(w, r) {
 		return
 	}
 	var req ChatRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+	if !decodeJSONBody(w, r, &req) {
 		return
 	}
 	if len(req.Messages) == 0 {
 		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "No messages"})
 		return
 	}
-	// v3.2.2 上下文拓展：context 段存在且开启任一来源时，组装上下文包注入为
-	// 首条 system 消息（在 PII 脱敏/语义分流之前注入——注入文本同样过安全链）
-	if req.Context != nil && (req.Context.SharedMemory || req.Context.SharedInfo) {
-		if id, ok := identityFromRequest(r); ok {
-			pack := buildContextPack(id, ContextBuildOpts{
-				IncludeSharedInfo:   req.Context.SharedInfo,
-				IncludeSharedMemory: req.Context.SharedMemory,
-				MaxChars:            req.Context.MaxChars,
-				Topic:               req.Context.Topic,
-			})
-			req.Messages = append([]Message{{Role: "system", Content: pack.Text}}, req.Messages...)
-		}
-	}
+	injectContextPack(w, r, &req)
 	// v4.11.5: 多智能体路由 — 注入 agent system prompt
 	if req.AgentID != "" {
-		sysPrompt := getAgentPrompt(req.AgentID)
-		if sysPrompt != "" {
-			req.Messages = append([]Message{{Role: "system", Content: sysPrompt}}, req.Messages...)
+		if sysPrompt := getAgentPrompt(req.AgentID); sysPrompt != "" {
+			req.Messages = prependSystemMessage(req.Messages, sysPrompt)
 		}
 	}
-	// v4.3.1 接线：tripwire 入站 prompt 注入扫描（此前 1770 行为死代码，现接主链；
-	// 高危 finding 即拒绝，fail-close 与语义护栏同哲学）
-	if lastUser := sgLastUserText(req.Messages); lastUser != "" {
-		if blocked, findings := scanInbound(lastUser); blocked {
-			auditLog("TRIPIWIRE_INBOUND_BLOCK", userFromRequestSafe(r),
-				fmt.Sprintf("findings=%d ip=%s", len(findings), clientIP(r)))
-			ipRepPenalty(clientIP(r), 15, "tripwire-inbound", "")
-			writeJSONStatus(w, http.StatusForbidden, map[string]string{
-				"error": "prompt 注入检测拦截（tripwire inbound）",
-			})
-			return
-		}
+	if !tripwireInboundGate(w, r, req.Messages) {
+		return
 	}
 	// PII 脱敏：在路由到后端前对消息内容脱敏
 	req.Messages = maskPIIInMessages(req.Messages)
@@ -242,17 +295,10 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if req.Agent {
 		reply += "\n\n[Agent boost enabled]"
 	}
-	// v3.0.4 [MT_QUOTA]：成功完成的请求记入日配额（tokens 按字符数/4 估算）
 	if err == nil {
-		inTok := int64(0)
-		for _, m := range req.Messages {
-			inTok += estimateTokens(m.Content)
-		}
-		quotaRecord(id.Tenant, id.Name, id.Groups, inTok+estimateTokens(reply))
+		recordChatQuota(id, req.Messages, reply)
 	}
-	mu.Lock()
-	successReq++
-	mu.Unlock()
+	bumpSuccessReq()
 	// v4.3.1 接线：tripwire 出站渗漏检测（模型输出外泄面；命中即阻断不回显）
 	if blocked, findings := scanOutbound(reply, tripwire.SourceModelOutput); blocked {
 		auditLog("TRIPIWIRE_OUTBOUND_BLOCK", userFromRequestSafe(r),
@@ -269,13 +315,11 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleUrgent(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requirePOST(w, r) {
 		return
 	}
 	var body map[string]string
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	prompt := body["prompt"]
@@ -288,18 +332,16 @@ func handleUrgent(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleAgent(w http.ResponseWriter, r *http.Request) {
-	if r.Method != "POST" {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	if !requirePOST(w, r) {
 		return
 	}
-	parts := strings.Split(r.URL.Path, "/")
+	// 路径形如 /api/agents/{id}，取第 5 段为 agentID
 	agentID := ""
-	if len(parts) >= 5 {
+	if parts := strings.Split(r.URL.Path, "/"); len(parts) >= 5 {
 		agentID = parts[4]
 	}
 	var body map[string]string
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
 	prompt := body["prompt"]
@@ -473,7 +515,6 @@ func routeChatEx(model string, msgs []Message, opts ChatOpts, trace ...string) (
 	}
 }
 
-
 // backendNameFromURL 从出站 URL 提取低基数后端标签（仅用于观测指标/span，
 // 枚举值：llama/lmstudio/ollama/cloud/local/unknown——不含任何路径或密钥）
 func backendNameFromURL(endpoint string) string {
@@ -576,7 +617,6 @@ func callOpenAICompatibleEx(endpoint, apiKey, model string, msgs []Message, opts
 	return res, nil
 }
 
-
 // callOllamaChatEx v3.3.0：ollama 富路径（usage 取 prompt_eval_count/eval_count）
 func callOllamaChatEx(model string, msgs []Message, trace string) (ChatResult, error) {
 	res := ChatResult{Backend: "ollama"}
@@ -643,7 +683,6 @@ func callCloudChatEx(model string, msgs []Message, opts ChatOpts, trace string) 
 	}
 	return ChatResult{Backend: "cloud"}, fmt.Errorf("云端模型 %s 未配置", model)
 }
-
 
 // ===================== OpenAI 兼容 /v1 =====================
 func handleV1(w http.ResponseWriter, r *http.Request) {

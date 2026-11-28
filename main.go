@@ -1,10 +1,15 @@
 package main
+
 import (
 	"context"
 	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/kingdom"
+	"github.com/HP-jh/TarsSecureGuard/pkg/data"
+	"github.com/HP-jh/TarsSecureGuard/pkg/mcp"
+	"github.com/HP-jh/TarsSecureGuard/pkg/mcp/community"
 	"log"
 	"net"
 	"net/http"
@@ -17,17 +22,11 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"github.com/HP-jh/TarsSecureGuard/kingdom"
-	"github.com/HP-jh/TarsSecureGuard/pkg/data"
-	pkgkb "github.com/HP-jh/TarsSecureGuard/pkg/kb"
-	"github.com/HP-jh/TarsSecureGuard/pkg/interop"
-	"github.com/HP-jh/TarsSecureGuard/pkg/mcp"
-	"github.com/HP-jh/TarsSecureGuard/pkg/mcp/community"
-	"github.com/HP-jh/TarsSecureGuard/pkg/obsidian"
-	"github.com/HP-jh/TarsSecureGuard/pkg/voicecorrection"
 )
+
 //go:embed frontend/*
 var frontendFS embed.FS
+
 // ===================== 常量 =====================
 const (
 	port          = 18889
@@ -45,16 +44,20 @@ const (
 	wafLogLimit           = 500
 	memoryLimit           = 1024
 )
+
 // 版本号（v2.1.0 起为 var：构建时经 -ldflags "-X main.version=..." 注入，源码内为默认值）
 var version = "4.3.0"
+
 // 运行时解析的应用路径（默认以 exe 所在目录为基准，见 resolvePaths）
 var (
 	modelDir   string
 	llamaDir   string
 	configPath string
 )
+
 // 授权读写根（文件工具安全边界，由 resolvePaths 依据配置与默认布局填充）
 var allowedRoots []string
+
 // ===================== 全局状态 =====================
 var (
 	mu           sync.Mutex
@@ -98,6 +101,7 @@ var (
 	// v4.17.0 Community Marketplace
 	mcpCommunity *community.CommunityMarketplace
 )
+
 // ===================== HTTP 主入口 =====================
 func main() {
 	// v3.0.5：self-diagnostic 子命令（tsg doctor）——不启动网关，检查后退出
@@ -175,11 +179,11 @@ func main() {
 		}
 	}()
 	initTools()
-	registerV2Tools() // v2.0.0 新增内置工具（硬件评估等）
+	registerV2Tools()   // v2.0.0 新增内置工具（硬件评估等）
 	registerV322Tools() // v3.2.2 治理层工具（共享记忆/共享信息/上下文拓展）
 	loadMemory()
-	loadSharedMemory() // v3.2.2 共享记忆恢复
-	loadSharedInfo()   // v3.2.2 共享信息恢复
+	loadSharedMemory()  // v3.2.2 共享记忆恢复
+	loadSharedInfo()    // v3.2.2 共享信息恢复
 	firewallReconcile() // 防火墙策略档位（passive/dynamic-ban/os-link，默认 passive）
 	quotaLoad()         // v3.0.4 [MT_QUOTA]：恢复上一次运行的日配额用量（data/quota-usage.json）
 	// v3.9.0 初始化：知识库 + 动态防护 + 稳定性增强
@@ -192,8 +196,8 @@ func main() {
 			{ID: "shadow-sqli", Name: "影子-SQL注入探测", Pattern: "UNION SELECT", Enabled: true},
 			{ID: "shadow-xss", Name: "影子-XSS探测", Pattern: "<script", Enabled: true},
 		},
-		HoneyTokens: HoneyTokenCfg{Enabled: true, HTMLComment: "ht", CSSHidden: "ht-hidden", CookieName: "__ht_session"},
-		DecodePerturb: DecodePerturbCfg{Enabled: true, MaxRounds: 3, Techniques: []string{"url", "base64", "html"}, TriggerScore: 0.5},
+		HoneyTokens:    HoneyTokenCfg{Enabled: true, HTMLComment: "ht", CSSHidden: "ht-hidden", CookieName: "__ht_session"},
+		DecodePerturb:  DecodePerturbCfg{Enabled: true, MaxRounds: 3, Techniques: []string{"url", "base64", "html"}, TriggerScore: 0.5},
 		HoneypotRoutes: []string{"/admin.php", "/wp-login.php", "/.env", "/config.json"},
 		HoneypotDelay:  2 * time.Second,
 	})
@@ -210,182 +214,10 @@ func main() {
 	// 模块关闭时该路由返回 503 + 开启提示（2 秒热重载生效），无需重启服务。
 	// security-core 的中间件链（WAF/鉴权/RBAC/审计）硬编码在 gatewayMiddleware，不在此列。
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", handleFrontend)
-	mux.HandleFunc("/health", handleHealth) // 健康检查（免鉴权）
-	mux.HandleFunc("/ws/events", handleWSEvents) // v4.11.0 SSE 实时事件流
-	mux.HandleFunc("/api/status", handleStatus)
-	// v4.27.0 首次启动引导 API
-	mux.HandleFunc("/api/onboarding/status", handleOnboardingStatus)
-	mux.HandleFunc("/api/onboarding/apikey", handleOnboardingAPIKey)
-	mux.HandleFunc("/api/onboarding/demo", handleOnboardingDemo)
-	mux.HandleFunc("/api/onboarding/complete", handleOnboardingComplete)
-	mux.HandleFunc("/api/stats", moduleRoute("stats", handleStats))                // 统计面板
-	mux.HandleFunc("/api/stats/history", moduleRoute("stats", handleStatsHistory)) // 24 小时请求量
-	mux.HandleFunc("/api/chat/completions", moduleRoute("chatApi", handleChat))
-	mux.HandleFunc("/api/chat/test", moduleRoute("chatApi", handleChatTest))
-	mux.HandleFunc("/api/chat/test/history", moduleRoute("chatApi", handleChatTestHistory))
-	mux.HandleFunc("/api/urgent/chat", moduleRoute("urgentChat", handleUrgent))
-	mux.HandleFunc("/api/admin/models", moduleRoute("localModels", handleModels))
-	mux.HandleFunc("/api/admin/models/start", moduleRoute("localModels", handleModelStart))
-	mux.HandleFunc("/api/admin/models/stop", moduleRoute("localModels", handleModelStop))
-	mux.HandleFunc("/api/admin/models/status", moduleRoute("localModels", handleModelStatus))
-	mux.HandleFunc("/api/admin/device", handleDevice)
-	mux.HandleFunc("/api/admin/device/scan", handleDeviceScan)
-	mux.HandleFunc("/api/admin/model/download", moduleRoute("modelDownload", handleModelDownload))
-	mux.HandleFunc("/api/admin/model/download/status", moduleRoute("modelDownload", handleModelDownloadStatus))
-	mux.HandleFunc("/api/admin/models/open", moduleRoute("localModels", handleOpenModels))
-	mux.HandleFunc("/api/admin/fallback/status", handleFallback)
-	mux.HandleFunc("/api/admin/security/status", handleSecurity360Summary)
-	mux.HandleFunc("/api/admin/security/waf-logs", handleWAFLogs)
-	mux.HandleFunc("/api/admin/security/scan", handleSecurity360Scan)
-	mux.HandleFunc("/api/admin/security/threats", handleSecurity360Threats)
-	mux.HandleFunc("/api/admin/security/resolve", handleSecurity360ResolveThreat)
-	mux.HandleFunc("/api/admin/security/quarantine", handleSecurity360Quarantine)
-	mux.HandleFunc("/api/admin/security/quarantine/restore", handleSecurity360QuarantineRestore)
-	mux.HandleFunc("/api/admin/security/mcp/servers", handleSecurity360MCPServers)
-	mux.HandleFunc("/api/admin/security/mcp/validate", handleSecurity360MCPValidate)
-	// v4.34.0 CSP 策略管理端点
-	mux.HandleFunc("/api/admin/security/csp", handleAdminCSPStatus)
-	mux.HandleFunc("/api/admin/security/csp/update", handleAdminCSPUpdate)
-	mux.HandleFunc("/api/admin/security/csp/reports", handleAdminCSPReports)
-	mux.HandleFunc("/api/admin/security/csp-report", handleCSPReport)
-	mux.HandleFunc("/api/admin/logs", handleLogs)
-	mux.HandleFunc("/api/admin/audit-logs", handleAuditLogs)
-	// v3.0.4 多租户 / 零信任面板：租户状态（含配额用量、按组 audit 视图）、白名单注册表
-	mux.HandleFunc("/api/admin/tenants/status", handleTenantsStatus)
-	mux.HandleFunc("/api/admin/whitelist/status", handleWhitelistStatus)
-	mux.HandleFunc("/api/admin/audit/group-summary", handleAuditGroupSummary)
-	mux.HandleFunc("/api/admin/config", handleConfig)
-	mux.HandleFunc("/api/admin/config/revert", handleConfigRevert) // v4.6.2：配置回滚
-	mux.HandleFunc("/api/admin/modules", handleModules)                                                        // v2.0.0 模块管理
-	mux.HandleFunc("/api/admin/hardware/assessment", moduleRoute("hardwareAdvisor", handleHardwareAssessment)) // v2.0.0 硬件评估
-	// v3.0.0 B 线：IP 信誉查询与 admin 解封（裁定 6）
-	mux.HandleFunc("/api/admin/iprep/status", handleIPRepStatus)
-	mux.HandleFunc("/api/admin/semantic/status", handleSemanticStatus)
-	mux.HandleFunc("/api/admin/router/status", handleRouterStatus)                              // v3.0.0 C 线：路由决策透明化
-	mux.HandleFunc("/api/admin/scoreboard", handleScoreBoard)                                   // v3.0.0 C 线：模型评分榜
-	mux.HandleFunc("/api/admin/sidecar/status", moduleRoute("sidecarHub", handleSidecarStatus)) // v3.0.1：sidecar 宿主状态面板
-	mux.HandleFunc("/api/admin/sidecar/reload", moduleRoute("sidecarHub", handleSidecarReload)) // v3.0.1：全量重载（admin）
-	mux.HandleFunc("/api/ext/", moduleRoute("sidecarHub", handleSidecarProxy))                  // v3.0.1：外置模块反向代理（过网关 WAF/RBAC/审计）
-	mux.HandleFunc("/api/admin/iprep/unban", handleIPRepUnban)
-	// v3.0.0 A 线：资源守护器面板数据
-	mux.HandleFunc("/api/admin/guard/status", handleGuardStatus)
-	// v3.9.0 知识库 API
-	mux.HandleFunc("/api/kb/list", handleKBList)
-	mux.HandleFunc("/api/kb/get", handleKBGet)
-	mux.HandleFunc("/api/kb/setkey", handleKBSetKey)
-	// v4.15.0 知识库 v2（pkg/kb 倒排索引 + chunk）
-	mux.HandleFunc("/api/kb/ingest", pkgkb.HandleIngest)
-	mux.HandleFunc("/api/kb/query", pkgkb.HandleQuery)
-	mux.HandleFunc("/api/kb/docs", pkgkb.HandleListDocs)
-	mux.HandleFunc("/api/kb/delete", pkgkb.HandleDeleteDoc)
-	mux.HandleFunc("/api/kb/stats", pkgkb.HandleStats)
-	// v4.15.0 Obsidian Vault 同步
-	mux.HandleFunc("/api/obsidian/sync", obsidian.HandleSync)
-	mux.HandleFunc("/api/obsidian/parse", obsidian.HandleParseNote)
-	// v4.15.0 语音输入纠错
-	mux.HandleFunc("/api/voicecorrection/correct", voicecorrection.HandleCorrect)
-	// v4.15.0 TSG ↔ TarsEnterprise 互操作
-	mux.HandleFunc("/api/v1/interop/receive-command", interop.HandleReceiveCommand)
-	mux.HandleFunc("/api/v1/interop/events", interop.HandleEvents)
-	// v4.15.0 auto-update admin endpoints
-	mux.HandleFunc("/api/admin/update/check", handleUpdateCheck)
-	mux.HandleFunc("/api/admin/update/apply", handleUpdateApply)
-	mux.HandleFunc("/api/admin/update/rollback", handleUpdateRollback)
-	mux.HandleFunc("/api/admin/update/status", handleUpdateStatus)
-	// v4.16.0 MCP Marketplace endpoints
-	mux.HandleFunc("/api/v1/mcp/marketplace", mcpMarketplace.HandleList)         // GET list
-	mux.HandleFunc("/api/v1/mcp/marketplace/check-all", mcpMarketplace.HandleCheckAll) // POST check-all
-	mux.HandleFunc("/api/v1/mcp/marketplace/", mcpMarketplace.HandleDispatch)    // /:name and /:name/:action
-	// v4.17.0 Community Marketplace endpoints
-	mux.HandleFunc("/api/v1/mcp/community/sources", mcpCommunity.HandleSourcesList)        // GET list
-	mux.HandleFunc("/api/v1/mcp/community/sources/", mcpCommunity.HandleSourcesCreate)     // POST create
-	mux.HandleFunc("/api/v1/mcp/community/sources/delete/", mcpCommunity.HandleSourcesDelete) // DELETE /:id
-	mux.HandleFunc("/api/v1/mcp/community/sources/refresh/", mcpCommunity.HandleSourceRefresh) // POST /:id/refresh
-	mux.HandleFunc("/api/v1/mcp/community/refresh-all", mcpCommunity.HandleRefreshAll)     // POST refresh-all
-	mux.HandleFunc("/api/v1/mcp/community/packages", mcpCommunity.HandlePackagesList)      // GET list
-	mux.HandleFunc("/api/v1/mcp/community/packages/", mcpCommunity.HandlePackageDetail)    // GET /:id
-	mux.HandleFunc("/api/v1/mcp/community/packages/download/", mcpCommunity.HandlePackageDownload) // POST /:id/download
-	mux.HandleFunc("/api/v1/mcp/community/packages/verify/", mcpCommunity.HandlePackageVerify)     // POST /:id/verify
-	mux.HandleFunc("/api/search", moduleRoute("webSearch", handleSearch))
-	mux.HandleFunc("/api/feishu/", handleFeishu)
-	mux.HandleFunc("/mcp", moduleRoute("mcpExternal", handleMCP))
-	mux.HandleFunc("/api/admin/v32/auto-discovery/scan", moduleRoute("autoDiscovery", handleDiscoveryScan))
-	mux.HandleFunc("/api/admin/v32/auto-discovery/results", moduleRoute("autoDiscovery", handleDiscoveryResults))
-	mux.HandleFunc("/api/agents/", moduleRoute("chatApi", handleAgent))
-	mux.HandleFunc("/api/agents", moduleRoute("chatApi", handleAgentList))
-	mux.HandleFunc("/api/chat/team", moduleRoute("chatApi", handleAgentTeam))
-	mux.HandleFunc("/api/tools/", moduleRoute("builtinTools", handleToolCall))
-	mux.HandleFunc("/v1/", moduleRoute("chatApi", handleV1))
-	mux.HandleFunc("/v1", moduleRoute("chatApi", handleV1Root))
-	// v3.0.5 可观测性端点：
-	//   /metrics —— Prometheus 拉取（经 gatewayMiddleware 鉴权；RBAC 归 app 类全角色可读）
-	//   /api/admin/traces —— 最近 trace 与 span 时间线（admin.read 类，admin/审计角色可读）
-	// v4.10.1 Surpass: 多协议透传（Anthropic / Gemini）
-	mux.HandleFunc("/v1/messages", moduleRoute("chatApi", handleV1AnthropicMessages))
-	mux.HandleFunc("/v1beta/models/", moduleRoute("chatApi", handleV1BetaGeminiGenerate))
-	mux.HandleFunc("/metrics", handleMetrics)
-	mux.HandleFunc("/api/admin/traces", handleTraces)
-	// v3.2.0 连接性管理端点（admin.read 类，RBAC 沿用 /api/admin 前缀矩阵）：
-	//   /api/admin/v32/providers         —— provider 注册表（keySet 布尔，永不回显密钥）
-	//   /api/admin/v32/providers/probe   —— 主动健康探测（POST，admin.write 类）
-	//   /api/admin/v32/pool              —— 连接池复用率指标
-	//   /api/admin/v32/cache             —— 协议适配 + 响应缓存命中率
-	mux.HandleFunc("/api/admin/v32/providers", moduleRoute("cloudModels", handleV32Providers))
-	mux.HandleFunc("/api/admin/v32/providers/probe", moduleRoute("cloudModels", handleV32ProvidersProbe))
-	mux.HandleFunc("/api/admin/v32/pool", moduleRoute("stats", handleV32Pool))
-	mux.HandleFunc("/api/admin/v32/cache", moduleRoute("stats", handleV32Cache))
-	// v3.2.2 治理层：共享记忆 / 共享信息 / 上下文组装（contextGov 模块，
-	// 业务面端点——租户用户经 API Key / OAuth 会话均可访问，隔离在 handler 内）
-	mux.HandleFunc("/api/context/memory", moduleRoute("contextGov", handleSharedMemoryREST))
-	mux.HandleFunc("/api/context/info", moduleRoute("contextGov", handleSharedInfoREST))
-	mux.HandleFunc("/api/context/build", moduleRoute("contextGov", handleContextBuildREST))
-	// v3.3.0 模型能力库：能力矩阵查询 / 覆盖层写入 / 自动改道开关（capabilityHub 模块）
-	mux.HandleFunc("/api/admin/v33/capabilities", moduleRoute("capabilityHub", handleV33Capabilities))
-	// v3.4.0 Token 测量器：调用计量 / 成本汇总 / 清零 / 轻量估算（tokenMeter 模块）
-	mux.HandleFunc("/api/admin/v34/meter", moduleRoute("tokenMeter", handleV34Meter))
-	mux.HandleFunc("/api/v34/meter/estimate", moduleRoute("tokenMeter", handleV34MeterEstimate))
-	// v3.4.0 连接器生态：模板目录 + 实例管理（connectors 模块）
-	mux.HandleFunc("/api/admin/v34/connectors", moduleRoute("connectors", handleV34Connectors))
-	// v3.5.0 极致模块化与自适应：裁剪档案 / 自适应建议 / UI 模式
-	mux.HandleFunc("/api/admin/v35/profile", moduleRoute("adaptive", handleV35Profile))
-	mux.HandleFunc("/api/admin/v35/adaptive", moduleRoute("adaptive", handleV35Adaptive))
-	mux.HandleFunc("/api/admin/v35/ui-mode", moduleRoute("adaptive", handleV35UIMode))
-	// v3.7.0 扩展器 / 一键配置器：探测本机 AI 工具 + 生成接入片段
-	mux.HandleFunc("/api/admin/v37/extender", moduleRoute("extender", handleV37Extender))
-	// v3.8.0 职业系统：内置职业 + 自动模块/连接器/工具 + 全局记忆 + 调用链优化 + 模型匹配
-	mux.HandleFunc("/api/admin/v38/personas", moduleRoute("persona", handleV38Personas))
-	mux.HandleFunc("/api/admin/v38/persona/select", moduleRoute("persona", handleV38PersonaSelect))
-	mux.HandleFunc("/api/admin/v38/persona/current", moduleRoute("persona", handleV38PersonaCurrent))
-	mux.HandleFunc("/api/admin/v38/model-matrix", moduleRoute("persona", handleV38ModelMatrix))
-	mux.HandleFunc("/api/admin/v38/model-preheat", moduleRoute("persona", handleV38ModelPreheat))
-	mux.HandleFunc("/api/admin/v38/chainopt/status", moduleRoute("persona", handleV38ChainOptStatus))
-	// v4.9.0 六国语言 i18n 全栈引擎
-	mux.HandleFunc("/api/i18n/bundle", handleI18nBundle)
-	mux.HandleFunc("/api/i18n/t", handleI18nTranslate)
-	mux.HandleFunc("/api/i18n/languages", handleI18nLanguages)
-	mux.HandleFunc("/api/i18n/dashboard", handleI18nDashboard)
-	mux.HandleFunc("/api/admin/i18n/reload", handleAdminI18nReload)
-	mux.HandleFunc("/api/i18n/stream", handleI18nSSE)
-	// v3.2.2 治理层：审计 v2（verify 需全局审计视野；export 租户行级过滤）
-	mux.HandleFunc("/api/admin/v322/status", handleV322Status)
-	mux.HandleFunc("/api/admin/audit/verify", handleAuditVerify)
-	mux.HandleFunc("/api/admin/audit/export", handleAuditExport)
-	// v3.2.2 治理层：OAuth / IdP（login/callback 为公共路由，见 isPublicRoute；
-	// logout 经 gatewayMiddleware 用会话令牌鉴权）
-	mux.HandleFunc("/oauth/login", handleOAuthLogin)
-	mux.HandleFunc("/oauth/callback", handleOAuthCallback)
-	mux.HandleFunc("/oauth/logout", handleOAuthLogout)
-	mux.HandleFunc("/api/admin/oauth/status", handleOAuthStatus)
-	// v4.6.0：客户端下载器——安装器元信息查询（供前端"打开本地客户端"按钮决策）
-	mux.HandleFunc("/api/admin/installer-info", handleInstallerInfo)
-	// v4.7.3 B15：客户端稳定性——防自关保护 / 安全软件兼容 / 系统日志
-	mux.HandleFunc("/api/admin/selfprotect/status", handleSelfProtectStatus)
-	mux.HandleFunc("/api/admin/av-compat/status", handleAVCompatStatus)
-	mux.HandleFunc("/api/admin/shutdown", handleShutdown)
-	// v4.9.0 kingdom：
-
-	mux.HandleFunc("/api/admin/kingdom/status", handleKingdomStatus)
+	// v4.3.1-refactor：路由注册拆分至 routes.go，按业务域分组（frontend/onboarding/
+	// chat/localModels/security/adminOps/tenant/kb/interop/update/market/tools/
+	// observability/governance/i18n/oauth/client）。行为与逐条注册完全等价。
+	registerRoutes(mux)
 	// v3.0.5 观测层包裹在最外层：生成/透传 trace_id（X-Trace-Id）+ 请求级指标采集，
 	// 纯观测不改 gatewayMiddleware 判定逻辑。
 	server := &http.Server{
@@ -473,6 +305,7 @@ func main() {
 		log.Fatalf("Server failed: %v", err)
 	}
 }
+
 // ===================== 中间件：WAF / 鉴权 / CORS / 统计 =====================
 // v4.11.0：判定是否首次运行（config.json 不存在，或 cloud providers 全部未填 key）
 func isFirstRun() bool {
@@ -597,6 +430,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		})
 	})
 }
+
 // recordResponseTime（新增）：包裹业务处理并累计耗时，供 /api/stats 计算平均响应时间
 func recordResponseTime(start time.Time, serve func()) {
 	serve()
@@ -675,12 +509,7 @@ func gatewayAPIKey() string {
 	return cfg.Security.APIKey
 }
 func validKey(r *http.Request) bool {
-	key := r.Header.Get("X-API-Key")
-	if key == "" {
-		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-			key = strings.TrimPrefix(h, "Bearer ")
-		}
-	}
+	key := extractAPIKey(r)
 	want := gatewayAPIKey()
 	if key == "" || want == "" {
 		return false
@@ -694,10 +523,12 @@ func clientIP(r *http.Request) string {
 	}
 	return host
 }
+
 type rlEntry struct {
 	count    int
 	winStart time.Time
 }
+
 // rateLimitWindowDynamic / rateLimitMaxDynamic 从配置读取全局滑窗参数（热重载生效）
 func rateLimitWindowDynamic() time.Duration {
 	cfgMu.RLock()
@@ -742,6 +573,7 @@ func allowRequest(ip string) bool {
 	}
 	return true
 }
+
 // ===================== 通用工具 =====================
 // modelState 返回本地模型运行状态与当前模型 id（并发安全快照）
 func modelState() (bool, string) {
@@ -749,6 +581,7 @@ func modelState() (bool, string) {
 	defer mu.Unlock()
 	return modelRunning, currentModel
 }
+
 // sanitizedConfig 返回脱敏后的配置（所有 API Key 一律 ***）
 func sanitizedConfig() map[string]interface{} {
 	b, _ := json.Marshal(cfg)
@@ -777,28 +610,25 @@ func sanitizedConfig() map[string]interface{} {
 	}
 	return m
 }
-// 允许通过 API 修改的配置白名单（防止结构破坏与任意配置注入）
-func isConfigPathAllowed(path string) bool {
-	allowed := []string{
-		"cloud.openai.apiKey", "cloud.openai.baseUrl", "cloud.openai.name",
-		"cloud.deepseek.apiKey", "cloud.deepseek.baseUrl", "cloud.deepseek.name",
-		"search.apiKey", "search.engine",
-		// v2.0.0：security.wafEnabled 已移除（安全模块不可关闭）；
-		// security.mode 保留 normal/strict 切换（POST 值校验拒绝 off，见 handleConfig）
-		"security.mode", "security.auditLogEnabled",
-		"security.firewall.policy", "security.firewall.banDuration",
-		"direct.transport", "direct.grpcSidecar.address",
-		// v3.0.1：Tier 1 开关与缓存 TTL（[TIER1_TOGGLE]；关闭仅降级硬件评估精度，
-		// security-core 无开关、不在此列）
-		"tier1.enabled", "tier1.cacheTtlSeconds",
-	}
-	for _, a := range allowed {
-		if path == a {
-			return true
-		}
-	}
-	return false
+
+// configPathAllowSet 允许通过 API 修改的配置白名单（防止结构破坏与任意配置注入）。
+// v2.0.0：security.wafEnabled 已移除（安全模块不可关闭）；security.mode 保留
+// normal/strict 切换（POST 值校验拒绝 off，见 handleConfig）。
+var configPathAllowSet = map[string]bool{
+	"cloud.openai.apiKey": true, "cloud.openai.baseUrl": true, "cloud.openai.name": true,
+	"cloud.deepseek.apiKey": true, "cloud.deepseek.baseUrl": true, "cloud.deepseek.name": true,
+	"search.apiKey": true, "search.engine": true,
+	"security.mode": true, "security.auditLogEnabled": true,
+	"security.firewall.policy": true, "security.firewall.banDuration": true,
+	"direct.transport": true, "direct.grpcSidecar.address": true,
+	// v3.0.1：Tier 1 开关与缓存 TTL（[TIER1_TOGGLE]；关闭仅降级硬件评估精度）
+	"tier1.enabled": true, "tier1.cacheTtlSeconds": true,
 }
+
+func isConfigPathAllowed(path string) bool {
+	return configPathAllowSet[path]
+}
+
 // ===================== RBAC 与审计日志 =====================
 // userFromRequest 从请求中提取用户身份（多用户模式优先，否则回退单管理员）
 func userFromRequest(r *http.Request) (name string, role string, ok bool) {
@@ -821,6 +651,7 @@ func userFromRequest(r *http.Request) (name string, role string, ok bool) {
 	}
 	return "", "", false
 }
+
 // extractAPIKey 从请求头提取 API Key（与 validKey 逻辑一致，但返回 key 本身）
 func extractAPIKey(r *http.Request) string {
 	key := r.Header.Get("X-API-Key")
@@ -831,6 +662,7 @@ func extractAPIKey(r *http.Request) string {
 	}
 	return key
 }
+
 // requireRole 中间件：拒绝无所需角色的请求
 func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -851,33 +683,33 @@ func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {
 		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: 需要 " + strings.Join(roles, "/")})
 	}
 }
+
 // sanitizeAuditField v4.6.3：审计字段防注入清洗——剔除 CR/LF/TAB（防止外部输入
 // 伪造审计行），保证「一条记录一行」的日志格式不变量。
 func sanitizeAuditField(s string) string {
 	s = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(s)
 	return strings.TrimSpace(s)
 }
+
+// adminRouteSet 仅 admin 可访问的管理端点集合（O(1) 查询；写操作二次判定在 rbacCheck 内）
+var adminRouteSet = map[string]bool{
+	"/api/admin/models/start": true, "/api/admin/models/stop": true,
+	"/api/admin/model/download": true, "/api/admin/config": true, "/api/admin/config/revert": true,
+	"/api/admin/security/status": true, "/api/admin/security/waf-logs": true,
+	"/api/admin/security/scan": true, "/api/admin/security/threats": true,
+	"/api/admin/security/resolve": true, "/api/admin/security/quarantine": true,
+	"/api/admin/security/quarantine/restore": true,
+	"/api/admin/security/mcp/servers":        true, "/api/admin/security/mcp/validate": true,
+	"/api/admin/logs": true, "/api/admin/v32/auto-discovery/scan": true,
+	"/api/admin/modules": true, "/api/admin/hardware/assessment": true, // v2.0.0 模块管理 / 硬件评估
+	"/api/admin/sidecar/reload": true, // v3.0.1 sidecar 全量重载（状态查询保留普通登录态可读）
+}
+
 // isAdminRoute 判断是否为仅 admin 可访问的管理端点
 func isAdminRoute(path string) bool {
-	adminPaths := []string{
-		"/api/admin/models/start", "/api/admin/models/stop",
-		"/api/admin/model/download", "/api/admin/config", "/api/admin/config/revert",
-		"/api/admin/security/status", "/api/admin/security/waf-logs",
-		"/api/admin/security/scan", "/api/admin/security/threats",
-		"/api/admin/security/resolve", "/api/admin/security/quarantine",
-		"/api/admin/security/quarantine/restore",
-		"/api/admin/security/mcp/servers", "/api/admin/security/mcp/validate",
-		"/api/admin/logs", "/api/admin/v32/auto-discovery/scan",
-		"/api/admin/modules", "/api/admin/hardware/assessment", // v2.0.0 模块管理 / 硬件评估
-		"/api/admin/sidecar/reload", // v3.0.1 sidecar 全量重载（状态查询 /api/admin/sidecar/status 保留普通登录态可读）
-	}
-	for _, p := range adminPaths {
-		if path == p {
-			return true
-		}
-	}
-	return false
+	return adminRouteSet[path]
 }
+
 // auditLog 写入审计日志：audit-YYYY-MM-DD.log + 内存日志
 
 func auditLog(action, user, detail string) {
@@ -920,8 +752,10 @@ func writeJSONStatus(w http.ResponseWriter, code int, data interface{}) {
 	w.WriteHeader(code)
 	writeJSON(w, data)
 }
+
 // v3.2.1：桌面客户端模式标记——true 时不自动打开浏览器（Tauri 壳以 sidecar 拉起网关并传 --no-browser）
 var noBrowser = false
+
 // scanNoBrowserFlag 扫描参数中的 --no-browser / -no-browser 标记（布尔开关，无值）
 func scanNoBrowserFlag(args []string) bool {
 	for _, a := range args {
@@ -943,12 +777,14 @@ func openBrowser(url string) {
 	}
 	cmd.Start()
 }
+
 // sensitiveGatewayFiles v4.6.3（锦衣卫红线）：网关自身安全资产 denylist。
 // tars_file_read/write、OpenAPI 本地文档等模型可控路径即使落在 allowedRoots
 // 内也不得触及这些文件——否则「写 config.json → watchConfig 2s 热重载」即构成
 // 提权/RCE 链路（可打开 defaultKeyAllowed、注入 customTools 端点、关 WAF），
 // 读取则泄露 gateway-key.txt 中的轮换密钥。判定基于 Clean 后的绝对路径尾段。
 var sensitiveGatewayFiles = []string{"config.json", "gateway-key.txt"}
+
 func isSensitiveGatewayPath(abs string) bool {
 	// 统一处理 Windows 路径分隔符（测试用例含 C:\Tars\gateway-key.txt）
 	normalized := strings.ReplaceAll(abs, "\\", "/")
@@ -992,6 +828,7 @@ func isPathAllowed(path string, write bool) bool {
 	}
 	return false
 }
+
 // handleKingdomStatus v4.9.0：返回动物分类学架构状态
 func handleKingdomStatus(w http.ResponseWriter, r *http.Request) {
 	if kingdomRegistry == nil {
@@ -1004,7 +841,6 @@ func handleKingdomStatus(w http.ResponseWriter, r *http.Request) {
 		"version":  version,
 	})
 }
-
 
 // resolveInstallDataRoots sets installRoot and dataRoot from config or defaults.
 // v4.15.1
@@ -1032,4 +868,3 @@ func resolveInstallDataRoots() {
 	// Ensure install root exists
 	_ = os.MkdirAll(installRoot, 0755)
 }
-
