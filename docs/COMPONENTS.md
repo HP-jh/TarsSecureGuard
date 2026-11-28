@@ -39,6 +39,10 @@
 | 档案构建 | `scripts/build.sh` | `bash scripts/build.sh [full\|node\|sensor]`、`--check` | 三档产物落 `dist/`，`--check` 只做交叉编译校验 | 不要再手写 `go build -tags` 命令行 |
 | 版本与文档 | `VERSIONING.md` `README.md` `CHANGES.md` | — | 对外只认一套号段，五处同改 | 不要让代码、README、徽章三处各说一套 |
 
+## 架构决策记录（ADR）
+
+为什么这么定的理由在 `docs/adr/`（0001 fail-closed、0002 禁 exec、0003 SWIM、0004 锁分档、0005 守卫编排链、0006 签清单）。改行为先改 ADR。
+
 ## 包抽取的既有样板
 
 凭证脱敏已从根包抽成 `internal/secret`：实现进包、根包只留薄壳（旧函数名 + 配置快照注入 + 缓存失效钩子）。
