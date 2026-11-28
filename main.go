@@ -245,6 +245,8 @@ func main() {
 		}
 	}
 	registerServer(server) // v3.0.0 A 线：L3 drain 时关闭 listener 用
+	// 优雅退出：SIGINT/SIGTERM 先停 worker 再排空在途请求，最后刷审计
+	installGracefulShutdown(server)
 	logMsg(fmt.Sprintf("Listening on http://127.0.0.1:%d", port))
 	// v2.0.0 模块后台工作者：随模块开关启停（context 取消即停，热重载切换无泄漏）
 	moduleWorkerFns["autoStartModel"] = func(ctx context.Context) {
