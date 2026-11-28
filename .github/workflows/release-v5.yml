@@ -1,0 +1,38 @@
+name: release-v5
+
+on:
+  push:
+    branches: [release-v5]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.8'
+      - name: build
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os=${target%/*}; arch=${target#*/}; ext=""
+            if [ "$os" = windows ]; then ext=".exe"; fi
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags '-s -w' -o dist/tsg-$os-$arch$ext .
+          done
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v5.0.0 dist/* \
+            --target main \
+            --title "v5.0.0 — 安全接线与统一策略入口" \
+            --notes "v5.0.0 大版本重构：安全响应头/工具白名单/WAF 开关与编码绕过/注入规则单一源；统一 policy 决策入口；智能体循环与 /api/agent/*；Linux cgroup v2 与 Windows Job Object 资源沙箱；Mesh 身份/信封/准入内核（默认关闭）。产物未签名，发布 .sig 需配置 TSG_SIGN_KEY_B64。详见 CHANGES.md。"
