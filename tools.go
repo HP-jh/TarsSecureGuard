@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"sort"
@@ -500,19 +501,19 @@ func registerV2Tools() {
 }
 
 func handleToolCall(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	name := strings.TrimPrefix(r.URL.Path, "/api/tools/")
 	var args map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&args); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
 		return
 	}
 	// v3.2.2 守门人：身份感知的工具执行（策略门 + 二次确认），见 gatekeeper.go
 	id, ok := identityFromRequest(r)
 	if !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
 	result, err := executeToolAs(id, name, args)
@@ -521,10 +522,10 @@ func handleToolCall(w http.ResponseWriter, r *http.Request) {
 			gkWriteConfirmation(w, req, nil)
 			return
 		}
-		writeJSON(w, map[string]interface{}{"success": false, "error": err.Error()})
+		kernel.WriteJSON(w, map[string]interface{}{"success": false, "error": err.Error()})
 		return
 	}
-	writeJSON(w, map[string]interface{}{"success": true, "result": result})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "result": result})
 }
 
 func toolNames() []string {

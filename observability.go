@@ -28,6 +28,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"runtime"
 	"sort"
@@ -679,7 +680,7 @@ func handleTraces(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	traces := obsRecentTraces(n)
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"count":       len(traces),
 		"ring_cap":    obsTraceRingCap,
 		"persistence": "内存环形缓冲（重启即失，不落盘）；持久关联走审计行 TRACE= 字段",

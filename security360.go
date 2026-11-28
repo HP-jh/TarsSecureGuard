@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -67,14 +68,14 @@ var (
 // ========== 处理器 ==========
 
 func handleSecurity360Scan(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	sec360Mu.Lock()
 	if scanInProgress {
 		sec360Mu.Unlock()
-		writeJSON(w, map[string]interface{}{"status": "scanning", "message": "扫描进行中"})
+		kernel.WriteJSON(w, map[string]interface{}{"status": "scanning", "message": "扫描进行中"})
 		return
 	}
 	scanInProgress = true
@@ -88,7 +89,7 @@ func handleSecurity360Scan(w http.ResponseWriter, r *http.Request) {
 		sec360Mu.Unlock()
 	}()
 
-	writeJSON(w, map[string]interface{}{"status": "started", "message": "安全扫描已启动"})
+	kernel.WriteJSON(w, map[string]interface{}{"status": "started", "message": "安全扫描已启动"})
 }
 
 func handleSecurity360Threats(w http.ResponseWriter, r *http.Request) {
@@ -116,11 +117,11 @@ func handleSecurity360Threats(w http.ResponseWriter, r *http.Request) {
 		filtered = append(filtered, t)
 	}
 
-	writeJSON(w, map[string]interface{}{"threats": filtered, "total": len(filtered)})
+	kernel.WriteJSON(w, map[string]interface{}{"threats": filtered, "total": len(filtered)})
 }
 
 func handleSecurity360ResolveThreat(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 
@@ -128,7 +129,7 @@ func handleSecurity360ResolveThreat(w http.ResponseWriter, r *http.Request) {
 		ID string `json:"id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 
@@ -138,7 +139,7 @@ func handleSecurity360ResolveThreat(w http.ResponseWriter, r *http.Request) {
 	}
 	sec360Mu.Unlock()
 
-	writeJSON(w, map[string]interface{}{"ok": true})
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 
 func handleSecurity360Quarantine(w http.ResponseWriter, r *http.Request) {
@@ -148,11 +149,11 @@ func handleSecurity360Quarantine(w http.ResponseWriter, r *http.Request) {
 		items = append(items, q)
 	}
 	sec360Mu.RUnlock()
-	writeJSON(w, map[string]interface{}{"items": items, "total": len(items)})
+	kernel.WriteJSON(w, map[string]interface{}{"items": items, "total": len(items)})
 }
 
 func handleSecurity360QuarantineRestore(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 
@@ -160,7 +161,7 @@ func handleSecurity360QuarantineRestore(w http.ResponseWriter, r *http.Request) 
 		ID string `json:"id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 
@@ -174,7 +175,7 @@ func handleSecurity360QuarantineRestore(w http.ResponseWriter, r *http.Request) 
 	}
 	sec360Mu.Unlock()
 
-	writeJSON(w, map[string]interface{}{"ok": true})
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 
 // ========== 扫描引擎 ==========
@@ -620,18 +621,18 @@ func handleSecurity360MCPServers(w http.ResponseWriter, r *http.Request) {
 		sec := evaluateMCPServer(s)
 		result = append(result, sec)
 	}
-	writeJSON(w, map[string]interface{}{"servers": result, "total": len(result)})
+	kernel.WriteJSON(w, map[string]interface{}{"servers": result, "total": len(result)})
 }
 
 func handleSecurity360MCPValidate(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
 		Name string `json:"name"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 
@@ -646,12 +647,12 @@ func handleSecurity360MCPValidate(w http.ResponseWriter, r *http.Request) {
 	cfgMu.RUnlock()
 
 	if target == nil {
-		writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "server not found"})
+		kernel.WriteJSONStatus(w, http.StatusNotFound, map[string]string{"error": "server not found"})
 		return
 	}
 
 	sec := evaluateMCPServer(*target)
-	writeJSON(w, map[string]interface{}{"server": sec, "valid": sec.RiskLevel != "danger"})
+	kernel.WriteJSON(w, map[string]interface{}{"server": sec, "valid": sec.RiskLevel != "danger"})
 }
 
 func evaluateMCPServer(s ExtServer) MCPServerSecurity {
@@ -736,7 +737,7 @@ func handleSecurity360Summary(w http.ResponseWriter, r *http.Request) {
 		score = result.Score
 	}
 
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"score":                 score,
 		"status":                statusFromScore(score),
 		"wafBlockCount":         blocks,

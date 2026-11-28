@@ -3,6 +3,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sync"
 	"time"
@@ -26,18 +27,18 @@ type ChatTestResult struct {
 }
 
 func handleChatTest(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	var req ChatTestRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 
 	if req.Prompt == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "prompt required"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "prompt required"})
 		return
 	}
 
@@ -64,7 +65,7 @@ func handleChatTest(w http.ResponseWriter, r *http.Request) {
 		result.Status = "error"
 		result.Error = err.Error()
 		recordChatTest(result)
-		writeJSON(w, result)
+		kernel.WriteJSON(w, result)
 		return
 	}
 
@@ -72,7 +73,7 @@ func handleChatTest(w http.ResponseWriter, r *http.Request) {
 	result.Backend = chatResult.Backend
 	result.Usage = chatResult.Usage
 	recordChatTest(result)
-	writeJSON(w, result)
+	kernel.WriteJSON(w, result)
 }
 
 func handleChatTestHistory(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +81,7 @@ func handleChatTestHistory(w http.ResponseWriter, r *http.Request) {
 	hist := make([]ChatTestResult, len(chatTestHistory))
 	copy(hist, chatTestHistory)
 	chatTestMu.RUnlock()
-	writeJSON(w, map[string]interface{}{"history": hist, "total": len(hist)})
+	kernel.WriteJSON(w, map[string]interface{}{"history": hist, "total": len(hist)})
 }
 
 var (

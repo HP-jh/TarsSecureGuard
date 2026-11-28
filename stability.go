@@ -16,6 +16,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -62,8 +63,8 @@ func ModuleBoundary(name string, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				auditLog("BOUNDARY_PANIC", clientIP(r), fmt.Sprintf("%s: %v", name, rec))
-				writeJSONStatus(w, http.StatusInternalServerError, map[string]string{
+				auditLog("BOUNDARY_PANIC", kernel.ClientIP(r), fmt.Sprintf("%s: %v", name, rec))
+				kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{
 					"error": "internal error",
 					"hint":  "module boundary recovered",
 				})

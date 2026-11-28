@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"html"
 	"io"
 	"net/http"
@@ -300,7 +301,7 @@ func wafStrict() bool {
 func wafCheck(r *http.Request) string {
 	// v2.0.0：security-core 强制加载，无开关；wafEnabled() 保留仅供状态展示
 	// 1) 速率限制
-	if !allowRequest(clientIP(r)) {
+	if !allowRequest(kernel.ClientIP(r)) {
 		return "请求频率超限"
 	}
 	// 2) 异常 HTTP 方法检测（新增）：白名单之外的方法直接拦截
@@ -682,7 +683,7 @@ func blockRequest(w http.ResponseWriter, r *http.Request, reason string) {
 	now := time.Now().Format("15:04:05")
 	// v3.0.5 观测埋点（纯观测）：WAF 命中计数 + trace span；日志行追加 TRACE=<id> 便于审计关联
 	obsRecordWAF(r, reason)
-	line := fmt.Sprintf("[%s] %s %s %s → BLOCKED (%s)%s", now, clientIP(r), r.Method, r.URL.Path, reason, obsTraceSuffix(r))
+	line := fmt.Sprintf("[%s] %s %s %s → BLOCKED (%s)%s", now, kernel.ClientIP(r), r.Method, r.URL.Path, reason, obsTraceSuffix(r))
 	mu.Lock()
 	wafBlocks++
 	if len(wafLogs) >= wafLogLimit {
@@ -693,5 +694,5 @@ func blockRequest(w http.ResponseWriter, r *http.Request, reason string) {
 	// WAF 日志同步落盘：logs/waf-YYYY-MM-DD.log（含时间、IP、原因、请求路径）
 	fileLog("waf", line)
 	logMsg(fmt.Sprintf("[WAF] BLOCK %s %s (%s)", r.Method, r.URL.Path, reason))
-	writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "blocked by WAF: " + reason})
+	kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "blocked by WAF: " + reason})
 }

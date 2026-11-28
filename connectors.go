@@ -20,6 +20,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
 	"strings"
@@ -255,7 +256,7 @@ func executeConnector(templateID string, args map[string]interface{}) (interface
 func handleV34Connectors(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"version":    version,
 			"templates":  builtinConnectorTemplates,
 			"instances":  connectorInstances(),
@@ -270,19 +271,19 @@ func handleV34Connectors(w http.ResponseWriter, r *http.Request) {
 			Enabled  *bool             `json:"enabled"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Template == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {template, params, enabled}"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {template, params, enabled}"})
 			return
 		}
 		tpl, ok := connectorTemplatesMap()[req.Template]
 		if !ok {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "未知连接器模板: " + req.Template})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "未知连接器模板: " + req.Template})
 			return
 		}
 		// 参数校验：必填且无默认值的参数必须由实例 params 提供
 		for _, p := range tpl.Params {
 			if p.Required && p.Default == "" {
 				if v, ok := req.Params[p.Name]; !ok || v == "" {
-					writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("必填参数 %s 缺失", p.Name)})
+					kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("必填参数 %s 缺失", p.Name)})
 					return
 				}
 			}
@@ -308,12 +309,12 @@ func handleV34Connectors(w http.ResponseWriter, r *http.Request) {
 		cfg.V34Config.Connectors = list
 		cfgMu.Unlock()
 		if err := saveConfigChecked(); err != nil {
-			writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "保存失败: " + err.Error()})
+			kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "保存失败: " + err.Error()})
 			return
 		}
 		auditLog("CONNECTOR_CONFIG", "system", fmt.Sprintf("连接器 %s -> enabled=%v", req.Template, enabled))
-		writeJSON(w, map[string]interface{}{"ok": true, "template": req.Template, "enabled": enabled})
+		kernel.WriteJSON(w, map[string]interface{}{"ok": true, "template": req.Template, "enabled": enabled})
 	default:
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 	}
 }

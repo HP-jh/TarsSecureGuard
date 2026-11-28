@@ -15,6 +15,7 @@ package main
 //   - 悬浮框由前端根据 persona 状态渲染
 
 import (
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -149,12 +150,12 @@ func shouldThrottle() bool {
 // ===================== REST：当前优化状态 =====================
 
 func handleV38ChainOptStatus(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	p := currentPersona()
 	hints := currentChatHints()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"persona": p.ID,
 		"hints":   hints,
 		"resource": map[string]interface{}{

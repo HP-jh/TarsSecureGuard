@@ -20,6 +20,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -885,26 +886,26 @@ var lastValidUsers []User
 func handleTenantsStatus(w http.ResponseWriter, r *http.Request) {
 	id, ok := identityFromRequest(r)
 	if !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
-	writeJSON(w, tenantsStatusView(id))
+	kernel.WriteJSON(w, tenantsStatusView(id))
 }
 
 // handleWhitelistStatus GET /api/admin/whitelist/status
 // 零信任白名单注册表（动态 kinds 完整性状态 + 静态清单），admin.read 类。
 func handleWhitelistStatus(w http.ResponseWriter, r *http.Request) {
 	if _, ok := identityFromRequest(r); !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
-	writeJSON(w, wlRegistryView())
+	kernel.WriteJSON(w, wlRegistryView())
 }
 
 // handleAuditGroupSummary GET /api/admin/audit/group-summary[?tenant=x&group=y]
@@ -913,10 +914,10 @@ func handleWhitelistStatus(w http.ResponseWriter, r *http.Request) {
 func handleAuditGroupSummary(w http.ResponseWriter, r *http.Request) {
 	id, ok := identityFromRequest(r)
 	if !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	qTenant := r.URL.Query().Get("tenant")
@@ -932,8 +933,8 @@ func handleAuditGroupSummary(w http.ResponseWriter, r *http.Request) {
 	summary := groupAuditSummary(tenant, groups)
 	if summary == nil {
 		// 租户不存在或未配置（单管理员回退模式 = 无租户段）
-		writeJSON(w, map[string]interface{}{"tenant": tenant, "groups": map[string]int{}, "note": "租户未配置（config.json tenants 段为空）"})
+		kernel.WriteJSON(w, map[string]interface{}{"tenant": tenant, "groups": map[string]int{}, "note": "租户未配置（config.json tenants 段为空）"})
 		return
 	}
-	writeJSON(w, map[string]interface{}{"tenant": tenant, "groups": summary, "generatedAt": time.Now().Format(time.RFC3339)})
+	kernel.WriteJSON(w, map[string]interface{}{"tenant": tenant, "groups": summary, "generatedAt": time.Now().Format(time.RFC3339)})
 }

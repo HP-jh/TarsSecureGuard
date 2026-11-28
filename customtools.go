@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"os"
@@ -90,7 +91,7 @@ func executeCustomTool(name string, args map[string]interface{}) (interface{}, e
 		return nil, fmt.Errorf("自定义工具不存在: %s", name)
 	}
 	// 红线 3：协议白名单（仅 http/https）
-	if !isHTTPURL(tool.Endpoint) {
+	if !kernel.IsHTTPURL(tool.Endpoint) {
 		auditLog("CUSTOM_TOOL_CALL", "system", fmt.Sprintf("tool=%s url=%s status=rejected(协议白名单)", name, tool.Endpoint))
 		return nil, fmt.Errorf("endpoint 仅允许 http/https: %s", tool.Endpoint)
 	}
@@ -127,7 +128,7 @@ func appendQueryParams(u string, args map[string]interface{}) string {
 // SSRF 五红线——协议白名单 / 方法白名单 / 拨号时实际 IP 校验（customToolClient 内）/
 // 禁重定向 / 30s 超时 / 2MB 响应上限。
 func executeForwardedRequest(method, url string, headers, secretHeaders map[string]string, args map[string]interface{}) (map[string]interface{}, error) {
-	if !isHTTPURL(url) {
+	if !kernel.IsHTTPURL(url) {
 		return nil, fmt.Errorf("endpoint 仅允许 http/https: %s", url)
 	}
 	method = strings.ToUpper(strings.TrimSpace(method))

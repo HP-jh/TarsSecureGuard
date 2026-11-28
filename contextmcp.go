@@ -24,6 +24,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"strings"
 	"sync"
@@ -198,12 +199,12 @@ func ctxPackLoad(id Identity, name string) (string, error) {
 // ===================== REST：/api/context/build =====================
 
 func handleContextBuildREST(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	id, ok := identityFromRequest(r)
 	if !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
 	var opts ContextBuildOpts
@@ -215,7 +216,7 @@ func handleContextBuildREST(w http.ResponseWriter, r *http.Request) {
 		opts.IncludeSharedInfo, opts.IncludeSharedMemory = true, true
 	}
 	pack := buildContextPack(id, opts)
-	writeJSON(w, map[string]interface{}{"success": true, "pack": pack})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "pack": pack})
 }
 
 // jsonDecodeBody 容错解码（body 空或非法 JSON 返回 error）

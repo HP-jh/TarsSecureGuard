@@ -15,6 +15,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -225,7 +226,7 @@ func handleIPRepStatus(w http.ResponseWriter, r *http.Request) {
 		snapshot[ip] = e.Score
 	}
 	ipRepMu.Unlock()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"enabled":   ipRepEnabled(),
 		"whitelist": v3Config().IPReputation.Whitelist,
 		"scores":    snapshot,
@@ -236,16 +237,16 @@ func handleIPRepStatus(w http.ResponseWriter, r *http.Request) {
 func handleIPRepUnban(w http.ResponseWriter, r *http.Request) {
 	name, role, ok := userFromRequest(r)
 	if !ok || role != "admin" {
-		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "需要 admin 角色"})
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "需要 admin 角色"})
 		return
 	}
 	var req struct {
 		IP string `json:"ip"`
 	}
 	if json.NewDecoder(r.Body).Decode(&req) != nil || req.IP == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 body: {\"ip\": \"...\"}"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 body: {\"ip\": \"...\"}"})
 		return
 	}
 	ipRepUnban(name, req.IP)
-	writeJSON(w, map[string]string{"status": "unbanned", "ip": req.IP})
+	kernel.WriteJSON(w, map[string]string{"status": "unbanned", "ip": req.IP})
 }

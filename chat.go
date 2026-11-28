@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"net/url"
@@ -170,14 +171,14 @@ func requirePOST(w http.ResponseWriter, r *http.Request) bool {
 	if r.Method == http.MethodPost {
 		return true
 	}
-	writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+	kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 	return false
 }
 
 // decodeJSONBody 统一的请求体解码：失败返回 400 并 false
 func decodeJSONBody(w http.ResponseWriter, r *http.Request, v interface{}) bool {
 	if err := json.NewDecoder(r.Body).Decode(v); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
 		return false
 	}
 	return true
@@ -220,9 +221,9 @@ func tripwireInboundGate(w http.ResponseWriter, r *http.Request, msgs []Message)
 		return true
 	}
 	auditLog("TRIPIWIRE_INBOUND_BLOCK", userFromRequestSafe(r),
-		fmt.Sprintf("findings=%d ip=%s", len(findings), clientIP(r)))
-	ipRepPenalty(clientIP(r), 15, "tripwire-inbound", "")
-	writeJSONStatus(w, http.StatusForbidden, map[string]string{
+		fmt.Sprintf("findings=%d ip=%s", len(findings), kernel.ClientIP(r)))
+	ipRepPenalty(kernel.ClientIP(r), 15, "tripwire-inbound", "")
+	kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{
 		"error": "prompt 注入检测拦截（tripwire inbound）",
 	})
 	return false
@@ -253,7 +254,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(req.Messages) == 0 {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "No messages"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "No messages"})
 		return
 	}
 	injectContextPack(w, r, &req)
@@ -303,12 +304,12 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if blocked, findings := scanOutbound(reply, tripwire.SourceModelOutput); blocked {
 		auditLog("TRIPIWIRE_OUTBOUND_BLOCK", userFromRequestSafe(r),
 			fmt.Sprintf("findings=%d", len(findings)))
-		writeJSONStatus(w, http.StatusForbidden, map[string]string{
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{
 			"error": "响应内容触发渗漏检测（tripwire outbound），已阻断",
 		})
 		return
 	}
-	writeJSON(w, ChatResponse{
+	kernel.WriteJSON(w, ChatResponse{
 		Choices: []Choice{{Message: Message{Role: "assistant", Content: reply}}},
 		Model:   req.Model,
 	})
@@ -328,7 +329,7 @@ func handleUrgent(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		content = "Urgent: " + err.Error()
 	}
-	writeJSON(w, map[string]interface{}{"success": true, "response": content, "agent": "urgent-responder", "backend": backend})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "response": content, "agent": "urgent-responder", "backend": backend})
 }
 
 func handleAgent(w http.ResponseWriter, r *http.Request) {
@@ -351,7 +352,7 @@ func handleAgent(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		content = fmt.Sprintf("Agent [%s]: %s", agentID, err.Error())
 	}
-	writeJSON(w, map[string]interface{}{"success": true, "agent": agentID, "backend": backend, "response": content})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "agent": agentID, "backend": backend, "response": content})
 }
 
 func getAgentPrompt(id string) string {
@@ -621,7 +622,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 
 	if strings.HasPrefix(path, "/v1") && strings.HasSuffix(path, "/models") {
 		if r.Method != http.MethodGet {
-			writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
+			kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 			return
 		}
 		ms := getModels()
@@ -634,22 +635,22 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 				"owned_by": m.Backend,
 			})
 		}
-		writeJSON(w, map[string]interface{}{"object": "list", "data": data})
+		kernel.WriteJSON(w, map[string]interface{}{"object": "list", "data": data})
 		return
 	}
 
 	if strings.HasPrefix(path, "/v1") && strings.HasSuffix(path, "/chat/completions") {
 		if r.Method != http.MethodPost {
-			writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
+			kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 			return
 		}
 		var req ChatRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "Invalid request"}})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "Invalid request"}})
 			return
 		}
 		if len(req.Messages) == 0 {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "No messages"}})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "No messages"}})
 			return
 		}
 		// v3.3.0 能力感知改道（多模态/函数调用请求路由到具备能力的模型）
@@ -660,7 +661,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 		opts := ChatOpts{Tools: req.Tools, ToolChoice: req.ToolChoice}
 		res, err := routeChatEx(routeModel, req.Messages, opts)
 		if err != nil {
-			writeJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error(), "backend": res.Backend}})
+			kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error(), "backend": res.Backend}})
 			return
 		}
 		// v3.3.0 真实用量：后端未返回时按估算口径补齐（字符数/4）
@@ -707,11 +708,11 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 		if rerouted {
 			resp["rerouted"] = map[string]interface{}{"from": req.Model, "to": routeModel, "reason": capabilityNeeds(req.Messages, req.Tools)}
 		}
-		writeJSON(w, resp)
+		kernel.WriteJSON(w, resp)
 		return
 	}
 
-	writeJSONStatus(w, http.StatusNotFound, map[string]interface{}{"error": map[string]string{"message": "Not found: " + path}})
+	kernel.WriteJSONStatus(w, http.StatusNotFound, map[string]interface{}{"error": map[string]string{"message": "Not found: " + path}})
 }
 
 // finishReason v3.3.0：有函数调用时返回 tool_calls，否则 stop
@@ -724,7 +725,7 @@ func finishReason(toolCalls []ToolCall) string {
 
 func handleV1Root(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/v1" || r.URL.Path == "/v1/" {
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"name":      "TarsSecureGuard",
 			"version":   version,
 			"endpoints": []string{"/v1/models", "/v1/chat/completions"},

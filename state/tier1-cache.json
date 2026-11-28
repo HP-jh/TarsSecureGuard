@@ -1,1 +1,1 @@
-{"writtenAt":1795836097,"data":{"boardModel":"","cpuModel":"AMD EPYC 9Y24 96-Core Processor","gpuModel":"","source":"tier1: lspci -mm -v / cat /proc/cpuinfo / dmidecode -t"},"hmac":"cec7680711c69dd7b2390e01ef67401db32a9e367634507a5b3b4c6a32422939"}
+{"writtenAt":1795844190,"data":{"boardModel":"","cpuModel":"INTEL(R) XEON(R) PLATINUM 8582C","gpuModel":"","source":"tier1: lspci -mm -v / cat /proc/cpuinfo / dmidecode -t"},"hmac":"e1cba52d30e69d237bfeaa907bc1a7f3bee34929bf474f3a5625f4e13f132775"}

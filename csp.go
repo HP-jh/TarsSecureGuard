@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"regexp"
@@ -418,7 +419,7 @@ func applyCSPHeaders(w http.ResponseWriter, r *http.Request) {
 // ===================== 管理 API =====================
 
 func handleAdminCSPStatus(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	cfgMu.RLock()
@@ -426,7 +427,7 @@ func handleAdminCSPStatus(w http.ResponseWriter, r *http.Request) {
 	cfgMu.RUnlock()
 
 	policy := getCSPPolicy()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"enabled":      cspCfg.Enabled,
 		"reportOnly":   cspCfg.ReportOnly,
 		"customPolicy": cspCfg.CustomPolicy,
@@ -438,7 +439,7 @@ func handleAdminCSPStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleAdminCSPUpdate(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -449,7 +450,7 @@ func handleAdminCSPUpdate(w http.ResponseWriter, r *http.Request) {
 		NonceEnabled *bool   `json:"nonceEnabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
 		return
 	}
 
@@ -473,20 +474,20 @@ func handleAdminCSPUpdate(w http.ResponseWriter, r *http.Request) {
 
 	invalidateCSPCache()
 	if err := saveConfigChecked(); err != nil {
-		writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "保存失败: " + err.Error()})
+		kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "保存失败: " + err.Error()})
 		return
 	}
 
 	// 重新生成策略并返回
 	policy := getCSPPolicy()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"ok":     true,
 		"policy": policy,
 	})
 }
 
 func handleAdminCSPReports(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	cspReportMu.Lock()
@@ -496,14 +497,14 @@ func handleAdminCSPReports(w http.ResponseWriter, r *http.Request) {
 	if len(cspReports) > 100 {
 		start = len(cspReports) - 100
 	}
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"reports": cspReports[start:],
 		"total":   len(cspReports),
 	})
 }
 
 func handleCSPReport(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 64<<10))

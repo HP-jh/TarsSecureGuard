@@ -17,6 +17,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
 	"sync"
@@ -418,7 +419,7 @@ func handleV35Profile(w http.ResponseWriter, r *http.Request) {
 		for _, m := range moduleRegistry {
 			current[m.ID] = moduleEnabledByID(m.ID)
 		}
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"version":       version,
 			"builtin":       builtin,
 			"custom":        custom,
@@ -435,32 +436,32 @@ func handleV35Profile(w http.ResponseWriter, r *http.Request) {
 			DryRun  bool   `json:"dryRun,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Action == "" || req.Profile == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {action: apply|save|delete, profile: 名称}"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {action: apply|save|delete, profile: 名称}"})
 			return
 		}
 		switch req.Action {
 		case "apply":
 			target, ok := profileTargetStates(req.Profile)
 			if !ok {
-				writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "档案不存在: " + req.Profile})
+				kernel.WriteJSONStatus(w, http.StatusNotFound, map[string]string{"error": "档案不存在: " + req.Profile})
 				return
 			}
 			changes := profileChanges(target)
 			if req.DryRun {
-				writeJSON(w, map[string]interface{}{"ok": true, "dryRun": true, "changes": changes})
+				kernel.WriteJSON(w, map[string]interface{}{"ok": true, "dryRun": true, "changes": changes})
 				return
 			}
 			applyModuleStates(closeDeps(target), "apply "+req.Profile)
-			writeJSON(w, map[string]interface{}{"ok": true, "applied": req.Profile, "changes": changes})
+			kernel.WriteJSON(w, map[string]interface{}{"ok": true, "applied": req.Profile, "changes": changes})
 			return
 		case "save":
 			name := sanitizeProfileName(req.Profile)
 			if name == "" {
-				writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "档案名仅允许字母数字-_（1~32 字符）"})
+				kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "档案名仅允许字母数字-_（1~32 字符）"})
 				return
 			}
 			if isBuiltinProfile(name) {
-				writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "不能覆盖内置档案名: " + name})
+				kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "不能覆盖内置档案名: " + name})
 				return
 			}
 			snap := map[string]bool{}
@@ -476,17 +477,17 @@ func handleV35Profile(w http.ResponseWriter, r *http.Request) {
 			saveConfig()
 			markConfigLoaded()
 			auditLog("MODULE_PROFILE_SAVE", "system", "已保存自定义裁剪档案: "+name)
-			writeJSON(w, map[string]interface{}{"ok": true, "saved": name})
+			kernel.WriteJSON(w, map[string]interface{}{"ok": true, "saved": name})
 			return
 		case "delete":
 			if isBuiltinProfile(req.Profile) {
-				writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "内置档案不可删除"})
+				kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "内置档案不可删除"})
 				return
 			}
 			cfgMu.Lock()
 			if _, ok := cfg.V35Config.ModuleProfiles[req.Profile]; !ok {
 				cfgMu.Unlock()
-				writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "自定义档案不存在: " + req.Profile})
+				kernel.WriteJSONStatus(w, http.StatusNotFound, map[string]string{"error": "自定义档案不存在: " + req.Profile})
 				return
 			}
 			delete(cfg.V35Config.ModuleProfiles, req.Profile)
@@ -494,14 +495,14 @@ func handleV35Profile(w http.ResponseWriter, r *http.Request) {
 			saveConfig()
 			markConfigLoaded()
 			auditLog("MODULE_PROFILE_DELETE", "system", "已删除自定义裁剪档案: "+req.Profile)
-			writeJSON(w, map[string]interface{}{"ok": true, "deleted": req.Profile})
+			kernel.WriteJSON(w, map[string]interface{}{"ok": true, "deleted": req.Profile})
 			return
 		default:
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "action 仅支持 apply | save | delete"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "action 仅支持 apply | save | delete"})
 			return
 		}
 	default:
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 		return
 	}
 }
@@ -558,7 +559,7 @@ func sanitizeProfileName(s string) string {
 func handleV35Adaptive(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"version":     version,
 			"suggestions": adaptiveSuggestions(),
 			"usage":       moduleUsageSnapshot(),
@@ -569,18 +570,18 @@ func handleV35Adaptive(w http.ResponseWriter, r *http.Request) {
 			Apply string `json:"apply"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Apply == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {apply: 建议ID}"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {apply: 建议ID}"})
 			return
 		}
 		msg, err := applyAdaptiveSuggestion(req.Apply)
 		if err != nil {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, map[string]interface{}{"ok": true, "applied": req.Apply, "message": msg})
+		kernel.WriteJSON(w, map[string]interface{}{"ok": true, "applied": req.Apply, "message": msg})
 		return
 	default:
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 		return
 	}
 }
@@ -589,14 +590,14 @@ func handleV35Adaptive(w http.ResponseWriter, r *http.Request) {
 func handleV35UIMode(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, map[string]interface{}{"version": version, "mode": uiMode()})
+		kernel.WriteJSON(w, map[string]interface{}{"version": version, "mode": uiMode()})
 		return
 	case http.MethodPost:
 		var req struct {
 			Mode string `json:"mode"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || (req.Mode != "beginner" && req.Mode != "advanced") {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {mode: beginner|advanced}"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {mode: beginner|advanced}"})
 			return
 		}
 		cfgMu.Lock()
@@ -605,10 +606,10 @@ func handleV35UIMode(w http.ResponseWriter, r *http.Request) {
 		saveConfig()
 		markConfigLoaded()
 		auditLog("UI_MODE_CHANGE", "system", "界面模式切换为 "+req.Mode)
-		writeJSON(w, map[string]interface{}{"ok": true, "mode": req.Mode})
+		kernel.WriteJSON(w, map[string]interface{}{"ok": true, "mode": req.Mode})
 		return
 	default:
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 		return
 	}
 }

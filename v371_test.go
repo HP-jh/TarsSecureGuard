@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -43,7 +44,7 @@ func TestV371CORSGenericError(t *testing.T) {
 	r.Header.Set("Origin", "http://evil.com")
 	// 模拟 CORS 拒绝
 	if o := r.Header.Get("Origin"); o != "" && !isTrustedOrigin(o) {
-		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
 	}
 	body := w.Body.String()
 	if strings.Contains(body, "origin not allowed") {

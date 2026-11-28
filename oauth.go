@@ -32,6 +32,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"net/url"
@@ -296,16 +297,16 @@ func b64urlDecode(s string) ([]byte, error) {
 // handleOAuthLogin GET /oauth/login —— 302 到 IdP（免鉴权公共路由）
 func handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 	if !oauthReady() {
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "OAuth 未启用或配置不全（fail-close）"})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "OAuth 未启用或配置不全（fail-close）"})
 		return
 	}
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	d, err := oidcFetchDiscovery()
 	if err != nil {
 		auditLog("OAUTH_DISCOVERY_FAIL", "system", err.Error())
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "IdP discovery 不可用: " + err.Error()})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "IdP discovery 不可用: " + err.Error()})
 		return
 	}
 	c := oauthConfig()
@@ -334,22 +335,22 @@ func handleOAuthLogin(w http.ResponseWriter, r *http.Request) {
 // handleOAuthCallback GET /oauth/callback —— 换 token、验签、发会话（公共路由）
 func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	if !oauthReady() {
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "OAuth 未启用或配置不全（fail-close）"})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "OAuth 未启用或配置不全（fail-close）"})
 		return
 	}
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	// IdP 出错回调
 	if e := r.URL.Query().Get("error"); e != "" {
 		auditLog("OAUTH_LOGIN_FAIL", "system", "idp error: "+e)
-		writeJSONStatus(w, http.StatusBadGateway, map[string]string{"error": "IdP 返回错误: " + e})
+		kernel.WriteJSONStatus(w, http.StatusBadGateway, map[string]string{"error": "IdP 返回错误: " + e})
 		return
 	}
 	code := r.URL.Query().Get("code")
 	state := r.URL.Query().Get("state")
 	if code == "" || state == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "缺少 code / state"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "缺少 code / state"})
 		return
 	}
 	oauthMu.Lock()
@@ -358,13 +359,13 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 	oauthMu.Unlock()
 	if !ok || time.Now().After(st.ExpiresAt) {
 		auditLog("OAUTH_TOKEN_REJECT", "system", "state 无效或过期")
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "state 无效或已过期，请重新登录"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "state 无效或已过期，请重新登录"})
 		return
 	}
 	id, err := oauthExchangeVerify(r, code, st.Verifier)
 	if err != nil {
 		auditLog("OAUTH_TOKEN_REJECT", "system", err.Error())
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "登录失败: " + err.Error()})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "登录失败: " + err.Error()})
 		return
 	}
 	token := oauthSessionCreate(id)
@@ -388,30 +389,30 @@ func handleOAuthCallback(w http.ResponseWriter, r *http.Request) {
 
 // handleOAuthLogout POST /oauth/logout（会话令牌鉴权，经 gatewayMiddleware）
 func handleOAuthLogout(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	tok := extractAPIKey(r)
 	if !strings.HasPrefix(tok, oauthSessionTokenPrefix) {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "仅支持注销 OAuth 会话令牌"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "仅支持注销 OAuth 会话令牌"})
 		return
 	}
 	ok := oauthSessionRevoke(tok)
 	auditLog("OAUTH_LOGOUT", "system", fmt.Sprintf("revoked=%v", ok))
 	http.SetCookie(w, &http.Cookie{Name: "tsg_session", Value: "", Path: "/", MaxAge: -1})
-	writeJSON(w, map[string]interface{}{"success": true, "revoked": ok})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "revoked": ok})
 }
 
 // handleOAuthStatus GET /api/admin/oauth/status —— 配置健康视图（不泄密）
 func handleOAuthStatus(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	c := oauthConfig()
 	oauthMu.Lock()
 	n := len(oauthSessions)
 	oauthMu.Unlock()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"enabled": c.Enabled, "ready": oauthReady(),
 		"issuer": c.IssuerURL, "clientId": c.ClientID,
 		"roleClaim": c.RoleClaim, "defaultRole": c.DefaultRole,

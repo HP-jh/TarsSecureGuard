@@ -24,6 +24,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"os"
@@ -581,7 +582,7 @@ func (k *KnowledgeBase) ExportBackupForCloud(minLevel KnowledgeLevel) (string, [
 // ===================== HTTP API =====================
 
 func handleKBList(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	q := r.URL.Query()
@@ -591,11 +592,11 @@ func handleKBList(w http.ResponseWriter, r *http.Request) {
 		fmt.Sscanf(l, "%d", &minLevel)
 	}
 	entries := kb.List(cat, minLevel)
-	writeJSON(w, map[string]interface{}{"entries": entries, "count": len(entries)})
+	kernel.WriteJSON(w, map[string]interface{}{"entries": entries, "count": len(entries)})
 }
 
 func handleKBGet(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	id := r.URL.Query().Get("id")
@@ -604,11 +605,11 @@ func handleKBGet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-	writeJSON(w, entry)
+	kernel.WriteJSON(w, entry)
 }
 
 func handleKBSetKey(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -619,5 +620,5 @@ func handleKBSetKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	SetUserKey(req.Passphrase)
-	writeJSON(w, map[string]string{"status": "user_key_set"})
+	kernel.WriteJSON(w, map[string]string{"status": "user_key_set"})
 }

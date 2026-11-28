@@ -12,6 +12,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"sort"
@@ -151,7 +152,7 @@ func handleScoreBoard(w http.ResponseWriter, r *http.Request) {
 	sort.Slice(rows, func(i, j int) bool {
 		return rows[i]["fusedScore"].(float64) > rows[j]["fusedScore"].(float64)
 	})
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"rows":       rows,
 		"importFile": sbImportFile,
 		"disclaimer": "lm-eval 分数为同任务集内相对参考，非绝对能力值；运行时分基于网关真实调用统计",

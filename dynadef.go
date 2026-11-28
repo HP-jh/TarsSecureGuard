@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"strings"
@@ -118,7 +119,7 @@ func (d *DynadefEngine) runShadowPipeline(r *http.Request) []ShadowHit {
 				RuleName:  rule.Name,
 				Timestamp: time.Now(),
 				Path:      r.URL.Path,
-				ClientIP:  clientIP(r),
+				ClientIP:  kernel.ClientIP(r),
 			})
 		}
 	}
@@ -160,7 +161,7 @@ func (d *DynadefEngine) checkHoneyToken(r *http.Request) bool {
 	cookie, err := r.Cookie(d.cfg.HoneyTokens.CookieName)
 	if err == nil && d.isHoneyToken(cookie.Value) {
 		atomic.AddInt64(&d.honeypotHits, 1)
-		auditLog("DYNADEF_HONEY_TOKEN", clientIP(r), "蜜令牌触发")
+		auditLog("DYNADEF_HONEY_TOKEN", kernel.ClientIP(r), "蜜令牌触发")
 		return true
 	}
 	return false
@@ -266,7 +267,7 @@ func (d *DynadefEngine) isHoneypotPath(path string) bool {
 }
 
 func (d *DynadefEngine) handleHoneypot(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
+	ip := kernel.ClientIP(r)
 	atomic.AddInt64(&d.honeypotHits, 1)
 	auditLog("DYNADEF_HONEYPOT", ip, r.URL.Path)
 

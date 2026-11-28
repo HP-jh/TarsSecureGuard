@@ -19,6 +19,7 @@ package main
 import (
 	"crypto/tls"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"net/http/httptrace"
 	"sync"
@@ -230,8 +231,8 @@ func poolReuseRatePct() float64 {
 
 // handleV32Pool GET /api/admin/v32/pool —— 连接池指标（admin.read）
 func handleV32Pool(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
-	writeJSON(w, poolStats())
+	kernel.WriteJSON(w, poolStats())
 }

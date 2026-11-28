@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -273,12 +274,12 @@ func auditV2ListDates() []string {
 // handleAuditVerify GET /api/admin/audit/verify?date=YYYY-MM-DD
 // 链完整性是全局事实：仅 global_admin / global_auditor（含单管理员回退）可验。
 func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	id, ok := identityFromRequest(r)
 	if !ok || (!id.Global && id.Role != "global_admin" && id.Role != "global_auditor") {
-		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "审计链验证需要全局审计视野（global_admin / global_auditor）"})
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "审计链验证需要全局审计视野（global_admin / global_auditor）"})
 		return
 	}
 	day := r.URL.Query().Get("date")
@@ -295,18 +296,18 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		resp["problem"] = msg
 	}
 	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v %s", day, total, broken == 0, msg))
-	writeJSON(w, resp)
+	kernel.WriteJSON(w, resp)
 }
 
 // handleAuditExport GET /api/admin/audit/export?date=YYYY-MM-DD
 // [MT_AUDIT_ISOLATION]：非全局角色按 tenant 行级过滤；跨租户访问产生审计事件。
 func handleAuditExport(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	id, ok := identityFromRequest(r)
 	if !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
 	day := r.URL.Query().Get("date")
@@ -315,7 +316,7 @@ func handleAuditExport(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := os.Open(auditV2FilePath(day))
 	if err != nil {
-		writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "当日无审计文件"})
+		kernel.WriteJSONStatus(w, http.StatusNotFound, map[string]string{"error": "当日无审计文件"})
 		return
 	}
 	defer f.Close()

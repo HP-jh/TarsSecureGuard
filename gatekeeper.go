@@ -41,6 +41,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"strings"
 	"sync"
@@ -392,7 +393,7 @@ func gkWriteConfirmation(w http.ResponseWriter, req *gkConfirmationRequired, wra
 		wrapper(body)
 		return
 	}
-	writeJSONStatus(w, http.StatusForbidden, body)
+	kernel.WriteJSONStatus(w, http.StatusForbidden, body)
 }
 
 // identityFromArgs 工具 handler 内读取注入的身份（无身份 = 匿名只读视角）
@@ -427,7 +428,7 @@ func gatekeeperStatusView() map[string]interface{} {
 // handleV322Status GET /api/admin/v322/status —— v3.2.2 治理层总览
 // （admin.read：共享记忆/信息规模 + 守门人 + OAuth + 审计 v2 状态，不泄密）
 func handleV322Status(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	sharedMemMu.Lock()
@@ -446,7 +447,7 @@ func handleV322Status(w http.ResponseWriter, r *http.Request) {
 	sessions := len(oauthSessions)
 	oauthMu.Unlock()
 	maxPerNS, maxValue, maxTotal := smLimits()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"version": "3.2.2",
 		"sharedMemory": map[string]interface{}{
 			"namespaces": smNS, "keys": smKeys,

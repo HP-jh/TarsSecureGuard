@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
 	"sync"
@@ -212,7 +213,7 @@ func setModuleEnabled(id string, enabled bool) error {
 func moduleRoute(id string, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !moduleEnabledByID(id) {
-			writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{
+			kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{
 				"error": "module " + id + " disabled",
 				"hint":  "config.json modules." + id + "=true（2 秒热重载生效）或 POST /api/admin/modules",
 			})
@@ -325,7 +326,7 @@ func handleModules(w http.ResponseWriter, r *http.Request) {
 				"running":   moduleEnabledByID(m.ID),
 			})
 		}
-		writeJSON(w, map[string]interface{}{"modules": list, "total": len(list)})
+		kernel.WriteJSON(w, map[string]interface{}{"modules": list, "total": len(list)})
 		return
 	}
 	var body struct {
@@ -333,22 +334,22 @@ func handleModules(w http.ResponseWriter, r *http.Request) {
 		Enabled *bool  `json:"enabled"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" || body.Enabled == nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "body: {\"id\": \"<module>\", \"enabled\": true|false}"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "body: {\"id\": \"<module>\", \"enabled\": true|false}"})
 		return
 	}
 	if body.ID == "security-core" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "安全保护模块强制加载，不可关闭"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "安全保护模块强制加载，不可关闭"})
 		return
 	}
 	if err := setModuleEnabled(body.ID, *body.Enabled); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	// 立即对齐后台工作者（路由经 moduleRoute 包装，无需重注册即已生效）
 	reconcileModuleWorkers()
 	uname, _, _ := userFromRequest(r)
 	auditLog("MODULE_TOGGLE", uname, fmt.Sprintf("模块 %s -> %v", body.ID, *body.Enabled))
-	writeJSON(w, map[string]interface{}{"success": true, "id": body.ID, "enabled": *body.Enabled})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "id": body.ID, "enabled": *body.Enabled})
 }
 
 // moduleIDsSorted 排序输出模块 ID（诊断用）

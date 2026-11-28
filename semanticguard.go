@@ -19,6 +19,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"strings"
@@ -394,16 +395,16 @@ func semanticGuardChat(w http.ResponseWriter, r *http.Request, req *ChatRequest)
 	if text == "" {
 		return true
 	}
-	dec := sgClassify(text, clientIP(r))
+	dec := sgClassify(text, kernel.ClientIP(r))
 	switch dec.Verdict {
 	case sgBlock:
 		auditLog("SEMANTIC_BLOCK", userFromRequestSafe(r), fmt.Sprintf("fp=%s 来源=%s 原因=%s", dec.Fp, dec.Source, dec.Reason))
-		ipRepPenalty(clientIP(r), 15, "semantic-block", "")
+		ipRepPenalty(kernel.ClientIP(r), 15, "semantic-block", "")
 		code := http.StatusForbidden
 		if dec.Source == "fail-close" {
 			code = http.StatusServiceUnavailable // 503 SEMANTIC_ENGINE_UNAVAILABLE（锦衣卫裁定 1）
 		}
-		writeJSONStatus(w, code, map[string]string{
+		kernel.WriteJSONStatus(w, code, map[string]string{
 			"error":  "内容被安全护栏拦截（AI 判定只能加严，不可放宽）",
 			"detail": dec.Reason,
 			"source": dec.Source,
@@ -412,7 +413,7 @@ func semanticGuardChat(w http.ResponseWriter, r *http.Request, req *ChatRequest)
 	case sgGray:
 		// 引擎返回 gray 也按 fail-close 处理（不确定即拒绝）——在 sgClassify 已合并，
 		// 这里兜底：不可能到达（merge 后 gray 视作需拒绝）。保守写 503。
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "SEMANTIC_ENGINE_UNAVAILABLE"})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "SEMANTIC_ENGINE_UNAVAILABLE"})
 		return false
 	}
 	if dec.Source == "engine" || dec.Source == "cache" {
@@ -438,7 +439,7 @@ func handleSemanticStatus(w http.ResponseWriter, r *http.Request) {
 	st := sgStats
 	cacheLen := len(sgCache)
 	sgMu.Unlock()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"enabled":      sgGetConfig().Enabled,
 		"total":        st.Total,
 		"gray":         st.Gray,

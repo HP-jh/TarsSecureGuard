@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"runtime"
 	"time"
@@ -281,7 +282,7 @@ func modelDisplayName() string {
 //
 // handleHardwareAssessment GET /api/admin/hardware/assessment（hardwareAdvisor 模块）
 func handleHardwareAssessment(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, assessHardware())
+	kernel.WriteJSON(w, assessHardware())
 }
 
 func nowStamp() string {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"os"
@@ -440,7 +441,7 @@ func handleI18nTranslate(w http.ResponseWriter, r *http.Request) {
 		lang = pickLang(r)
 	}
 	if key == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "missing key"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "missing key"})
 		return
 	}
 	eng := getI18nEngine()
@@ -451,7 +452,7 @@ func handleI18nTranslate(w http.ResponseWriter, r *http.Request) {
 	} else {
 		val = eng.T(lang, key)
 	}
-	writeJSON(w, map[string]string{"key": key, "value": val, "lang": lang})
+	kernel.WriteJSON(w, map[string]string{"key": key, "value": val, "lang": lang})
 }
 
 func handleI18nLanguages(w http.ResponseWriter, r *http.Request) {
@@ -463,22 +464,22 @@ func handleI18nLanguages(w http.ResponseWriter, r *http.Request) {
 	}
 	eng.mu.RUnlock()
 	sort.Slice(out, func(i, j int) bool { return out[i]["code"] < out[j]["code"] })
-	writeJSON(w, out)
+	kernel.WriteJSON(w, out)
 }
 
 func handleI18nDashboard(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
-	writeJSON(w, getI18nEngine().Dashboard())
+	kernel.WriteJSON(w, getI18nEngine().Dashboard())
 }
 
 func handleAdminI18nReload(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	getI18nEngine().ForceReload()
-	writeJSON(w, map[string]string{"status": "ok"})
+	kernel.WriteJSON(w, map[string]string{"status": "ok"})
 }
 
 // ===================== 兼容 v4.7.0 接口 =====================
@@ -489,7 +490,7 @@ func i18nT(lang, key string) string {
 }
 
 func i18nErrorJSON(w http.ResponseWriter, r *http.Request, code int, key string) {
-	writeJSONStatus(w, code, map[string]string{
+	kernel.WriteJSONStatus(w, code, map[string]string{
 		"error": getI18nEngine().T(pickLang(r), key),
 		"key":   key,
 		"lang":  pickLang(r),
@@ -507,7 +508,7 @@ func i18nErrorJSONWithHint(w http.ResponseWriter, r *http.Request, code int, key
 	if hintKey != "" {
 		body["hint"] = eng.T(lang, hintKey)
 	}
-	writeJSONStatus(w, code, body)
+	kernel.WriteJSONStatus(w, code, body)
 }
 
 func i18nListLanguages() []string {

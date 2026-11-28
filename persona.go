@@ -21,6 +21,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
 	"strings"
@@ -399,18 +400,18 @@ func writePersonaMemory(p *Persona) {
 // ===================== REST API =====================
 
 func handleV38Personas(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	current := currentPersona()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"personas": builtInPersonas,
 		"current":  current.ID,
 	})
 }
 
 func handleV38PersonaSelect(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -439,7 +440,7 @@ func handleV38PersonaSelect(w http.ResponseWriter, r *http.Request) {
 		_ = autoMatchModels(p, mm)
 	}()
 
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"success": true,
 		"persona": p,
 		"message": "职业已切换为「" + p.Name + "」，模块与策略已自动应用",
@@ -447,14 +448,14 @@ func handleV38PersonaSelect(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleV38PersonaCurrent(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	p := currentPersona()
 	cfgMu.RLock()
 	state := cfg.Persona
 	cfgMu.RUnlock()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"persona": p,
 		"state":   state,
 	})
@@ -580,7 +581,7 @@ func modelCaps(provider, model string) (caps []string, source string) {
 }
 
 func handleV38ModelMatrix(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	p := currentPersona()
@@ -646,7 +647,7 @@ func handleV38ModelMatrix(w http.ResponseWriter, r *http.Request) {
 			suitableCount++
 		}
 	}
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"persona": p.ID,
 		"matrix":  out,
 		"summary": map[string]interface{}{
@@ -723,7 +724,7 @@ func autoMatchModels(p *Persona, mm []ModelMatrixEntry) map[string]interface{} {
 }
 
 func handleV38ModelPreheat(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	p := currentPersona()
@@ -741,7 +742,7 @@ func handleV38ModelPreheat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"success":   true,
 		"preheated": preheated,
 		"persona":   p.ID,

@@ -12,6 +12,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"strings"
 	"sync"
@@ -195,10 +196,10 @@ func allowRateLimited(ip, user, tenant, path string) (bool, string) {
 
 // handleRateLimited 429 响应 + 审计 + IP 信誉扣分
 func handleRateLimited(w http.ResponseWriter, r *http.Request, reason string) {
-	ip := clientIP(r)
+	ip := kernel.ClientIP(r)
 	auditLog("RATE_LIMIT_BLOCK", "-", reason)
 	ipRepPenalty(ip, 15, "rate-limit", "")
-	writeJSONStatus(w, http.StatusTooManyRequests, map[string]string{
+	kernel.WriteJSONStatus(w, http.StatusTooManyRequests, map[string]string{
 		"error": "429 Too Many Requests: " + reason,
 		"hint":  "速率限制：分层额度见 config.rateLimit（默认 chat 60 / admin 10 / model 6 每分钟）",
 	})
@@ -206,7 +207,7 @@ func handleRateLimited(w http.ResponseWriter, r *http.Request, reason string) {
 
 // rateLimitMiddleware 供 gatewayMiddleware 集成（auth 之后调用，拿到 user / tenant 维度）
 func rateLimitMiddleware(w http.ResponseWriter, r *http.Request, user, tenant string) bool {
-	if ok, reason := allowRateLimited(clientIP(r), user, tenant, r.URL.Path); !ok {
+	if ok, reason := allowRateLimited(kernel.ClientIP(r), user, tenant, r.URL.Path); !ok {
 		handleRateLimited(w, r, reason)
 		return false
 	}

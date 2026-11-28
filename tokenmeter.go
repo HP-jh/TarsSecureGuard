@@ -20,6 +20,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
 	"sync"
@@ -194,10 +195,10 @@ func handleV34Meter(w http.ResponseWriter, r *http.Request) {
 		meterByModel = map[string]*meterAgg{}
 		meterMu.Unlock()
 		auditLog("METER_RESET", "system", "Token 测量器已清零")
-		writeJSON(w, map[string]interface{}{"ok": true})
+		kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 		return
 	}
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	meterMu.Lock()
@@ -240,7 +241,7 @@ func handleV34Meter(w http.ResponseWriter, r *http.Request) {
 	if len(rows) > 20 {
 		rows = rows[:20]
 	}
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"version":   version,
 		"today":     days[today],
 		"total":     &total,
@@ -256,7 +257,7 @@ func handleV34Meter(w http.ResponseWriter, r *http.Request) {
 
 // handleV34MeterEstimate POST {text, model?}：轻量估算 tokens 与成本参考
 func handleV34MeterEstimate(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -264,7 +265,7 @@ func handleV34MeterEstimate(w http.ResponseWriter, r *http.Request) {
 		Model string `json:"model,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Text == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {text, model?}"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {text, model?}"})
 		return
 	}
 	tokens := estimateTokens(req.Text)
@@ -288,7 +289,7 @@ func handleV34MeterEstimate(w http.ResponseWriter, r *http.Request) {
 			resp["priced"] = false
 			resp["costPerCallUSD"] = 0
 		}
-		writeJSON(w, resp)
+		kernel.WriteJSON(w, resp)
 		return
 	}
 	// 未指定模型：有定价模型的全量对比（按单次成本升序 top 10）
@@ -316,7 +317,7 @@ func handleV34MeterEstimate(w http.ResponseWriter, r *http.Request) {
 		rows = rows[:10]
 	}
 	resp["comparison"] = rows
-	writeJSON(w, resp)
+	kernel.WriteJSON(w, resp)
 }
 
 // ===================== v3.4.0 工具链路降耗 =====================

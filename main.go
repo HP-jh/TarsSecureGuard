@@ -6,12 +6,12 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"github.com/HP-jh/TarsSecureGuard/kingdom"
 	"github.com/HP-jh/TarsSecureGuard/pkg/data"
 	"github.com/HP-jh/TarsSecureGuard/pkg/mcp"
 	"github.com/HP-jh/TarsSecureGuard/pkg/mcp/community"
 	"log"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -325,7 +325,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			if p := recover(); p != nil {
 				logMsg(fmt.Sprintf("[PANIC] %s %s: %v", r.Method, r.URL.Path, p))
 				auditLog("PANIC_RECOVERED", "system", fmt.Sprintf("%s %s: %v", r.Method, r.URL.Path, p))
-				writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "internal error（已恢复并审计）"})
+				kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "internal error（已恢复并审计）"})
 			}
 		}()
 		// v3.9.0 动态防护：蜜罐路由优先拦截
@@ -347,15 +347,15 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		}
 		// 0) dynamic-ban / os-link 档位：处于封禁期的 IP 直接拒绝
-		if isBanned(clientIP(r)) {
-			sseEmitIntercept("block", "IP封禁拦截", "IP处于动态封禁期（security.firewall.policy）", clientIP(r), r.URL.Path)
+		if isBanned(kernel.ClientIP(r)) {
+			sseEmitIntercept("block", "IP封禁拦截", "IP处于动态封禁期（security.firewall.policy）", kernel.ClientIP(r), r.URL.Path)
 			blockRequest(w, r, "IP 处于动态封禁期（security.firewall.policy）")
 			return
 		}
 		// 1) WAF 检测（含速率限制与请求体扫描；security-core 永远启用，无开关）
 		// v3.0.0 B 线：WAF 命中联动 IP 信誉扣分（-30，锦衣卫裁定 6）
 		if reason := wafCheck(r); reason != "" {
-			ip := clientIP(r)
+			ip := kernel.ClientIP(r)
 			ipRepPenalty(ip, 30, "waf", reason)
 			markIPBanned(ip)
 			firewallBanIP(ip) // 按防火墙档位施加封禁副作用（passive 档为 no-op）
@@ -367,7 +367,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		// 2) 跨域预检：仅放行受信任同源
 		if r.Method == http.MethodOptions {
 			if o := r.Header.Get("Origin"); o != "" && !isTrustedOrigin(o) {
-				writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "origin not allowed"})
+				kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "origin not allowed"})
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
@@ -397,7 +397,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		if ok, reason := rbacCheck(id, r.Method, r.URL.Path); !ok {
 			obsStage(r.Context(), "rbac", reason)
 			auditLogT("ACCESS_DENIED", id.Tenant, "", id.Name, r.URL.Path+" "+reason+obsTraceSuffix(r))
-			writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: " + reason})
+			kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: " + reason})
 			return
 		}
 		// v3.0.4 [MT_QUOTA] chat 类请求前置配额检查（租户/用户/组三层日配额）
@@ -405,7 +405,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			if ok, why := quotaCheck(id.Tenant, id.Name, id.Groups); !ok {
 				obsStage(r.Context(), "quota", why)
 				auditLogT("QUOTA_EXCEEDED", id.Tenant, strings.Join(id.Groups, ","), id.Name, why+obsTraceSuffix(r))
-				writeJSONStatus(w, http.StatusTooManyRequests, map[string]string{"error": "配额超限: " + why})
+				kernel.WriteJSONStatus(w, http.StatusTooManyRequests, map[string]string{"error": "配额超限: " + why})
 				return
 			}
 		}
@@ -425,7 +425,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			sw.flush()
 			// v3.0.0 B 线：扫描型 404 突发联动 IP 信誉扣分（每分钟至多 -10）
 			if sw.status == http.StatusNotFound {
-				ipRepPenalty(clientIP(r), 10, "scan404", "")
+				ipRepPenalty(kernel.ClientIP(r), 10, "scan404", "")
 			}
 		})
 	})
@@ -515,13 +515,6 @@ func validKey(r *http.Request) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1
-}
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }
 
 type rlEntry struct {
@@ -680,15 +673,8 @@ func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {
 			}
 		}
 		auditLog("ACCESS_DENIED", name, fmt.Sprintf("路径 %s 需要角色 %v，当前 %s", r.URL.Path, roles, role))
-		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: 需要 " + strings.Join(roles, "/")})
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: 需要 " + strings.Join(roles, "/")})
 	}
-}
-
-// sanitizeAuditField v4.6.3：审计字段防注入清洗——剔除 CR/LF/TAB（防止外部输入
-// 伪造审计行），保证「一条记录一行」的日志格式不变量。
-func sanitizeAuditField(s string) string {
-	s = strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(s)
-	return strings.TrimSpace(s)
 }
 
 // adminRouteSet 仅 admin 可访问的管理端点集合（O(1) 查询；写操作二次判定在 rbacCheck 内）
@@ -722,16 +708,12 @@ func auditLog(action, user, detail string) {
 	// v4.6.3：user/detail 可被请求体/工具参数影响——落盘前统一清洗
 	line := fmt.Sprintf("[%s] ACTION=%s USER=%s IP=%s DETAIL=%s",
 		time.Now().Format("2006-01-02 15:04:05"),
-		sanitizeAuditField(action), sanitizeAuditField(user), "-", sanitizeAuditField(detail))
+		kernel.SanitizeField(action), kernel.SanitizeField(user), "-", kernel.SanitizeField(detail))
 	fileLog("audit", line)
 	logMsg("[AUDIT] " + line)
 	// v3.2.2 审计升级：同步落结构化 JSONL 哈希链条目（tenant 感知变体见 auditLogT）
 	auditV2Write(action, "*", "", user, "", detail, "")
 	syslogWrapAudit(action, user, detail)
-}
-func isHTTPURL(s string) bool {
-	u, err := url.Parse(s)
-	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 func logMsg(s string) {
 	line := fmt.Sprintf("[%s] %s", time.Now().Format("15:04:05"), s)
@@ -744,14 +726,6 @@ func logMsg(s string) {
 	// 运行日志同步落盘：logs/tars-YYYY-MM-DD.log（新增，内存仍保留最近 500 条）
 	fileLog("tars", line)
 }
-func writeJSON(w http.ResponseWriter, data interface{}) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	json.NewEncoder(w).Encode(data)
-}
-func writeJSONStatus(w http.ResponseWriter, code int, data interface{}) {
-	w.WriteHeader(code)
-	writeJSON(w, data)
-}
 
 // v3.2.1：桌面客户端模式标记——true 时不自动打开浏览器（Tauri 壳以 sidecar 拉起网关并传 --no-browser）
 var noBrowser = false
@@ -759,14 +733,6 @@ var noBrowser = false
 // scanNoBrowserFlag 扫描参数中的 --no-browser / -no-browser 标记（布尔开关，无值）
 
 // requireMethod 统一的方法校验：放行返回 true，否则写 405 JSON 并返回 false。
-func requireMethod(w http.ResponseWriter, r *http.Request, method string) bool {
-	if r.Method == method {
-		return true
-	}
-	writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed: " + method})
-	return false
-}
-
 func scanNoBrowserFlag(args []string) bool {
 	for _, a := range args {
 		if a == "--no-browser" || a == "-no-browser" {
@@ -842,10 +808,10 @@ func isPathAllowed(path string, write bool) bool {
 // handleKingdomStatus v4.9.0：返回动物分类学架构状态
 func handleKingdomStatus(w http.ResponseWriter, r *http.Request) {
 	if kingdomRegistry == nil {
-		writeJSON(w, map[string]interface{}{"error": "kingdom not initialized"})
+		kernel.WriteJSON(w, map[string]interface{}{"error": "kingdom not initialized"})
 		return
 	}
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"taxonomy": kingdomRegistry.Taxonomy().ToJSON(),
 		"legacy":   kingdomRegistry.ToLegacyModules(),
 		"version":  version,

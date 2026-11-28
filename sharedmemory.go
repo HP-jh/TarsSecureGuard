@@ -25,6 +25,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -302,12 +303,12 @@ func loadSharedMemory() {
 func handleSharedMemoryREST(w http.ResponseWriter, r *http.Request) {
 	id, ok := identityFromRequest(r)
 	if !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, map[string]interface{}{"items": smList(id, r.URL.Query().Get("prefix"))})
+		kernel.WriteJSON(w, map[string]interface{}{"items": smList(id, r.URL.Query().Get("prefix"))})
 	case http.MethodPost:
 		var req struct {
 			Key        string `json:"key"`
@@ -316,29 +317,29 @@ func handleSharedMemoryREST(w http.ResponseWriter, r *http.Request) {
 			TTLSeconds int    `json:"ttlSeconds"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Key == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key 与 value 必填"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key 与 value 必填"})
 			return
 		}
 		e, err := smSet(id, req.Namespace, req.Key, req.Value, time.Duration(req.TTLSeconds)*time.Second)
 		if err != nil {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, map[string]interface{}{"success": true, "revision": e.Revision})
+		kernel.WriteJSON(w, map[string]interface{}{"success": true, "revision": e.Revision})
 	case http.MethodDelete:
 		key := r.URL.Query().Get("key")
 		ns := r.URL.Query().Get("namespace")
 		if key == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key 必填"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key 必填"})
 			return
 		}
 		deleted, err := smDelete(id, ns, key)
 		if err != nil {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, map[string]interface{}{"success": true, "deleted": deleted})
+		kernel.WriteJSON(w, map[string]interface{}{"success": true, "deleted": deleted})
 	default:
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 	}
 }

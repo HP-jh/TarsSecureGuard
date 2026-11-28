@@ -12,6 +12,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -81,7 +82,7 @@ func handleAVCompatStatus(w http.ResponseWriter, r *http.Request) {
 		s := scanAVCompat()
 		status = &s
 	}
-	writeJSON(w, status)
+	kernel.WriteJSON(w, status)
 }
 
 // avCompatLog 记录兼容性相关日志

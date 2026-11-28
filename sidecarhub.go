@@ -31,6 +31,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net"
 	"net/http"
@@ -733,7 +734,7 @@ func handleSidecarProxy(w http.ResponseWriter, r *http.Request) {
 		id = rest[:i]
 	}
 	if !sidecarIDRe.MatchString(id) {
-		writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "sidecar 模块不存在: " + id})
+		kernel.WriteJSONStatus(w, http.StatusNotFound, map[string]string{"error": "sidecar 模块不存在: " + id})
 		return
 	}
 	hubMu.Lock()
@@ -744,11 +745,11 @@ func handleSidecarProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	hubMu.Unlock()
 	if !ok {
-		writeJSONStatus(w, http.StatusNotFound, map[string]string{"error": "sidecar 模块不存在: " + id})
+		kernel.WriteJSONStatus(w, http.StatusNotFound, map[string]string{"error": "sidecar 模块不存在: " + id})
 		return
 	}
 	if state != "running" {
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{
 			"error": "sidecar 模块 " + id + " 当前不可用（state=" + state + "）",
 			"hint":  lastErr,
 		})
@@ -773,7 +774,7 @@ func handleSidecarProxy(w http.ResponseWriter, r *http.Request) {
 		FlushInterval: -1, // 流式响应直通
 		ErrorHandler: func(rw http.ResponseWriter, req *http.Request, err error) {
 			auditLog("SIDECAR_PROXY_ERROR", "sidecarHub", fmt.Sprintf("模块 %s 代理失败: %v", id, err))
-			writeJSONStatus(rw, http.StatusBadGateway, map[string]string{"error": "sidecar 上游不可达"})
+			kernel.WriteJSONStatus(rw, http.StatusBadGateway, map[string]string{"error": "sidecar 上游不可达"})
 		},
 	}
 	proxy.ServeHTTP(w, r)
@@ -783,7 +784,7 @@ func handleSidecarProxy(w http.ResponseWriter, r *http.Request) {
 
 // handleSidecarStatus GET /api/admin/sidecar/status：模块状态 + 拒绝清单 + 告警位
 func handleSidecarStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, sidecarStatusSnapshot())
+	kernel.WriteJSON(w, sidecarStatusSnapshot())
 }
 
 func sidecarStatusSnapshot() map[string]interface{} {
@@ -829,7 +830,7 @@ func stampOrEmpty(t time.Time) string {
 
 // handleSidecarReload POST /api/admin/sidecar/reload：全量重载（含重新纳管停用模块）
 func handleSidecarReload(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	hubMu.Lock()
@@ -840,7 +841,7 @@ func handleSidecarReload(w http.ResponseWriter, r *http.Request) {
 	}
 	hubMu.Unlock()
 	if ctx == nil {
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "sidecarHub 模块未运行"})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "sidecarHub 模块未运行"})
 		return
 	}
 	for _, m := range mods {
@@ -863,7 +864,7 @@ func handleSidecarReload(w http.ResponseWriter, r *http.Request) {
 	sidecarScan()
 	uname, _, _ := userFromRequest(r)
 	auditLog("SIDECAR_RELOAD", uname, "管理员触发 sidecar 全量重载")
-	writeJSON(w, sidecarStatusSnapshot())
+	kernel.WriteJSON(w, sidecarStatusSnapshot())
 }
 
 // ===================== MCP tars_module_schema 数据源 ====================

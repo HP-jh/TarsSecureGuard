@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io/fs"
 	"net/http"
 	"os"
@@ -72,14 +73,14 @@ func statusPayload() map[string]interface{} {
 	}
 }
 func handleStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, statusPayload())
+	kernel.WriteJSON(w, statusPayload())
 }
 
 // ===================== v4.27.0 首次启动引导 =====================
 var onboardingCompleted bool
 
 func handleOnboardingStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"firstRun":  isFirstRun(),
 		"completed": onboardingCompleted,
 		"version":   version,
@@ -87,18 +88,18 @@ func handleOnboardingStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var body struct {
 		Key string `json:"key"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 	if body.Key == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key required"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key required"})
 		return
 	}
 	cfgMu.Lock()
@@ -107,11 +108,11 @@ func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 	cfg.Cloud.DeepSeek.APIKey = body.Key
 	cfgMu.Unlock()
 	saveConfig()
-	writeJSON(w, map[string]interface{}{"ok": true})
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 
 func handleOnboardingDemo(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	// 一键 Demo：开启必要模块 + 触发一次模型发现
@@ -127,18 +128,18 @@ func handleOnboardingDemo(w http.ResponseWriter, r *http.Request) {
 	saveConfig()
 	// 异步触发模型发现（不阻塞响应）
 	go refreshDiscoveredModels()
-	writeJSON(w, map[string]interface{}{"ok": true, "message": "Demo 模式已开启"})
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "message": "Demo 模式已开启"})
 }
 
 func handleOnboardingComplete(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	onboardingCompleted = true
-	writeJSON(w, map[string]interface{}{"ok": true})
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 func handleFallback(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"enabled":     true,
 		"threshold":   3,
 		"target":      "local",
@@ -154,7 +155,7 @@ func handleSecurity(w http.ResponseWriter, r *http.Request) {
 	mode := cfg.Security.Mode
 	wafOn := cfg.Security.WAFEnabled
 	cfgMu.RUnlock()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"wafBlockCount":         blocks,
 		"threatIntelBlockCount": 0,
 		"domainBlockCount":      0,
@@ -168,13 +169,13 @@ func handleWAFLogs(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	l := append([]string(nil), wafLogs...)
 	mu.Unlock()
-	writeJSON(w, map[string]interface{}{"logs": l})
+	kernel.WriteJSON(w, map[string]interface{}{"logs": l})
 }
 func handleLogs(w http.ResponseWriter, r *http.Request) {
 	mu.Lock()
 	l := append([]string(nil), logs...)
 	mu.Unlock()
-	writeJSON(w, map[string]interface{}{"logs": l})
+	kernel.WriteJSON(w, map[string]interface{}{"logs": l})
 }
 func handleAuditLogs(w http.ResponseWriter, r *http.Request) {
 	// v3.0.4 [MT_AUDIT_ISOLATION]：审计按租户硬隔离——
@@ -182,7 +183,7 @@ func handleAuditLogs(w http.ResponseWriter, r *http.Request) {
 	//   admin/auditor 仅本租户；team_lead 仅本租户本组；user/readonly 矩阵层已拒
 	id, ok := identityFromRequest(r)
 	if !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
 	qTenant := r.URL.Query().Get("tenant")
@@ -212,7 +213,7 @@ func handleAuditLogs(w http.ResponseWriter, r *http.Request) {
 	lines = filterAuditLines(lines, tenant, groups, id.Global)
 	auditLogT("AUDIT_LOG_VIEW", id.Tenant, strings.Join(id.Groups, ","), id.Name,
 		fmt.Sprintf("查看审计日志 %d 条（租户=%s）", len(lines), tenant))
-	writeJSON(w, map[string]interface{}{"logs": lines, "count": len(lines), "tenant": tenant})
+	kernel.WriteJSON(w, map[string]interface{}{"logs": lines, "count": len(lines), "tenant": tenant})
 }
 
 // validateConfigValue v2.0.0 值域校验：安全与档位类配置拒绝非法值。
@@ -296,7 +297,7 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 		}
 		uname, _, _ := userFromRequest(r)
 		auditLog("CONFIG_CHANGE", uname, fmt.Sprintf("修改 %d 项配置", applied))
-		writeJSON(w, map[string]interface{}{"success": true, "applied": applied})
+		kernel.WriteJSON(w, map[string]interface{}{"success": true, "applied": applied})
 		return
 	}
 	cfgMu.RLock()
@@ -321,7 +322,7 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 			ctools[i].SecretHeaders[k] = "***"
 		}
 	}
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"server": map[string]interface{}{
 			"port":       port,
 			"listenAddr": "127.0.0.1",
@@ -361,25 +362,25 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 
 // handleConfigRevert v4.6.2：回滚到上一份合法配置（admin only）
 func handleConfigRevert(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	name, role, ok := userFromRequest(r)
 	if !ok || role != "admin" {
-		writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": "需要 admin 角色"})
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "需要 admin 角色"})
 		return
 	}
 	if err := revertConfig(); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	auditLog("CONFIG_REVERT", name, "配置已回滚至上一份合法快照")
-	writeJSON(w, map[string]string{"status": "reverted"})
+	kernel.WriteJSON(w, map[string]string{"status": "reverted"})
 }
 
 // ===================== 搜索 / 占位 / 发现 =====================
 func handleSearch(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var body map[string]string
@@ -394,28 +395,28 @@ func handleSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	res, err := webSearch(query, 8)
 	if err != nil {
-		writeJSON(w, map[string]interface{}{"query": query, "results": []interface{}{}, "message": err.Error()})
+		kernel.WriteJSON(w, map[string]interface{}{"query": query, "results": []interface{}{}, "message": err.Error()})
 		return
 	}
-	writeJSON(w, res)
+	kernel.WriteJSON(w, res)
 }
 
 // handleFeishu 为飞书 API 占位端点（保留给后续集成）
 func handleFeishu(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"endpoint": r.URL.Path,
 		"message":  "飞书 API 占位。请在 config.json 配置 App ID/Secret 后启用。",
 	})
 }
 func handleDiscoveryScan(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	logMsg("[DISCOVERY] 扫描开始")
-	writeJSON(w, map[string]interface{}{"success": true, "message": "Scan started"})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "message": "Scan started"})
 }
 func handleDiscoveryResults(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, discoverLocal())
+	kernel.WriteJSON(w, discoverLocal())
 }
 
 // ===================== 统计面板 API（新增：v1.0.2 功能强化） =====================
@@ -469,7 +470,7 @@ func handleStats(w http.ResponseWriter, r *http.Request) {
 	// 进程内存占用（Go runtime 视角）
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"totalRequests":   total,
 		"successRate":     fmt.Sprintf("%.2f%%", successRate),
 		"wafBlocks":       blocks,
@@ -499,7 +500,7 @@ func handleStatsHistory(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	historyMu.Unlock()
-	writeJSON(w, map[string]interface{}{"history": history})
+	kernel.WriteJSON(w, map[string]interface{}{"history": history})
 }
 
 // handleHealth GET /health —— 健康检查端点（免鉴权，供监控/负载均衡探活）
@@ -507,7 +508,7 @@ func handleHealth(w http.ResponseWriter, r *http.Request) {
 	// v4.35.0 health 增强：暴露运行时指标（整合历史可观测性 + 性能监控优点）
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"status":        "ok",
 		"version":       version,
 		"uptime":        time.Since(startTime).Round(time.Second).String(),

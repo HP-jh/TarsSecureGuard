@@ -25,6 +25,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"strconv"
@@ -651,10 +652,10 @@ func cacheStats() map[string]interface{} {
 
 // handleV32Cache GET /api/admin/v32/cache —— 缓存指标（admin.read）
 func handleV32Cache(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
-	writeJSON(w, cacheStats())
+	kernel.WriteJSON(w, cacheStats())
 }
 
 // ===================== provider 出站调用（适配层主路径）=====================

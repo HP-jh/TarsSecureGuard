@@ -18,6 +18,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"os/exec"
@@ -308,7 +309,7 @@ func handleV37Extender(w http.ResponseWriter, r *http.Request) {
 				"installed": ok, "detail": detail,
 			})
 		}
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"version":   version,
 			"module":    "extender",
 			"baseUrl":   extenderBaseURL(),
@@ -326,7 +327,7 @@ func handleV37Extender(w http.ResponseWriter, r *http.Request) {
 			Model      string `json:"model,omitempty"`
 		}
 		if err := extDecodeJSONBody(r, &req); err != nil || req.Target == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {target, includeKey}"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {target, includeKey}"})
 			return
 		}
 		var tgt *extenderTarget
@@ -337,7 +338,7 @@ func handleV37Extender(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if tgt == nil {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "未知目标: " + req.Target})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "未知目标: " + req.Target})
 			return
 		}
 		key := extenderDefaultKeySnippet
@@ -349,7 +350,7 @@ func handleV37Extender(w http.ResponseWriter, r *http.Request) {
 		if model == "" {
 			model = extenderDefaultModel
 		}
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"version":     version,
 			"target":      tgt.ID,
 			"name":        tgt.Name,
@@ -357,7 +358,7 @@ func handleV37Extender(w http.ResponseWriter, r *http.Request) {
 			"keyEmbedded": req.IncludeKey,
 		})
 	default:
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
 	}
 }
 

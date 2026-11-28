@@ -17,6 +17,7 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"sort"
@@ -242,7 +243,7 @@ func providerChatEndpoint(spec ProviderSpec, model string) string {
 // handleV32Providers GET /api/admin/v32/providers —— 注册表面板数据。
 // 输出永不包含密钥本体，只有 keySet 布尔。
 func handleV32Providers(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	preg.mu.RLock()
@@ -280,7 +281,7 @@ func handleV32Providers(w http.ResponseWriter, r *http.Request) {
 			"notes":        s.Notes,
 		})
 	}
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"version":   version,
 		"total":     len(list),
 		"providers": list,

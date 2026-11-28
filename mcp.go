@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"os"
@@ -15,12 +16,12 @@ import (
 
 // ===================== MCP 端点 =====================
 func handleMCP(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var body map[string]interface{}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
 		return
 	}
 
@@ -31,7 +32,7 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 			list = append(list, map[string]interface{}{"name": t.Name, "description": t.Description})
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i]["name"].(string) < list[j]["name"].(string) })
-		writeJSON(w, map[string]interface{}{"tools": list})
+		kernel.WriteJSON(w, map[string]interface{}{"tools": list})
 		return
 	}
 
@@ -44,7 +45,7 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 		}
 		id, ok := identityFromRequest(r)
 		if !ok {
-			writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
 		result, err := executeToolAs(id, tool, args)
@@ -53,10 +54,10 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 				gkWriteConfirmation(w, req, nil)
 				return
 			}
-			writeJSON(w, map[string]interface{}{"error": err.Error(), "tool": tool})
+			kernel.WriteJSON(w, map[string]interface{}{"error": err.Error(), "tool": tool})
 			return
 		}
-		writeJSON(w, map[string]interface{}{"result": result, "tool": tool})
+		kernel.WriteJSON(w, map[string]interface{}{"result": result, "tool": tool})
 		return
 	}
 
@@ -64,7 +65,7 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 	method, _ := body["method"].(string)
 	switch method {
 	case "initialize":
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"jsonrpc": "2.0",
 			"id":      body["id"],
 			"result": map[string]interface{}{
@@ -86,7 +87,7 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 			})
 		}
 		sort.Slice(list, func(i, j int) bool { return list[i]["name"].(string) < list[j]["name"].(string) })
-		writeJSON(w, map[string]interface{}{"jsonrpc": "2.0", "id": body["id"], "result": map[string]interface{}{"tools": list}})
+		kernel.WriteJSON(w, map[string]interface{}{"jsonrpc": "2.0", "id": body["id"], "result": map[string]interface{}{"tools": list}})
 		return
 	case "tools/call":
 		params, _ := body["params"].(map[string]interface{})
@@ -98,14 +99,14 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 		// v3.2.2 守门人：身份感知执行（策略门 + 二次确认），见 gatekeeper.go
 		id, ok := identityFromRequest(r)
 		if !ok {
-			writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
 		result, err := executeToolAs(id, name, args)
 		if err != nil {
 			if req, isConfirm := err.(*gkConfirmationRequired); isConfirm {
 				gkWriteConfirmation(w, req, func(m map[string]interface{}) {
-					writeJSON(w, map[string]interface{}{
+					kernel.WriteJSON(w, map[string]interface{}{
 						"jsonrpc": "2.0", "id": body["id"],
 						"result": map[string]interface{}{
 							"content": []map[string]interface{}{{
@@ -120,7 +121,7 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 				})
 				return
 			}
-			writeJSON(w, map[string]interface{}{
+			kernel.WriteJSON(w, map[string]interface{}{
 				"jsonrpc": "2.0", "id": body["id"],
 				"result": map[string]interface{}{
 					"content": []map[string]interface{}{{"type": "text", "text": "ERROR: " + err.Error()}},
@@ -130,7 +131,7 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		text, _ := json.Marshal(result)
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"jsonrpc": "2.0", "id": body["id"],
 			"result": map[string]interface{}{
 				"content": []map[string]interface{}{{"type": "text", "text": string(text)}},
@@ -138,10 +139,10 @@ func handleMCP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	case "notifications/initialized", "ping":
-		writeJSON(w, map[string]interface{}{"jsonrpc": "2.0", "id": body["id"], "result": map[string]interface{}{}})
+		kernel.WriteJSON(w, map[string]interface{}{"jsonrpc": "2.0", "id": body["id"], "result": map[string]interface{}{}})
 		return
 	default:
-		writeJSON(w, map[string]interface{}{"jsonrpc": "2.0", "id": body["id"], "error": map[string]interface{}{"code": -32601, "message": "Method not found: " + method}})
+		kernel.WriteJSON(w, map[string]interface{}{"jsonrpc": "2.0", "id": body["id"], "error": map[string]interface{}{"code": -32601, "message": "Method not found: " + method}})
 	}
 }
 

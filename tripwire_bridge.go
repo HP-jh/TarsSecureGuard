@@ -9,6 +9,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"strings"
 
@@ -72,7 +73,7 @@ func scanOutbound(text string, src tripwire.Source) (bool, []tripwire.Finding) {
 // ---------------------- HTTP API ----------------------
 
 func handleTripwireScan(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -115,7 +116,7 @@ func handleTripwireScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleTripwireStatus(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

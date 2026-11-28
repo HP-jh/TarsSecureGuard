@@ -14,6 +14,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"sync"
@@ -71,12 +72,12 @@ func getSelfProtectStatus() SelfProtectStatus {
 
 // handleSelfProtectStatus HTTP handler
 func handleSelfProtectStatus(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, getSelfProtectStatus())
+	kernel.WriteJSON(w, getSelfProtectStatus())
 }
 
 // handleShutdown HTTP handler：从前端发起的合法关闭
 func handleShutdown(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	id, ok := identityFromRequest(r)
@@ -97,7 +98,7 @@ func handleShutdown(w http.ResponseWriter, r *http.Request) {
 	auditLogT("SHUTDOWN_REQUESTED", id.Tenant, "", id.Name, "用户从前端发起关闭请求")
 	syslogWrapShutdown(fmt.Sprintf("user=%s role=%s frontend shutdown", id.Name, id.Role))
 
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"success": true,
 		"message": "网关正在关闭…",
 	})

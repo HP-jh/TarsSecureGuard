@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -195,7 +196,7 @@ func handleGuardStatus(w http.ResponseWriter, r *http.Request) {
 	fuse := modelLoadFuse
 	guardMu.Unlock()
 	tierNames := map[int]string{0: "L0 正常", 1: "L1 黄色(降级非核心)", 2: "L2 橙色(熔断高耗)", 3: "L3 红色(停机流程)"}
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"tier":          tierNames[tier],
 		"tierLevel":     tier,
 		"ecoMode":       eco,

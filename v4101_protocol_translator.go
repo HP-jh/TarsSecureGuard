@@ -14,6 +14,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"strconv"
@@ -58,16 +59,16 @@ type AnthropicMessageResponse struct {
 // handleV1AnthropicMessages POST /v1/messages — Anthropic 原生协议透传
 func handleV1AnthropicMessages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 		return
 	}
 	var req AnthropicMessageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "Invalid request"}})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "Invalid request"}})
 		return
 	}
 	if req.Model == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "model required"}})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "model required"}})
 		return
 	}
 
@@ -87,16 +88,16 @@ func handleV1AnthropicMessages(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": "Anthropic provider not configured"}})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": "Anthropic provider not configured"}})
 		return
 	}
 
 	result, err := callAnthropicPassthrough(spec, req, r)
 	if err != nil {
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error()}})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error()}})
 		return
 	}
-	writeJSON(w, result)
+	kernel.WriteJSON(w, result)
 }
 
 // callAnthropicPassthrough 向 Anthropic 兼容端点透传 Messages 请求
@@ -183,14 +184,14 @@ type GeminiPart struct {
 // handleV1BetaGeminiGenerate POST /v1beta/models/{model}:generateContent
 func handleV1BetaGeminiGenerate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 		return
 	}
 	// 从路径提取模型名：/v1beta/models/{model}:generateContent
 	path := r.URL.Path
 	model := extractGeminiModelFromPath(path)
 	if model == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "model not found in path"}})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "model not found in path"}})
 		return
 	}
 
@@ -215,16 +216,16 @@ func handleV1BetaGeminiGenerate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !ok {
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": "Gemini provider not configured"}})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": "Gemini provider not configured"}})
 		return
 	}
 
 	result, err := callGeminiPassthrough(spec, model, bodyBytes, r)
 	if err != nil {
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error()}})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error()}})
 		return
 	}
-	writeJSON(w, result)
+	kernel.WriteJSON(w, result)
 }
 
 // callGeminiPassthrough 向 Gemini 端点透传 generateContent

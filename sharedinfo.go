@@ -21,6 +21,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -287,7 +288,7 @@ func loadSharedInfo() {
 func handleSharedInfoREST(w http.ResponseWriter, r *http.Request) {
 	id, ok := identityFromRequest(r)
 	if !ok {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
 	switch r.Method {
@@ -295,7 +296,7 @@ func handleSharedInfoREST(w http.ResponseWriter, r *http.Request) {
 		limit := 0
 		fmt.Sscanf(r.URL.Query().Get("limit"), "%d", &limit)
 		recs := siSearch(id, r.URL.Query().Get("q"), r.URL.Query().Get("type"), limit)
-		writeJSON(w, map[string]interface{}{"items": recs, "count": len(recs)})
+		kernel.WriteJSON(w, map[string]interface{}{"items": recs, "count": len(recs)})
 	case http.MethodPost:
 		var req struct {
 			Type       string   `json:"type"`
@@ -306,28 +307,28 @@ func handleSharedInfoREST(w http.ResponseWriter, r *http.Request) {
 			Confidence float64  `json:"confidence"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Title == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "title 与 content 必填"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "title 与 content 必填"})
 			return
 		}
 		rec, err := siAdd(id, req.Type, req.Title, req.Content, req.Tags, req.Scope, req.Confidence)
 		if err != nil {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, map[string]interface{}{"success": true, "id": rec.ID, "revision": rec.Revision})
+		kernel.WriteJSON(w, map[string]interface{}{"success": true, "id": rec.ID, "revision": rec.Revision})
 	case http.MethodDelete:
 		recID := r.URL.Query().Get("id")
 		if recID == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "id 必填"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "id 必填"})
 			return
 		}
 		deleted, err := siDelete(id, recID)
 		if err != nil {
-			writeJSONStatus(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+			kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 			return
 		}
-		writeJSON(w, map[string]interface{}{"success": true, "deleted": deleted})
+		kernel.WriteJSON(w, map[string]interface{}{"success": true, "deleted": deleted})
 	default:
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 	}
 }

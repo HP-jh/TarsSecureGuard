@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"html"
 	"io"
 	"net/http"
@@ -98,7 +99,7 @@ func stripHTML(s string) string {
 }
 
 func fetchURLText(u string, maxLen int) (map[string]interface{}, error) {
-	if !isHTTPURL(u) {
+	if !kernel.IsHTTPURL(u) {
 		return nil, fmt.Errorf("仅支持 http/https 链接")
 	}
 	cur := u
@@ -169,7 +170,7 @@ type openAPIDoc struct {
 func loadOpenAPIDoc(id string) (*openAPIDoc, error) {
 	var data []byte
 	var err error
-	if isHTTPURL(id) {
+	if kernel.IsHTTPURL(id) {
 		// v4.6.3：文档 URL 由 API 请求体传入——走 fetchClient 严格 SSRF 防线，
 		// 3xx 逐跳校验后手工跟随（最多 3 跳）
 		cur := id

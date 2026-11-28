@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"strings"
 	"testing"
 )
@@ -34,7 +35,7 @@ func TestSSRFGuardLocalException(t *testing.T) {
 }
 
 func TestAuditSanitize(t *testing.T) {
-	got := sanitizeAuditField("ok\n[AUDIT] FORGED USER=admin\r\tDETAIL=x")
+	got := kernel.SanitizeField("ok\n[AUDIT] FORGED USER=admin\r\tDETAIL=x")
 	if strings.ContainsAny(got, "\n\r\t") {
 		t.Errorf("清洗后仍含换行/制表符: %q", got)
 	}

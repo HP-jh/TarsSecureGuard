@@ -14,6 +14,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"math/rand"
 	"net/http"
 	"os"
@@ -265,7 +266,7 @@ func handleRouterStatus(w http.ResponseWriter, r *http.Request) {
 		st.Arms[k] = &cp
 	}
 	rtMu.Unlock()
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"enabled":    rtEnabled(),
 		"epsilon":    st.Epsilon,
 		"decisions":  st.Decisions,

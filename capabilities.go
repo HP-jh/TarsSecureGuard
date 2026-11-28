@@ -21,6 +21,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
 	"strings"
@@ -327,7 +328,7 @@ func capabilityMatrix() []CapModelEntry {
 func handleV33Capabilities(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, map[string]interface{}{
+		kernel.WriteJSON(w, map[string]interface{}{
 			"version":      version,
 			"capabilities": capKnown,
 			"descriptions": capDesc,
@@ -342,7 +343,7 @@ func handleV33Capabilities(w http.ResponseWriter, r *http.Request) {
 			AutoReroute  *bool    `json:"autoReroute"`  // 单独传 = 切换自动改道开关
 		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {model, capabilities} 或 {autoReroute}"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {model, capabilities} 或 {autoReroute}"})
 			return
 		}
 		// 仅切开关（不带 model）
@@ -351,15 +352,15 @@ func handleV33Capabilities(w http.ResponseWriter, r *http.Request) {
 			cfg.V33Config.Capabilities.AutoReroute = req.AutoReroute
 			cfgMu.Unlock()
 			if err := saveConfigChecked(); err != nil {
-				writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "保存失败: " + err.Error()})
+				kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "保存失败: " + err.Error()})
 				return
 			}
 			auditLog("CAP_REROUTE_TOGGLE", "system", fmt.Sprintf("能力改道自动开关 -> %v", *req.AutoReroute))
-			writeJSON(w, map[string]interface{}{"ok": true, "autoReroute": *req.AutoReroute})
+			kernel.WriteJSON(w, map[string]interface{}{"ok": true, "autoReroute": *req.AutoReroute})
 			return
 		}
 		if req.Model == "" {
-			writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {model, capabilities}"})
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "需要 {model, capabilities}"})
 			return
 		}
 		caps := normalizeCaps(req.Capabilities)
@@ -374,11 +375,11 @@ func handleV33Capabilities(w http.ResponseWriter, r *http.Request) {
 		}
 		cfgMu.Unlock()
 		if err := saveConfigChecked(); err != nil {
-			writeJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "保存失败: " + err.Error()})
+			kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "保存失败: " + err.Error()})
 			return
 		}
-		writeJSON(w, map[string]interface{}{"ok": true, "model": req.Model, "capabilities": caps})
+		kernel.WriteJSON(w, map[string]interface{}{"ok": true, "model": req.Model, "capabilities": caps})
 	default:
-		writeJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
+		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"})
 	}
 }

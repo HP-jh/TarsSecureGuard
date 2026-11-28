@@ -14,6 +14,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"strings"
 	"sync"
@@ -239,7 +240,7 @@ func providerHealthWorker(stop <-chan struct{}) {
 // handleV32ProvidersProbe POST /api/admin/v32/providers/probe —— 手动触发一次
 // 全量（或 ?id=xxx 单个）健康探测（admin.write，与 auto-discovery/scan 同级）
 func handleV32ProvidersProbe(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	id := r.URL.Query().Get("id")
@@ -266,7 +267,7 @@ func handleV32ProvidersProbe(w http.ResponseWriter, r *http.Request) {
 		results[s.ID] = ok
 	}
 	auditLog("PROVIDER_PROBE_MANUAL", "system", fmt.Sprintf("手动健康探测 %d 个 provider（%d 健康）", len(results), countTrue(results)))
-	writeJSON(w, map[string]interface{}{"success": true, "probed": len(results), "healthy": countTrue(results), "results": results})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "probed": len(results), "healthy": countTrue(results), "results": results})
 }
 
 func countTrue(m map[string]bool) int {

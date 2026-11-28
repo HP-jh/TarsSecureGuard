@@ -10,6 +10,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"os/exec"
@@ -184,7 +185,7 @@ type installerInfo struct {
 
 // handleInstallerInfo HTTP handler：供前端"打开本地客户端"按钮决策
 func handleInstallerInfo(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodGet) {
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	info := installerInfo{
@@ -192,5 +193,5 @@ func handleInstallerInfo(w http.ResponseWriter, r *http.Request) {
 		Platform:         runtime.GOOS,
 		Arch:             runtime.GOARCH,
 	}
-	writeJSON(w, info)
+	kernel.WriteJSON(w, info)
 }

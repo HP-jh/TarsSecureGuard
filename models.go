@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
 	"os"
@@ -408,11 +409,11 @@ func getDiscoveredModels() []ModelInfo {
 // ===================== 模型管理 API =====================
 func handleModels(w http.ResponseWriter, r *http.Request) {
 	ms := getModels()
-	writeJSON(w, map[string]interface{}{"models": ms, "total": len(ms)})
+	kernel.WriteJSON(w, map[string]interface{}{"models": ms, "total": len(ms)})
 }
 
 func handleModelStart(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	// v3.0.0 A 线：L2 熔断期拒绝新的本地模型加载（资源守护器释放后自动恢复）
@@ -421,12 +422,12 @@ func handleModelStart(w http.ResponseWriter, r *http.Request) {
 	guardMu.Unlock()
 	if fuse {
 		auditLog("MODEL_LOAD_FUSED", "system", "L2 橙色熔断期拒绝新模型加载（model="+r.URL.Path+"）")
-		writeJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "资源守护器 L2 熔断中：内存压力高，暂拒新模型加载，稍后重试"})
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "资源守护器 L2 熔断中：内存压力高，暂拒新模型加载，稍后重试"})
 		return
 	}
 	var body map[string]string
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
 		return
 	}
 	id := body["model"]
@@ -434,29 +435,29 @@ func handleModelStart(w http.ResponseWriter, r *http.Request) {
 		id = "qwen2.5-3b"
 	}
 	if err := startLocalModel(id); err != nil {
-		writeJSON(w, map[string]interface{}{"success": false, "error": err.Error()})
+		kernel.WriteJSON(w, map[string]interface{}{"success": false, "error": err.Error()})
 		return
 	}
 	if uname, _, _ := userFromRequest(r); uname != "" {
 		auditLog("MODEL_START", uname, id)
 	}
-	writeJSON(w, map[string]interface{}{"success": true, "running": true, "model": id})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "running": true, "model": id})
 }
 
 func handleModelStop(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	stopLocalModel()
 	if uname, _, _ := userFromRequest(r); uname != "" {
 		auditLog("MODEL_STOP", uname, "")
 	}
-	writeJSON(w, map[string]interface{}{"success": true, "running": false})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "running": false})
 }
 
 // handleOpenModels 在系统文件管理器中打开模型目录（供首次运行向导使用）
 func handleOpenModels(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var cmd *exec.Cmd
@@ -469,31 +470,31 @@ func handleOpenModels(w http.ResponseWriter, r *http.Request) {
 		cmd = exec.Command("xdg-open", modelDir)
 	}
 	if err := cmd.Start(); err != nil {
-		writeJSON(w, map[string]interface{}{"success": false, "error": err.Error()})
+		kernel.WriteJSON(w, map[string]interface{}{"success": false, "error": err.Error()})
 		return
 	}
 	logMsg(fmt.Sprintf("[MODEL] 已打开模型目录: %s", modelDir))
-	writeJSON(w, map[string]interface{}{"success": true, "path": modelDir})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "path": modelDir})
 }
 
 func handleModelStatus(w http.ResponseWriter, r *http.Request) {
 	running, cur := modelState()
-	writeJSON(w, map[string]interface{}{"running": running, "model": cur})
+	kernel.WriteJSON(w, map[string]interface{}{"running": running, "model": cur})
 }
 
 func handleDevice(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, getDeviceInfo())
+	kernel.WriteJSON(w, getDeviceInfo())
 }
 
 func handleDeviceScan(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	recommendations := []map[string]interface{}{
 		{"name": "qwen2.5-3b-instruct", "size": "1.9GB", "url": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"},
 		{"name": "qwen2.5-coder-3b", "size": "1.9GB", "url": "https://huggingface.co/Qwen/Qwen2.5-Coder-3B-Instruct-GGUF/resolve/main/qwen2.5-coder-3b-instruct-q4_k_m.gguf"},
 	}
-	writeJSON(w, map[string]interface{}{
+	kernel.WriteJSON(w, map[string]interface{}{
 		"cpu":             fmt.Sprintf("%d cores", runtime.NumCPU()),
 		"memory":          "Auto-detect",
 		"gpu":             "Auto-detect",
@@ -505,12 +506,12 @@ func handleDeviceScan(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleModelDownload(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var body map[string]string
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
 		return
 	}
 	name := body["name"]
@@ -526,7 +527,7 @@ func handleModelDownload(w http.ResponseWriter, r *http.Request) {
 			logMsg(fmt.Sprintf("[DOWNLOAD] %s 完成", name))
 		}
 	}()
-	writeJSON(w, map[string]interface{}{"success": true, "message": "Download started: " + name})
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "message": "Download started: " + name})
 }
 
 // ===================== 模型下载进度 =====================
@@ -548,7 +549,7 @@ func downloadModel(name, urlStr string) error {
 	if urlStr == "" {
 		return fmt.Errorf("no url")
 	}
-	if !isHTTPURL(urlStr) {
+	if !kernel.IsHTTPURL(urlStr) {
 		return fmt.Errorf("仅支持 http/https 下载链接")
 	}
 	dlMu.Lock()
@@ -661,5 +662,5 @@ func handleModelDownloadStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	dlMu.Unlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	writeJSON(w, map[string]interface{}{"downloads": out})
+	kernel.WriteJSON(w, map[string]interface{}{"downloads": out})
 }

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"time"
 )
@@ -82,7 +83,7 @@ func handleAgentList(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	writeJSON(w, map[string]interface{}{"agents": agents})
+	kernel.WriteJSON(w, map[string]interface{}{"agents": agents})
 }
 
 type AgentTeamRequest struct {
@@ -101,22 +102,22 @@ type AgentTeamResult struct {
 }
 
 func handleAgentTeam(w http.ResponseWriter, r *http.Request) {
-	if !requireMethod(w, r, http.MethodPost) {
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 
 	var req AgentTeamRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
 
 	if req.Prompt == "" {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "prompt required"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "prompt required"})
 		return
 	}
 	if len(req.AgentIDs) == 0 {
-		writeJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "agentIds required"})
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "agentIds required"})
 		return
 	}
 
@@ -142,7 +143,7 @@ func handleAgentTeam(w http.ResponseWriter, r *http.Request) {
 		results = append(results, res)
 	}
 
-	writeJSON(w, map[string]interface{}{"results": results, "prompt": req.Prompt})
+	kernel.WriteJSON(w, map[string]interface{}{"results": results, "prompt": req.Prompt})
 }
 
 func agentName(id string) string {
