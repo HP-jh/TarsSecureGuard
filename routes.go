@@ -231,6 +231,8 @@ func registerGovernanceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/v38/model-matrix", moduleRoute("persona", handleV38ModelMatrix))
 	mux.HandleFunc("/api/admin/v38/model-preheat", moduleRoute("persona", handleV38ModelPreheat))
 	mux.HandleFunc("/api/admin/v38/chainopt/status", moduleRoute("persona", handleV38ChainOptStatus))
+	// v7 智能体受限 shell：requireRole 门禁，agent 角色专属 + 管理员可代管
+	mux.HandleFunc("/api/agent/shell", requireRole(handleAgentShell, "agent", "admin", "global_admin"))
 }
 
 // registerI18nRoutes：v4.9.0 六国语言 i18n 全栈引擎

@@ -644,6 +644,7 @@ type piiResponseWriter struct {
 	buf         bytes.Buffer
 	status      int
 	wroteHeader bool
+	passThrough bool // Flush 后进入直通模式（SSE 流式响应不再缓冲）
 }
 
 func (w *piiResponseWriter) WriteHeader(code int) {
@@ -655,10 +656,40 @@ func (w *piiResponseWriter) WriteHeader(code int) {
 }
 
 func (w *piiResponseWriter) Write(b []byte) (int, error) {
+	if w.passThrough {
+		// 直通模式：缓冲已在首次 Flush 排空，后续字节直达底层（SSE 增量事件）
+		if !w.wroteHeader {
+			w.WriteHeader(http.StatusOK)
+		}
+		return w.ResponseWriter.Write(b)
+	}
 	if !w.wroteHeader {
 		w.WriteHeader(http.StatusOK)
 	}
 	return w.buf.Write(b)
+}
+
+// Flush 实现 http.Flusher：首次调用把缓冲区排空并切换直通模式。
+// 修复点：此前本类型未实现 Flusher，SSE（text/event-stream）经由 PII 脱敏层
+// 时被无限缓冲，客户端永远收不到增量事件（历史审计遗留缺陷）。
+func (w *piiResponseWriter) Flush() {
+	if w.passThrough {
+		if f, ok := w.ResponseWriter.(http.Flusher); ok {
+			f.Flush()
+		}
+		return
+	}
+	if !w.wroteHeader {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.buf.Len() > 0 {
+		w.ResponseWriter.Write(w.buf.Bytes())
+		w.buf.Reset()
+	}
+	w.passThrough = true
+	if f, ok := w.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
 }
 
 // flush 将缓存的响应体写出；若 Content-Type 为 JSON 且脱敏开启，则对 body 脱敏后输出
@@ -674,6 +705,10 @@ func (w *piiResponseWriter) flush() {
 	}
 	if w.status == 0 {
 		w.status = http.StatusOK
+	}
+	// 直通模式：数据已经随 Flush 写出，这里只补终态（不重复输出响应体）
+	if w.passThrough {
+		return
 	}
 	w.ResponseWriter.WriteHeader(w.status)
 	w.ResponseWriter.Write(body)

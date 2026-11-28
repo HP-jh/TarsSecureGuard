@@ -4,6 +4,7 @@ package platform
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -131,7 +132,8 @@ func (androidProvider) ListeningPorts(ctx context.Context) ([]PortInfo, error) {
 			return parseSSOrNetstat(out), nil
 		}
 	}
-	return nil, nil
+	// C1 优化项：Android 上 ss/netstat 常被裁剪，显式报错而不是空结果
+	return nil, fmt.Errorf("%w: ss 与 netstat 均不可用（Android 通常裁剪了 net-tools）", ErrUnavailable)
 }
 
 func (androidProvider) Firewall(ctx context.Context) (FirewallState, error) {

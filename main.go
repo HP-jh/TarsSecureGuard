@@ -190,6 +190,7 @@ func main() {
 	if err := initKnowledgeBase(filepath.Join(filepath.Dir(configPath), "knowledge")); err != nil {
 		logMsg(fmt.Sprintf("知识库初始化失败: %v", err))
 	}
+	initAgentShell() // v7 智能体受限 shell：KB 与版本注入（platform 能力按需注入）
 	initDynadef(DynadefConfig{
 		Enabled: true,
 		ShadowRules: []ShadowRule{
@@ -339,6 +340,15 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			for _, h := range hits {
 				auditLog("SHADOW_HIT", h.ClientIP, fmt.Sprintf("%s:%s", h.RuleID, h.Path))
 			}
+		}
+		// v7 蜜令牌检测（接线补全）：请求携带了页面埋下的蜜令牌 → 爬虫回传，
+		// 拦截并联动 IP 信誉（checkHoneyToken 内部已审计 DYNADEF_HONEY_TOKEN）
+		if dyna != nil && dyna.checkHoneyToken(r) {
+			ip := kernel.ClientIP(r)
+			ipRepPenalty(ip, 40, "honey-token", r.URL.Path)
+			sseEmitIntercept("block", "蜜令牌拦截", "请求携带蜜令牌（爬虫回传特征）", ip, r.URL.Path)
+			blockRequest(w, r, "honey token triggered（蜜令牌：爬虫回传特征）")
+			return
 		}
 		// 请求量按小时统计（新增）：供 /api/stats/history 查询
 		recordHourlyRequest()

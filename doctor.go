@@ -189,7 +189,8 @@ func (d *doctorChecks) checkConfig(c *doctorCfg, parseErr error) {
 
 	// 用户角色合法性
 	validRoles := map[string]bool{"global_admin": true, "global_auditor": true, "admin": true,
-		"team_lead": true, "auditor": true, "user": true, "readonly": true}
+		"team_lead": true, "auditor": true, "user": true, "readonly": true,
+		"agent": true} // v7：机器角色，仅供智能体受限 shell 使用
 	badRole, dupUser := "", ""
 	seen := map[string]bool{}
 	for _, u := range c.Users {

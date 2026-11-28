@@ -1,4 +1,4 @@
-🌐 **多语言版本**：[🇨🇳 简体中文（完整版）](README.md) · [🇺🇸 English（摘要版）](README.en.md)
+🌐 **多语言版本**：[🇨🇳 简体中文（完整版）](README.md) · [🇺🇸 English（摘要版）](README.en.md) · [🇯🇵 日本語（概要版）](README.ja.md) · [🇰🇷 한국어(요약)](README.ko.md) · [🇫🇷 Français（résumé）](README.fr.md) · [🇷🇺 Русский（кратко）](README.ru.md) · [🇸🇦 العربية（ملخص）](README.ar.md)
 
 ---
 

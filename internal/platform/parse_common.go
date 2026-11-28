@@ -1,6 +1,7 @@
 package platform
 
 import (
+	"net"
 	"runtime"
 	"strconv"
 	"strings"
@@ -310,7 +311,8 @@ func parseProcNet(out, proto string) []PortInfo {
 	return res
 }
 
-// hexIP 把 /proc/net 的小端十六进制地址转成点分十进制。
+// hexIP 把 /proc/net 的小端十六进制地址转成点分十进制；
+// IPv6（32 位十六进制）走 hexIP6（A2 优化项）。
 func hexIP(h string) string {
 	if len(h) == 8 {
 		v, err := strconv.ParseUint(h, 16, 32)
@@ -322,5 +324,31 @@ func hexIP(h string) string {
 			strconv.Itoa(int((v>>16)&0xFF)) + "." +
 			strconv.Itoa(int((v>>24)&0xFF))
 	}
-	return h // IPv6 保持原始形式，避免错误换算
+	return hexIP6(h)
+}
+
+// hexIP6 把 /proc/net/tcp6 的 32 位十六进制地址还原成标准 IPv6 写法。
+// 编码规则：地址由四个 32 位字组成，每个字按小端存储（::1 的末字存作
+// "01000000"，::ffff:127.0.0.1 的末字存作 "0100007F"）。还原时以 8 个
+// hex 字符为一组读出字节序，组内整字翻转后按大端落盘，末尾交给
+// net.IP.String 规范化（v4 映射地址会印成点分十进制，属正常归一）。
+func hexIP6(h string) string {
+	if len(h) != 32 {
+		return h // 长度不对就原样返回，避免错误换算
+	}
+	b := make([]byte, 16)
+	for g := 0; g < 4; g++ {
+		w, err := strconv.ParseUint(h[g*8:(g+1)*8], 16, 64)
+		if err != nil {
+			return h
+		}
+		// w 是按大端读出的"字节转储值"；真实字值按小端解释：
+		// 字节序 [w24,w16,w8,w0] → 值 = w24<<24 | w16<<16 | w8<<8 | w0
+		le := uint32(w&0xFF)<<24 | uint32((w>>8)&0xFF)<<16 | uint32((w>>16)&0xFF)<<8 | uint32((w>>24)&0xFF)
+		b[g*4+0] = byte(le >> 24)
+		b[g*4+1] = byte(le >> 16)
+		b[g*4+2] = byte(le >> 8)
+		b[g*4+3] = byte(le)
+	}
+	return net.IP(b).String()
 }

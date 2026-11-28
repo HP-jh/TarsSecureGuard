@@ -28,6 +28,11 @@ func handleFrontend(w http.ResponseWriter, r *http.Request) {
 		if isFirstRun() && !onboardingCompleted {
 			html = strings.Replace(html, "<body", "<body data-first-run=\"1\"", 1)
 		}
+		// v7 蜜令牌注入（接线补全）：HTML 出口埋一次性令牌，
+		// 抓取回传者会在 gatewayMiddleware 的 checkHoneyToken 处被标记
+		if dyna != nil {
+			html = dyna.injectHoneyToken(html)
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write([]byte(html))

@@ -4,6 +4,7 @@ package platform
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -56,7 +57,9 @@ func (linuxProvider) SystemInfo(ctx context.Context) (SystemInfo, error) {
 
 func (linuxProvider) Services(ctx context.Context) ([]ServiceState, error) {
 	if !hasCmd("systemctl") {
-		return nil, nil // 非 systemd 系统：返回空而不是报错，由上层按 InitSystem 判断
+		// C1 优化项：显式报"数据源不可用"而不是空结果——上层按 InitSystem
+		// 自行决定要不要把这个错误当噪音吞掉
+		return nil, fmt.Errorf("%w: systemctl 不存在（非 systemd 或已裁剪）", ErrUnavailable)
 	}
 	out, err := run(ctx, "systemctl", "list-units", "--type=service", "--all",
 		"--no-pager", "--no-legend", "--plain")
@@ -168,7 +171,8 @@ func (linuxProvider) ListeningPorts(ctx context.Context) ([]PortInfo, error) {
 		}
 		return parseSSOrNetstat(out), nil
 	}
-	return nil, nil
+	// C1 优化项：ss 和 netstat 都不存在时显式报错
+	return nil, fmt.Errorf("%w: ss 与 netstat 均不可用，无法枚举监听端口", ErrUnavailable)
 }
 
 func (linuxProvider) Firewall(ctx context.Context) (FirewallState, error) {
@@ -213,7 +217,8 @@ func (linuxProvider) SecurityEvents(ctx context.Context, max int) ([]EventRecord
 			return parseJournal(out), nil
 		}
 	}
-	return nil, nil
+	// C1 优化项：无 journalctl（如 Alpine/runit 最小系统）显式报错
+	return nil, fmt.Errorf("%w: journalctl 不存在，无法读取安全事件", ErrUnavailable)
 }
 
 // parseJournal 解析 journalctl short-iso 输出：2026-11-28T10:00:00+0800 host tag[pid]: msg

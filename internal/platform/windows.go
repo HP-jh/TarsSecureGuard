@@ -5,6 +5,7 @@ package platform
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -167,13 +168,28 @@ func (windowsProvider) SecurityEvents(ctx context.Context, max int) ([]EventReco
 	if max <= 0 {
 		max = 50
 	}
-	// Security 通道需要管理员；无权限时 wevtutil 退出码非零，run 返回已产出的空串
+	// W2 优化项：Security 通道需要管理员；无权限时按序降级——
+	//   Security → Windows Defender/Operational → System（普通用户可读）
+	// 每一级都真实尝试过，全部失败才显式报 ErrNoPermission，
+	// 绝不静默返回空（空会被上层误读成"没有任何安全事件"）。
 	out, err := run(ctx, "wevtutil", "qe", "Security", "/c:"+strconv.Itoa(max),
 		"/rd:true", "/f:text")
-	if err != nil || strings.TrimSpace(out) == "" {
-		return nil, nil
+	if err == nil && strings.TrimSpace(out) != "" {
+		return parseWevtutilText(out, max), nil
 	}
-	return parseWevtutilText(out, max), nil
+	// 降级 1：Defender Operational 通道（恶意软件检测/实时防护事件，普通用户可读）
+	out, err = run(ctx, "wevtutil", "qe", "Microsoft-Windows-Windows Defender/Operational",
+		"/c:"+strconv.Itoa(max), "/rd:true", "/f:text")
+	if err == nil && strings.TrimSpace(out) != "" {
+		return parseWevtutilText(out, max), nil
+	}
+	// 降级 2：System 通道（服务崩溃/驱动加载等，普通用户可读）
+	out, err = run(ctx, "wevtutil", "qe", "System", "/c:"+strconv.Itoa(max),
+		"/rd:true", "/f:text")
+	if err == nil && strings.TrimSpace(out) != "" {
+		return parseWevtutilText(out, max), nil
+	}
+	return nil, fmt.Errorf("%w: Security/Defender/System 通道均不可读（通常需要管理员权限）", ErrNoPermission)
 }
 
 func (windowsProvider) Services(ctx context.Context) ([]ServiceState, error) {

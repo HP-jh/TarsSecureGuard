@@ -4,6 +4,7 @@ package platform
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/user"
 	"strconv"
@@ -162,6 +163,28 @@ func (darwinProvider) Firewall(ctx context.Context) (FirewallState, error) {
 	} else {
 		fs.Note = "读取 pf 需要 root"
 	}
+	// D2 优化项：alf globalstate（应用层防火墙主开关）用 defaults 读配置文件，
+	// 不需要 root：0=关闭 1=特定服务 2=全部服务。比 socketfilterfw 输出更可靠，
+	// 且在 socketfilterfw 探测失败时兜底。
+	if v, err := run(ctx, "defaults", "read", "/Library/Preferences/com.apple.alf", "globalstate"); err == nil {
+		switch strings.TrimSpace(v) {
+		case "0":
+			fs.Enabled = false
+			if fs.Backend == "pf" {
+				fs.Backend = "pf+alf"
+			} else {
+				fs.Backend = "alf"
+			}
+		case "1", "2":
+			fs.Enabled = true
+			if fs.Backend == "pf" || fs.Backend == "socketfilterfw" {
+				fs.Backend = fs.Backend + "+alf"
+			} else {
+				fs.Backend = "alf"
+			}
+		}
+		fs.Note = "alf globalstate=" + strings.TrimSpace(v) + "（defaults 免 root 读取）"
+	}
 	return fs, nil
 }
 
@@ -173,7 +196,9 @@ func (darwinProvider) SecurityEvents(ctx context.Context, max int) ([]EventRecor
 	out, err := run(ctx, "log", "show", "--last", "5m", "--style", "syslog",
 		"--predicate", `process == "sshd" OR process == "sudo" OR process == "authd"`)
 	if err != nil {
-		return nil, err
+		// D1 优化项：统一日志采集失败大概率是 TCC 未授权（终端没有"完全磁盘访问"），
+		// 显式区分，不冒充空结果
+		return nil, fmt.Errorf("%w: log show 失败（通常需要在 系统设置→隐私与安全性 中给终端完全磁盘访问权限）：%v", ErrNoPermission, err)
 	}
 	var res []EventRecord
 	for _, ln := range strings.Split(out, "\n") {

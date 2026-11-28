@@ -1,4 +1,4 @@
-🌐 **Languages**: [🇨🇳 简体中文（完整版）](README.md) · [🇺🇸 English (summary)](README.en.md)
+🌐 **Languages**: [🇨🇳 简体中文（完整版）](README.md) · [🇺🇸 English (summary)](README.en.md) · [🇯🇵 日本語（概要版）](README.ja.md) · [🇰🇷 한국어(요약)](README.ko.md) · [🇫🇷 Français (résumé)](README.fr.md) · [🇷🇺 Русский (кратко)](README.ru.md) · [🇸🇦 العربية (ملخص)](README.ar.md)
 
 ---
 
@@ -52,7 +52,7 @@ and inspects traffic in both directions.
 |---|---|
 | "Two layers of WAF" | Only one layer blocks (`waf.go`). The shadow pipeline records and never blocks — by design, not a gap. |
 | mTLS | Implemented and wired, but **off by default**; needs `mtls.enabled` and server cert/key present. |
-| Honey tokens | Implemented in `dynadef.go`, **not wired into the request chain yet**. |
+| Honey tokens | Implemented in `dynadef.go` and **wired since v7** (HTML injection + request detection). |
 | Experimental code | `crownext/` (agent mesh, MCP server, threat modeling, vault) is a **separate Go module**, not built into the main binary. |
 
 ## Run it
