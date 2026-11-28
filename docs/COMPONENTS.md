@@ -16,10 +16,10 @@
 | 受限 shell | `internal/shell` | `New(host, kb, version)`、`(*Shell).Run(c, cmd, args, intent)`、`Preflight`、`Execute`、`CapabilitiesFor`、`AuthorizeFor` | 六层闸门 + 信任级白名单 + 具名命令注册表，无 os/exec | 不要再做"给 agent 一个真 shell"的设计 |
 | 信任级 | `internal/shell` | `Trust`（none/observe/write/privileged）、`roleTrust` | 角色→信任级映射是白名单唯一口径 | 不要在 handler 里另写一套角色判断 |
 | 闸门判定 | `internal/shell` | `Decision{Allowed, Layer, Reason, Trail}` | 六层逐层 ok/deny，拒绝能定位到层 | 不要自建"检查流水线" |
-| 脱敏（结构层） | 根包 `secretmask.go` | `maskSecretsInTree(node)` | 按键名模式递归把任意 JSON 树的密钥打码 | 不要按字段硬编码白名单（加一家 provider 就漏） |
-| 脱敏（值层） | 根包 `secretmask.go` | `scrubSecretValues(s)` | 把真实密钥值在任意文本里替换成 `***` | 不要把密钥原文写进日志/审计/错误体 |
-| 脱敏（出口守卫） | 根包 `secretmask.go` | `scrubDS(v)` `scrubJSONSecrets(v)` | 工具结果的统一出口，双层清洗 | 不要绕开 `scrubToolResult` 直接返回工具结果 |
-| 密钥键名判定 | 根包 `secretmask.go` | `isSecretKeyName(k)` | 词边界 + 白名单，避免 monkey/keyboard 误伤 | 不要用裸 `strings.Contains(k,"key")` |
+| 脱敏（结构层） | `internal/secret` | `MaskTree(node)`（根包薄壳 `maskSecretsInTree`）| 按键名模式递归把任意 JSON 树的密钥打码 | 不要按字段硬编码白名单（加一家 provider 就漏） |
+| 脱敏（值层） | `internal/secret` | `ScrubValues(s)` | 把真实密钥值在任意文本里替换成 `***` | 不要把密钥原文写进日志/审计/错误体 |
+| 脱敏（出口守卫） | `internal/secret` | `Scrub(v)` `ScrubJSON(v)`（根包 `scrubDS`）| 工具结果的统一出口，双层清洗 | 不要绕开 `scrubToolResult` 直接返回工具结果 |
+| 密钥键名判定 | `internal/secret` | `IsKeyName(k)` | 词边界 + 白名单，避免 monkey/keyboard 误伤 | 不要用裸 `strings.Contains(k,"key")` |
 | MCP 工具钉扎 | 根包 `mcppin.go` | `mcpPinFilter` `mcpPinVerifyCall` `mcpPinApprove` `mcpToolFingerprint` | (服务器,工具) 定义指纹钉死，新增/变更 fail-closed | 不要信任 `tools/list` 的原始输出直通模型 |
 | 钉扎原始通道 | 根包 `mcp.go` | `callExternalMCPOpt(..., rawList=true)` | 钉扎自检必须读未过滤列表，否则批准空转 | 不要让"复核/批准"吃自己过滤后的输出 |
 | 审计哈希链 | 根包 `auditv2.go` | `auditV2Write(action, tenant, group, user, ip, detail, trace)`、`auditV2Verify(day)` | 每条带 prevHash + SHA-256，按天切文件，可全链重算 | 不要另写一份"审计日志"txt |
@@ -34,6 +34,11 @@
 | 编译档案 | 根包 `buildprofile.go` | `profileAllowsModule(id)`、`profileName()`、`deniedIn(prof,id)` | 三档裁剪（full/node/sensor）是编译期上限，运行时开关只能在其内收回 | 不要在业务代码里 import 判断 `buildProfile`，一律走 `profileAllowsModule` |
 | 档案构建 | `scripts/build.sh` | `bash scripts/build.sh [full\|node\|sensor]`、`--check` | 三档产物落 `dist/`，`--check` 只做交叉编译校验 | 不要再手写 `go build -tags` 命令行 |
 | 版本与文档 | `VERSIONING.md` `README.md` `CHANGES.md` | — | 对外只认一套号段，五处同改 | 不要让代码、README、徽章三处各说一套 |
+
+## 包抽取的既有样板
+
+凭证脱敏已从根包抽成 `internal/secret`：实现进包、根包只留薄壳（旧函数名 + 配置快照注入 + 缓存失效钩子）。
+后续抽 `internal/audit` / `internal/guard` 照这个样板做——先注入依赖（不带全局变量进包），再留薄壳保证调用点与测试零改动。
 
 ## 提交前自检
 

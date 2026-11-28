@@ -195,6 +195,8 @@ type ExtServer struct {
 }
 
 func loadConfig() {
+	// 配置变了，值层密钥缓存必须立刻失效，否则新 key 不会被清洗
+	defer invalidateSecretCache()
 	cfg = Config{}
 	cfg.Security.WAFEnabled = true
 	cfg.Security.Mode = "normal"
@@ -349,6 +351,7 @@ func validateAndCorrectConfig() {
 }
 
 func saveConfig() {
+	defer invalidateSecretCache()
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return

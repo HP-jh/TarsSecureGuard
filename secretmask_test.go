@@ -41,10 +41,8 @@ func TestMaskSecretsInTreeStructural(t *testing.T) {
 
 // R3 值层：真实配置里的密钥无论出现在什么文本位置都要被清掉。
 func TestScrubSecretValuesInText(t *testing.T) {
-	secValMu.Lock()
-	secVals = []string{"sk-live-key-9876543210"}
-	secValsBuilt = nowTime()
-	secValMu.Unlock()
+	setSecretValuesForTest("sk-live-key-9876543210")
+	defer resetSecretValuesForTest()
 
 	in := `{"error":"upstream rejected key sk-live-key-9876543210"}`
 	out := scrubSecretValues(in)
@@ -58,10 +56,8 @@ func TestScrubSecretValuesInText(t *testing.T) {
 
 // R3：工具结果出口守卫——键名与值双向清洗。
 func TestScrubToolResult(t *testing.T) {
-	secValMu.Lock()
-	secVals = []string{"ghp_realtoken-abcdef"}
-	secValsBuilt = nowTime()
-	secValMu.Unlock()
+	setSecretValuesForTest("ghp_realtoken-abcdef")
+	defer resetSecretValuesForTest()
 
 	res, err := scrubToolResult(map[string]interface{}{
 		"headers": map[string]interface{}{"authorization": "token ghp_realtoken-abcdef"},
@@ -84,10 +80,7 @@ func TestScrubToolResult(t *testing.T) {
 
 // R3：短值不能被当密钥（避免 "on"/"true" 被打码成 *** 破坏配置语义）
 func TestShortValuesNotMasked(t *testing.T) {
-	secValMu.Lock()
-	secVals = nil
-	secValsBuilt = zeroTime()
-	secValMu.Unlock()
+	resetSecretValuesForTest()
 	v := collectSecretValues()
 	for _, s := range v {
 		if len(s) < 8 {
