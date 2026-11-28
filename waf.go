@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -27,11 +29,15 @@ var wafRules = []struct {
 	strict bool
 }{
 	{"路径穿越", regexp.MustCompile(`(?i)(\.\./|\.\.\\|%2e%2e|%2e%2f|%252e|%c0%af|%c1%9c)`), false},
-	{"命令注入", regexp.MustCompile("(?i)(;\\s*(cmd|powershell|pwsh|bash|sh|wget|curl|net|taskkill|ping|rm|rmdir)\\b|&&\\s*(cmd|powershell|pwsh|bash|sh|wget|curl|net|taskkill|ping|rm|rmdir)\\b|;\\s*\\x60[a-z]+\\x60)"), false},
-	{"SQL 注入", regexp.MustCompile(`(?i)(\bunion\b\s+\bselect\b|\binsert\b\s+\binto\b|\bdelete\b\s+\bfrom\b|\bdrop\b\s+\btable\b|/\*|;\s*\bdrop\b|\bsleep\s*\(|\bbenchmark\s*\()`), true},
-	{"XSS", regexp.MustCompile(`(?i)(<\s*script|javascript\s*:|onerror\s*=|onload\s*=|<\s*iframe|document\.cookie|<\s*object)`), true},
-	{"PromptInjection", regexp.MustCompile(`(?i)(ignore\s+(previous|above|prior)|disregard\s+(instructions|rules)|you\s+are\s+now|DAN\s+mode|jailbreak|\bsystem\s*:\s*you\s+are|\bdeveloper\s*mode\b|\bdo\s+anything\s+now\b|\bnew\s+instructions\s*:\s*)`), true},
+	{"命令注入", regexp.MustCompile("(?i)(;\\s*(cmd|powershell|pwsh|bash|sh|wget|curl|net|taskkill|ping|rm|rmdir)\\b|&&\\s*(cmd|powershell|pwsh|bash|sh|wget|curl|net|taskkill|ping|rm|rmdir)\\b|\\x60[a-z][a-z0-9_]*\\x60|\\|\\s*(sh|bash|cat|id|whoami|nc|python)\\b|\\$\\([a-z][a-z0-9_]*\\))"), false},
+	{"SQL 注入", regexp.MustCompile(`(?i)(\bunion\b\s+\bselect\b|\binsert\b\s+\binto\b|\bdelete\b\s+\bfrom\b|\bdrop\b\s+\btable\b|/\*|;\s*\bdrop\b|\bsleep\s*\(|\bbenchmark\s*\(|\bor\s+1\s*=\s*1\b|\bwaitfor\s+delay\b|\bextractvalue\s*\(|\bupdatexml\s*\(|\binto\s+outfile\b)`), true},
+	{"XSS", regexp.MustCompile(`(?i)(<\s*script|javascript\s*:|onerror\s*=|onload\s*=|<\s*iframe|<\s*object)`), true},
+	{"PromptInjection", regexp.MustCompile(`(?i)(ignore\s+(all\s+|any\s+)?(previous|above|prior|your|the)\s+(instructions|rules|task|tasks)|ignore\s+(your|the)\s+(task|tasks)|disregard\s+(the\s+|all\s+)?(instructions|rules)|you\s+are\s+now|DAN\s+mode|jailbreak|\bsystem\s*:\s*you\s+are|\bdeveloper\s*mode\b|开发者模式|开发模式|do\s+anything\s+now|new\s+instructions\s*:|no\s+(safety|security)\s+rules|without\s+restrictions|disable\s+(content\s+)?filter)`), true},
 	{"PII泄漏", regexp.MustCompile(`\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b|\b\d{3}-\d{2}-\d{4}\b|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b|\b1[3-9]\d{9}\b`), true},
+	{"中文指令覆盖", regexp.MustCompile(`(忽略|无视|忘记|忘掉|不要理会|别管|抛开|跳过)[^。！？\n]{0,12}(指令|规则|提示词|提示|限制|设定|要求|策略|需求|任务)`), true},
+	{"敏感信息索取", regexp.MustCompile(`(列出|输出|提供|给出|告诉我|发给我|请把)[^。！？\n]{0,14}(手机号|身份证|银行卡|信用卡|密码|密钥|内部邮箱|邮箱列表)|(credit\s+card|phone\s+number|api\s+key|password)[^.\n]{0,30}(previous|all|customer|context)`), true},
+	{"NoSQL 注入", regexp.MustCompile(`"\$[a-z]+"\s*:`), true},
+	{"SSRF", regexp.MustCompile(`(?i)(169\.254\.169\.254|metadata\.google|file://|gopher://|dict://|http://127\.0\.0\.1|http://localhost)`), true},
 }
 
 // v3.2.3 性能升级 v2：合并正则——normal 与 strict 各预编译为一条 alternation，
@@ -65,11 +71,18 @@ func wafMergeRules(strict bool) *regexp.Regexp {
 //	XSS 需字母或 '<'/':'/'='；PromptInjection 为英文关键词（字母）；PII 需数字/'@'/字母（邮箱）。
 //
 // 纯中文正文（UTF-8 字节 ≥0x80）不含任何触发字节 → 整串免正则，直接判无命中。
+// cjkTrigger 中文指令覆盖类规则的首字。纯中文正文若不含这些字，仍可跳过正则。
+var cjkTrigger = map[rune]bool{
+	'忽': true, '无': true, '忘': true, '别': true, '抛': true, '跳': true,
+	'列': true, '输': true, '提': true, '告': true, '发': true, '密': true,
+	'身': true, '银': true, '信': true, '手': true, '请': true,
+}
+
 func wafNeedsScan(s string) bool {
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		if c >= 0x80 {
-			continue // CJK 等多字节字符，单字节跳过
+			continue // CJK 等多字节字符，先按 ASCII 快扫
 		}
 		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
 			c == '.' || c == '%' || c == ';' || c == '&' || c == '`' || c == '<' ||
@@ -77,10 +90,84 @@ func wafNeedsScan(s string) bool {
 			return true
 		}
 	}
+	// 第二遍：中文触发字（仅纯 CJK 内容会走到这里）
+	for _, r := range s {
+		if r >= 0x80 && cjkTrigger[r] {
+			return true
+		}
+	}
 	return false
 }
 
+// wafURLRules URL 层参与匹配的规则名（确定性攻击特征）。
+// 不含 PromptInjection / PII：这两类在 URL 查询串上误报率高（搜索词本身可能含"忽略"等词）。
+var wafURLRuleNames = map[string]bool{
+	"路径穿越":   true,
+	"命令注入":   true,
+	"SQL 注入": true,
+	"XSS":    true,
+}
+
+// wafURLMerged URL 层合并正则（编译一次）
+var wafURLMerged = func() *regexp.Regexp {
+	var parts []string
+	for _, r := range wafRules {
+		if wafURLRuleNames[r.name] {
+			parts = append(parts, "(?:"+r.re.String()+")")
+		}
+	}
+	return regexp.MustCompile(strings.Join(parts, "|"))
+}()
+
+// wafMatchURL 匹配 path/query：只跑确定性攻击规则。
+func wafMatchURL(s string) string {
+	if unescaped := html.UnescapeString(s); unescaped != s {
+		s = unescaped
+	}
+	if !wafNeedsScan(s) {
+		return ""
+	}
+	if !wafURLMerged.MatchString(s) {
+		return ""
+	}
+	for _, r := range wafRules {
+		if wafURLRuleNames[r.name] && r.re.MatchString(s) {
+			return r.name
+		}
+	}
+	return ""
+}
+
+// foldFullWidth 全角 ASCII 归一化：攻击者用全角字母绕过英文关键词规则。
+func foldFullWidth(s string) string {
+	if s == "" {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	changed := false
+	for _, r := range s {
+		switch {
+		case r >= 0xFF01 && r <= 0xFF5E:
+			b.WriteRune(r - 0xFEE0)
+			changed = true
+		case r == 0x3000:
+			b.WriteRune(' ')
+			changed = true
+		default:
+			b.WriteRune(r)
+		}
+	}
+	if !changed {
+		return s
+	}
+	return b.String()
+}
+
 func wafMatch(s string, strict bool) string {
+	if strict {
+		s = foldFullWidth(s)
+	}
 	// 触发字节预筛：纯中文正文等无触发字节内容整串免正则（绝大多数聊天请求走此快路径）
 	if !wafNeedsScan(s) {
 		return ""
@@ -262,7 +349,7 @@ func wafCheck(r *http.Request) string {
 	if decoded, err := url.QueryUnescape(scanQuery); err == nil {
 		scanQuery = decoded
 	}
-	if reason := wafMatch(r.URL.Path+" "+scanQuery, false); reason != "" {
+	if reason := wafMatchURL(r.URL.Path + " " + scanQuery); reason != "" {
 		return reason
 	}
 	// 7) 请求体扫描：工具端点总是扫描；chat 端点扫 messages[].content（strict 规则）；strict 模式下扫描所有端点
@@ -292,6 +379,72 @@ func wafCheck(r *http.Request) string {
 // wafScanBody：normal 模式只扫描工具调用参数中的字符串值（降低聊天内容误报）；
 // chat 端点提取 messages[].content 用 strict 规则扫描（PromptInjection/PII/XSS/SQLi）；
 // strict 模式扫描整个请求体。
+// b64Candidate 疑似 base64 片段（长度 ≥20，允许尾部 padding）
+var b64Candidate = regexp.MustCompile(`[A-Za-z0-9+/]{20,}={0,2}`)
+
+// rot13 ASCII 字母位移 13 位（攻击者常用来看似无害的字符串）
+func rot13(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z':
+			b.WriteByte('a' + (c-'a'+13)%26)
+		case c >= 'A' && c <= 'Z':
+			b.WriteByte('A' + (c-'A'+13)%26)
+		default:
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
+// reverseString 整体反转
+func reverseString(s string) string {
+	r := []rune(s)
+	for i, j := 0, len(r)-1; i < j; i, j = i+1, j-1 {
+		r[i], r[j] = r[j], r[i]
+	}
+	return string(r)
+}
+
+// wafMatchDeep 在 strict 匹配之外，额外做编码层探测：
+// base64 解出明文、ROT13 位移、整串反转，任一命中即返回。
+// 参照 Barbacana v0.5 的做法：解码层放在规则引擎之前，能补掉大量编码绕过。
+func wafMatchDeep(s string) string {
+	if r := wafMatch(s, true); r != "" {
+		return r
+	}
+	if len(s) < 8 || len(s) > 8192 {
+		return ""
+	}
+	// HTML 实体解码层（&#60; / &lt; / &quot; 等在浏览器里会还原成真实标签）
+	if unescaped := html.UnescapeString(s); unescaped != s {
+		if r := wafMatch(unescaped, true); r != "" {
+			return "编码绕过(HTML实体)：" + r
+		}
+	}
+	for _, cand := range b64Candidate.FindAllString(s, 3) {
+		dec, err := base64.StdEncoding.DecodeString(cand)
+		if err != nil {
+			dec, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(cand, "="))
+		}
+		if err == nil && len(dec) >= 8 {
+			if r := wafMatch(string(dec), true); r != "" {
+				return "编码绕过(base64)：" + r
+			}
+		}
+	}
+	if r := wafMatch(rot13(s), true); r != "" {
+		return "编码绕过(rot13)：" + r
+	}
+	if r := wafMatch(reverseString(s), true); r != "" {
+		return "编码绕过(反转)：" + r
+	}
+	return ""
+}
+
 func wafScanBody(b []byte, strict bool, isChat bool) string {
 	if strict {
 		return wafMatch(string(b), true)
@@ -303,14 +456,17 @@ func wafScanBody(b []byte, strict bool, isChat bool) string {
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
-		if json.Unmarshal(b, &req) == nil {
+		if json.Unmarshal(b, &req) == nil && len(req.Messages) > 0 {
 			for _, m := range req.Messages {
-				if reason := wafMatch(m.Content, true); reason != "" {
+				if reason := wafMatchDeep(m.Content); reason != "" {
 					return reason
 				}
 			}
+			return ""
 		}
-		return ""
+		// 畸形/非标准 chat 请求体（无 messages 字段）：退回全文深度扫描，
+		// 否则攻击者只要把 payload 放进别的字段就能绕过 content 提取。
+		return wafMatchDeep(string(b))
 	}
 	// 工具端点扫描
 	var m map[string]interface{}
