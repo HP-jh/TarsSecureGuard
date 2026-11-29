@@ -1,3 +1,11 @@
+## v5.4.0 (2026-11-29) — 小版本：Main 去上帝文件、UI 收敛、Mesh 规格
+
+- **main.go 拆分**：977 行降到 37 行，`main()` 只做子命令分发与启动；装配拆到 `boot.go`、`server.go`、`auth.go`、`middleware_http.go`、`path_guard.go`、`configview.go`、`audit_log.go`、`rate_limit_global.go`、`runtime_globals.go` 等 14 个同包文件。
+- **UI 信息架构**：一级导航 20 项收敛为 7 项（总览/对话/连接/策略/网络/安全与审计/设置）；安全四页合并为单页四标签；未实现页面不再平铺。
+- **视觉**：一个品牌蓝强调色、三档阴影、20px 线性 SVG 图标；浅色/深色/跟随系统三态，首次打开默认跟随系统。
+- **版本口径**：代码四源、版本锁定测试与 README 徽章统一到 `5.4.0`；不升 v6.0.0。
+- **文档收口**：六份历史架构稿移入 `docs/archive/architecture/`，`docs/spec/01-architecture.md` 与 `VERSIONING.md` 以 v5.4 为准。
+
 ## v5.0.0 (2026-11-28) — 大版本重构：把写了没接的东西全部接上
 
 ### 安全边界（真洞修复）

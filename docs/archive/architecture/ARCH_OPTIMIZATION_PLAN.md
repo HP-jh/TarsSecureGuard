@@ -1,3 +1,5 @@
+<!-- 历史方案，已被 v5.4.0 架构取代；现行架构见 docs/spec/01-architecture.md -->
+
 # TarsSecureGuard 架构优化方案
 
 **版本**: v4.3.0  

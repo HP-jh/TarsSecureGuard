@@ -8,6 +8,18 @@
 
 ## [Unreleased]
 
+## [v5.4.0] - 2026-11-29
+
+### Changed
+- `main.go` 从 977 行拆成 37 行入口 + 14 个同包装配文件；`main()` 只保留子命令分发、stdio 分支与 `runGateway()`。
+- 管理台一级导航收敛为 7 项，安全四页合并为单页四标签；新增连接/策略/网络 Hub，未实现功能标“规划中”，不再伪装可用。
+- 主题改为浅色/深色/跟随系统三态，默认跟随系统；品牌色收敛为一个蓝强调色，移除大面积渐变与辉光。
+- 版本源、版本锁定测试、README 徽章统一到 `5.4.0`。
+
+### Docs
+- 六份历史架构方案归档到 `docs/archive/architecture/`，文件头标注已被 v5.4 取代。
+- `VERSIONING.md` 与 `docs/spec/01-architecture.md` 更新为 v5.4 口径。
+
 ### Added
 - v5.3 全仓审计与制度化重构：`docs/spec/` 六份规范、`docs/spec/_facts.md` 机器事实表、`docs/audit/2026-11-29-full-repo-audit.md` 审计报告；`scripts/spec-facts.sh` / `spec-check.py` / baseline 接入 `check.sh`。
 - v5.3 子进程环境收口：`platform.MinimalEnv` 成为 MCP / sidecar / 系统命令的唯一环境入口，生产代码 `os.Environ()` 归零；MCP stdio 显式接管 stdin/stdout，日志句柄随 Stop 关闭，删除 `127.0.0.1:0` 无效探测。

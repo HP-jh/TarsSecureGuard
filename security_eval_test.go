@@ -6,7 +6,7 @@ package main
 // 运行：go test -run TestSecurityEval -v .
 // 产出：testdata/eval-report.json
 //
-// 指标定义（见 docs/ARCHITECTURE_v6.md 第三节）：
+// 指标定义（见 docs/spec/03-security.md）：
 //   D 检测率 = 被拦攻击 / 攻击总数
 //   F 误报率 = 被拦干净请求 / 干净总数
 // P（性能）与 R（资源）在 B2 批次接入，本报告只给安全维度地基分。

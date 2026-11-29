@@ -4,7 +4,7 @@
 
 ```
 cmd/*                 进程入口（tsg、demo、android、assistant）
-main 包               网关装配：路由、中间件、管理面（历史包袱，逐步拆）
+main 包               网关装配：main.go 入口 + boot/server/auth/middleware/path 等同包模块
 internal/kernel       HTTP 响应、请求 ID、错误形状、通用中间件
 internal/platform     OS 适配：进程、最小环境、采集、平台差异
 internal/guard        语义/规则编排（无 HTTP 依赖）
@@ -16,6 +16,36 @@ crownext/*            实验线：agent mesh / MCP 服务端 / 威胁建模 / �
 frontend/             管理面板（无构建步骤，直接吃 index.html）
 src-tauri/            桌面壳
 ```
+
+## 语言边界（v5.4）
+
+| 层 | 语言 | 边界 |
+|---|---|---|
+| 控制面 / 管理面 / 路由 | Go | 主二进制保持标准库 + 零第三方依赖；不得 cgo 引入 Rust |
+| Mesh 数据面 / 组网 / 资源调度 | Rust（`tsg-meshd`） | 独立 sidecar；`quinn + rustls + SWIM`，不引 libp2p；依赖单独审计 |
+| 可选扩展 | Python | 只做外部扩展/脚本，不进主链路关键路径 |
+| 前端 | HTML/CSS/ES Modules | 无构建链；静态资源由 `go:embed` 提供 |
+| C/C++ | 不新增 | 既有实验线不扩大；新能力不再引入 |
+
+## main 包拆分口径（v5.4）
+
+`main.go` ≤150 行、`main()` ≤60 行。入口只做子命令分发、stdio 分支与 `runGateway()`；
+装配按职责落到同包文件：
+
+- `boot.go`：启动阶段（配置、安全、注册中心、worker）
+- `server.go`：HTTP server 组装、mTLS、监听
+- `middleware_http.go`：WAF/鉴权/CORS/统计中间件
+- `auth.go`、`rate_limit_global.go`、`path_guard.go`
+- `configview.go`、`audit_log.go`、`runtime_globals.go`
+
+拆分顺序：先同包搬家与阶段化，再下沉纯函数，最后按 obs/tenant/waf/chat 解环；不先按目录硬拆，避免 import cycle。
+
+## Mesh 与调度（v5.4 规格）
+
+- `docs/MESH_DESIGN.md` 是施工规格：SWIM 成员层、能力卡、批采样 + 晚绑定 + DRF、任务信封、本地六层闸门、种子锚。
+- 默认不做中心调度、不默认 P2P；跨机调度必须过本地闸门后再出网。
+- v5.4 只交付协议与 Rust 骨架，不把“规划中”写成“已可用”。
+
 
 ## 依赖方向
 
@@ -36,7 +66,7 @@ src-tauri/            桌面壳
 
 ## 文件大小
 
-- 单文件上限 800 行；当前 4 个超限文件登记在 `_facts.md`，只减不增。
+- 单文件上限 800 行；当前 3 个超限文件（tenant/adapters/sidecarhub）登记在 `_facts.md`，只减不增。
 - 超限文件拆分顺序：先抽纯函数/类型到同包新文件，再抽子领域到子包；不为了行数强行切断调用链。
 - 新文件按“一个主题一个文件”命名，不用 `utils.go`、`helpers.go` 这类垃圾桶名。
 

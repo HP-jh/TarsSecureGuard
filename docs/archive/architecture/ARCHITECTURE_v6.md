@@ -1,3 +1,5 @@
+<!-- 历史方案，已被 v5.4.0 架构取代；现行架构见 docs/spec/01-architecture.md -->
+
 # TarsSecureGuard v6 架构与升级方案
 
 > 制定日期：2026-11-28　基线 commit：`92871df`　目标版本：**v6.0.0**

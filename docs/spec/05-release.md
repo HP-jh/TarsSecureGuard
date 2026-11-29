@@ -2,7 +2,7 @@
 
 ## 版本源（必须同步）
 
-- `main.go` 的 `version`
+- `runtime_globals.go` 的 `version`
 - `src-tauri/Cargo.toml`
 - `src-tauri/tauri.conf.json`
 - `crownext/security/engine.go`（实验线）
@@ -10,14 +10,14 @@
 四处不一致视为发布阻断。发布前用：
 
 ```bash
-rg -n '5\.[0-9]+\.[0-9]+' main.go src-tauri/Cargo.toml src-tauri/tauri.conf.json crownext/security/engine.go
+rg -n '5\.[0-9]+\.[0-9]+' runtime_globals.go src-tauri/Cargo.toml src-tauri/tauri.conf.json crownext/security/engine.go
 ```
 
 ## 版本语义
 
 - `vX.Y.Z`：X = 架构/能力代际，Y = 功能批次，Z = 修复。
 - 只改文档/测试不升 Y；安全修复单独升 Z。
-- 提交信息里的版本必须与四处版本源一致，不允许“提交写 v5.2、代码仍 5.0.0”。
+- 提交信息里的版本必须与四处版本源一致，不允许“提交写 v5.5、代码仍 5.4.0”。
 
 ## 发布前检查
 

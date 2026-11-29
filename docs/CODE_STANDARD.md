@@ -11,7 +11,7 @@
 
 | 项 | 标准 | 现状 |
 |---|---|---|
-| gofmt | 全仓 `gofmt -s -l .` 必须为空输出 | 99/129 文件不合规 |
+| gofmt | 全仓 `gofmt -s -l .` 必须为空输出 | 0/354 文件不合规 |
 | 缩进 | tab（gofmt 默认），不许混空格 | — |
 | 行宽 | 软限制 120 列；超长行优先拆参数而不是缩进对齐 | — |
 | import | 三组：标准库 / 第三方（本仓库应为空）/ 本地，组间空行 | — |
@@ -53,7 +53,7 @@
 
 ## 3. HTTP 响应（本仓库最乱的地方）
 
-现状：`writeJSONStatus` 126 处、裸 `http.Error` 10 处、裸 `WriteHeader` 26 处；405 响应体曾有 16 种拼法。
+现状（2026-11-29）：`WriteJSONStatus` 179 处、`http.Error` 73 处、裸 `WriteHeader` 33 处；405 响应体曾有 16 种拼法。
 
 **规则：**
 
@@ -124,11 +124,11 @@
 
 ## 10. 分层与文件归属
 
-当前 129 个 `.go` 全在根目录同一个 `package main`。标准如下：
+当前 354 个 `.go`（全仓）；主树仍有大量同包文件，但已开始按职责拆到 `boot/server/auth/middleware` 等同包模块。标准如下：
 
 - **新文件按领域命名，一个文件一个领域**，不接受 `utils.go`、`helpers.go`、`common.go` 这类垃圾桶文件。
-- 单文件超过 800 行视为拆分红线（现状：tenant.go 947、sidecarhub.go 932、adapters.go 929）。
-- 计划中的目录分层（v6 阶段执行，不在本轮）：
+- 单文件超过 800 行视为拆分红线（现状：tenant.go 960、adapters.go 930、sidecarhub.go 926；main.go 已降到 37）。
+- 计划中的目录分层（v5.4 后逐步执行，不一次性大改）：
   ```
   cmd/tars/          启动、参数解析、banner
   internal/waf/      规则引擎、影子扫描、蜜罐
@@ -142,11 +142,11 @@
 
 | 批次 | 内容 | 影响面 | 验收 |
 |---|---|---|---|
-| **A（立即）** | 全仓 `gofmt -s` | 99 文件纯缩进 | `gofmt -l` 空 |
+| **A（立即）** | 全仓 `gofmt -s` | 0 文件不合规 | `gofmt -l` 空 |
 | **B（立即）** | 建 `scripts/style-check.py`，把本节可机检项固化 | 新增 1 文件 | 脚本能跑出违规清单 |
 | C | 错误体统一为 `{error,message}`，先改非 OpenAI 端点 | ~150 处 | 端点回归测试全绿 |
 | D | 建 `logf`，迁移 34 处 `fmt.Print*` | 34 处 | 无 `fmt.Print`（`main.go` banner 除外） |
-| E | 测试函数去 `V3xx` 前缀 | 125 个 | `grep -c 'func TestV'` 为 0 |
+| E | 测试函数去 `V3xx` 前缀 | 487 个测试函数中带版本前缀者 | `grep -c 'func TestV'` 为 0 |
 | F | 文件改名（40 个） | 纯重命名 | `go build` 绿、`git mv` 历史连续 |
 | G | 错误 `%w` 包装补齐 | 183 处 | 跨层返回 100% 带 `%w` |
 | H | 目录分层 | 大重构 | 独立版本，单独评审 |

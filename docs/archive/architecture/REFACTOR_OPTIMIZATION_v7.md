@@ -1,3 +1,5 @@
+<!-- 历史方案，已被 v5.4.0 架构取代；现行架构见 docs/spec/01-architecture.md -->
+
 # TarsSecureGuard v7 优化报告
 
 本报告是 `ARCHITECTURE_v7.md` 的配套件，只讲"做了什么、优化了什么、怎么复核、出问题怎么退"，不复述架构论证。
