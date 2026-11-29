@@ -73,6 +73,8 @@ var moduleRegistry = []Module{
 	{ID: "extender", Name: "Extender", Description: "扩展器 / 一键配置器：探测本机已装的 AI 工具（OpenClaw/Continue/Aider/Cline/ZooCode/Codex），一键生成接入 TSG 端点的配置片段（v3.7.0）", Category: "tools", Default: true},
 	// v3.8.0：职业系统（内置职业 + 自动配置 + 调用链优化 + 模型匹配）
 	{ID: "persona", Name: "Persona System", Description: "职业系统：内置学生/文字创作者/开发者/研究者/通用职业，自动配置模块/连接器/工具/全局记忆/调用链优化/模型匹配（v3.8.0）", Category: "core", Default: true},
+	// v5.4：Rust Mesh sidecar 控制面（DRF 放置 + QUIC 成员探测；sidecar 不在位时回退 Go 单机调度）
+	{ID: "mesh", Name: "Mesh", Description: "去中心化组网控制面：Rust tsg-meshd 独立 sidecar 的 DRF 放置与 QUIC 成员探测（v5.4）", Category: "network", Default: true},
 }
 
 // securityModuleDesc 安全模块在模块列表中的展示形态（locked，无开关）

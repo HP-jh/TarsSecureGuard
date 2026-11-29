@@ -1,0 +1,18 @@
+[package]
+name = "tsg-meshd"
+version = "0.1.0"
+edition = "2021"
+description = "TarsSecureGuard Mesh data-plane sidecar (Rust): DRF scheduler + QUIC membership transport"
+publish = false
+
+[dependencies]
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring", "log"] }
+rcgen = "0.14.10"
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "sync"] }
+
+[[bin]]
+name = "tsg-meshd"
+path = "src/main.rs"

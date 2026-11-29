@@ -1,0 +1,4 @@
+**/target/
+mesh-cert/
+*.err
+*.out

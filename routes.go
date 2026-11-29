@@ -17,6 +17,7 @@ import (
 // 不在此处——它硬编码在 gatewayMiddleware 中，对所有路由统一生效。
 func registerRoutes(mux *http.ServeMux) {
 	registerFrontendRoutes(mux)
+	registerMeshRoutes(mux)
 	registerOnboardingRoutes(mux)
 	registerChatRoutes(mux)
 	registerLocalModelRoutes(mux)
@@ -46,6 +47,12 @@ func registerFrontendRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/search", moduleRoute("webSearch", handleSearch))
 	mux.HandleFunc("/api/feishu/", handleFeishu)
 	mux.HandleFunc("/api/admin/kingdom/status", handleKingdomStatus) // v4.9.0 kingdom
+}
+
+// registerMeshRoutes：v5.4 Rust sidecar 状态与单机 DRF 放置 API。
+func registerMeshRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/mesh/status", moduleRoute("mesh", handleMeshStatus))
+	mux.HandleFunc("/api/mesh/schedule", moduleRoute("mesh", handleMeshSchedule))
 }
 
 // registerOnboardingRoutes：v4.27.0 首次启动引导 API（免鉴权，见 isPublicRoute）
