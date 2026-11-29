@@ -63,6 +63,15 @@ powershell -NoProfile -File scripts/hostguard-windows.ps1 -Mode Undo
 - Linux 云主机（非 root、无 nftables）：`known=false` + `FW_UNKNOWN`，没有把"读不到"说成"已关闭"；canary 连 `169.254.169.254:80` 超时判 PASS，连本地监听判 PASS。
 - 签名链：`posture -key` → `verify -pub` 判 INTACT；改一个字段后判 TAMPERED。私钥同时兼容标准 PKCS#8 与仓库 `tsg-sign` 的"PEM 外壳 + 裸 64 字节"写法。
 
+
+## agent 环境变量密钥扫描（v5.4.2）
+
+`tsg-hostguard envscan [-uid N] [-path PATH] [-out env.json]`：遍历 `/proc/<pid>/status` 找到目标 UID（可再用 `-path` 限定到某个二进制）的进程，读 `environ` 只挑变量名，命中即退出码 1，可直接当门禁用。
+
+- 只输出变量名与 PID、二进制路径，**不读取入日志、不落盘变量值**；值为空的预留变量不算泄漏。
+- 匹配口径：`TOKEN / SECRET / PASSWORD / CREDENTIAL / *_API_KEY / *_ACCESS_KEY / *_PRIVATE_KEY / *_KEY` 等；`SSH_PUBLIC_KEY`、`KEYBOARD_LAYOUT` 这类公开值/无关名不误报。
+- 边界：别的 UID 的进程在非 root 下读不到，报告用 `notes` 说明"只覆盖可读进程"，不把读不到当成干净；Windows 侧需要 PEB/Token 读取，列为后续项。
+
 ## 已知边界
 
 - canary 失败可能是"防火墙拦了"，也可能是"目标不可路由"——报告里的解释文字不把它说成后者已证。

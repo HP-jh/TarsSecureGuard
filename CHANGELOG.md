@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.4.2] - 2026-11-30
+
+### Added
+- hostguard 新增 `envscan` 子命令：按 UID（可选 `-path`）遍历 `/proc`，列出 agent 进程里"长得像密钥"的环境变量名；有命中即退出码 1，可直接接 CI/启动自检。
+- 只输出变量名、PID 与二进制路径，变量值永不读取入日志、永不落盘；值为空的预留变量不算泄漏。
+- 匹配口径覆盖 `TOKEN/SECRET/PASSWORD/CREDENTIAL/*_API_KEY/*_ACCESS_KEY/*_PRIVATE_KEY/*_KEY`，并对 `*_PUBLIC_KEY`、`KEYBOARD_LAYOUT` 做了白名单/边界处理，减少误报。
+
+### Tests
+- 新增 5 条单测：匹配矩阵（含空值、公钥、KEYBOARD 之类误报样本）、"返回值里绝不出现密钥值"、自身 UID 扫描能读到进程、`procRealUID` 与 `os.Getuid()` 一致。
+- 真机实测（Linux 云主机）：扫描 27 个进程、命中 18 个，说明"密钥进环境变量"在本机就是现实问题，不是纸面风险。
+- `bash scripts/check.sh` 全 PASS；spec 指标不增。
+
+### Docs
+- `docs/HOST_GUARD.md` 补 envscan 用法、匹配口径与"读不到不等于干净"的边界说明。
+
 ## [v5.4.1] - 2026-11-29
 
 ### Fixed

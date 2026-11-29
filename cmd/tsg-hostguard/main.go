@@ -31,6 +31,8 @@ func main() {
 		cmdCanary(os.Args[2:])
 	case "plan":
 		cmdPlan(os.Args[2:])
+	case "envscan":
+		cmdEnvscan(os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 	default:
@@ -46,9 +48,11 @@ func usage() {
   verify   -file report.json [-sig report.json.sig] -pub id_ed25519.pub
   canary   [-target host:port] [-expect block|allow] [-timeout 3s]
   plan     [-uid N] [-allow-port 3128,8080] [-allow-dns]
+  envscan  [-uid N] [-path PATH] [-out envscan.json]
 
 posture 采集默认策略/规则量/监听面/发现项，可选 Ed25519 分离签名；
-verify 离线验签；canary 用真实连接结果当证据；plan 只打印方案，不执行。
+verify 离线验签；canary 用真实连接结果当证据；plan 只打印方案，不执行；
+envscan 只列出 agent 进程里有密钥形状的环境变量名，不读取也不输出变量值。
 `)
 	os.Exit(2)
 }
@@ -178,6 +182,33 @@ func cmdPlan(args []string) {
 	plan := hostguard.BuildPlan(runtime.GOOS, *uid, ps, *dns)
 	b, _ := json.MarshalIndent(plan, "", "  ")
 	fmt.Fprintf(os.Stdout, "%s\n", string(b))
+}
+
+func cmdEnvscan(args []string) {
+	fs := flag.NewFlagSet("envscan", flag.ExitOnError)
+	uid := fs.Int("uid", -1, "要扫描的 UID（默认当前用户）")
+	binary := fs.String("path", "", "只扫这个可执行文件的进程（可选）")
+	out := fs.String("out", "", "结果输出路径（留空打印到 stdout）")
+	fs.Parse(args)
+	if *uid < 0 {
+		*uid = os.Getuid()
+	}
+	res, err := hostguard.ScanAgentEnv(*uid, *binary)
+	if err != nil {
+		fatal(err)
+	}
+	b, _ := json.MarshalIndent(res, "", "  ")
+	if *out != "" {
+		if err := os.WriteFile(*out, append(b, '\n'), 0o600); err != nil {
+			fatal(fmt.Errorf("写结果: %w", err))
+		}
+		fmt.Fprintf(os.Stdout, "结果: %s  命中 %d 个进程\n", *out, len(res.Matches))
+	} else {
+		fmt.Fprintf(os.Stdout, "%s\n", string(b))
+	}
+	if len(res.Matches) > 0 {
+		os.Exit(1) // 当门禁用：有命中即非零退出
+	}
 }
 
 func fatal(err error) {
