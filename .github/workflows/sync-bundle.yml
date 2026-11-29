@@ -16,8 +16,12 @@ jobs:
       - name: Apply bundle
         run: |
           set -euo pipefail
-          url="$(cat .sync/url.txt)"
-          curl -fsSL "$url" -o /tmp/tsg.bundle
+          if [ -f .sync/tsg.bundle.b64 ]; then
+            base64 -d .sync/tsg.bundle.b64 > /tmp/tsg.bundle
+          else
+            url="$(cat .sync/url.txt)"
+            curl --connect-timeout 10 --max-time 60 -fsSL "$url" -o /tmp/tsg.bundle
+          fi
           git fetch /tmp/tsg.bundle refs/heads/main:refs/remotes/bundle/main
           git reset --hard refs/remotes/bundle/main
           git push --force origin HEAD:main
