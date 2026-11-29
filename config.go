@@ -221,6 +221,12 @@ func loadConfig() {
 	cfg.Security.WAFEnabled = true
 	cfg.Security.Mode = "normal"
 	cfg.Security.APIKey = apiKeyDefault
+	// v5.4.1 修复：审计与 PII 脱敏的默认开启必须在"无配置文件"路径上同样生效。
+	// 此前默认 true 只在"读到配置且文件里没有该键"的分支里补——全新安装第一次
+	// loadConfig 走不到那个分支，saveConfig 把零值 false 固化进 config.json，
+	// 之后每次启动都当成"用户显式关闭"，审计哈希链默认静默不落盘。
+	cfg.Security.AuditLogEnabled = true
+	cfg.Security.PIIMaskEnabled = true
 	cfg.Search.Engine = "builtin"
 	cfg.MCP.ExternalServers = []ExtServer{}
 	parsed := false
