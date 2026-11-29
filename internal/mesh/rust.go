@@ -22,12 +22,12 @@ import (
 
 // WireJob 是 sidecar 的 JSON 任务信封；deadlineMs=0 表示无截止。
 type WireJob struct {
-	ID           string    `json:"id"`
-	Demand       Demand    `json:"demand"`
-	MinLevel     int       `json:"minLevel"`
-	RequiredCaps []string  `json:"requiredCaps,omitempty"`
-	Priority     int       `json:"priority"`
-	DeadlineMS   int64     `json:"deadlineMs"`
+	ID           string   `json:"id"`
+	Demand       Demand   `json:"demand"`
+	MinLevel     int      `json:"minLevel"`
+	RequiredCaps []string `json:"requiredCaps,omitempty"`
+	Priority     int      `json:"priority"`
+	DeadlineMS   int64    `json:"deadlineMs"`
 }
 
 // WireRequest 是 sidecar 的调度请求信封。

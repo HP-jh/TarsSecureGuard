@@ -12,8 +12,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"github.com/HP-jh/TarsSecureGuard/internal/mesh"
-	"github.com/HP-jh/TarsSecureGuard/pkg/kernel"
 )
 
 func handleMeshStatus(w http.ResponseWriter, r *http.Request) {
