@@ -1,3 +1,21 @@
+## v5.5-P1 (2026-11-29) — 字段级扫描、确认档、影子模式、行为/意图漂移
+
+- **字段级 body 扫描**：`waf.go` 新增 `wafScanFields`——只扫可疑字段键（q/query/sql/cmd/path/url/template 等 20 个），
+  支持 JSON（两层嵌套）与 form，单值 ≤8KB、≤64 字段、body >256KB 不解析；balanced 下 search/other 类启用，admin 不动。
+  新增两条字段专用规则（shell 串接、SSTI 表达式），刻意不进全局规则——聊天里讨论代码很常见，合并会大面积误杀。
+- **确认档**：`challenge.go` 中信号命中（字段 + 可疑键 + 确定性规则）不再直接判死，签发 60s 一次性令牌，
+  绑定 IP/路径/规则；`X-TSG-Confirm` 通过后放行一次并记 `WAF_CHALLENGE_PASS`，不扣信誉分；同令牌重放 403。
+- **影子模式**：`security.shadowFields` 开启后字段命中只记 `WAF_SHADOW_HIT` 并放行，用于规则灰度；
+  面板/接口可随时关回阻断。
+- **行为漂移（L3-4）**：`internal/shell/drift.go` 对特权命令做首用/突发（3 次/5 分钟）告警，
+  落 `SHELL_DRIFT_FIRST-USE` / `SHELL_DRIFT_BURST`；只告警不阻断——运维批量操作合法，但必须留痕。
+- **链式越权（L3-2）**：`chainrisk.go` 做时间窗配对（10 分钟内读敏感源 → 外写目的），落 `CHAIN_RISK`；
+  判定挂在 `executeToolAs`，知识库读取经 shell 同样记账；只告警不阻断（`security.chainRiskWarn` 默认开）。
+- **意图漂移（L3-3）**：`intentdrift.go` 用字符二元组 Jaccard 比对 30 分钟意图谱，写/特权命令且重合率 <0.20 时落 `INTENT_DRIFT`。
+- **部分失败语义（L3-5）**：验证报告新增 `partial` / `completed_shell` / `rollback_hint`——
+  网关不自动回滚（写操作未必幂等），但必须列出已落地步骤供人工补偿。
+- **攻击回归集扩到 41 条**：新增确认档（签发/放行/重放/审计）与影子模式（开/命中记录/关/恢复阻断）两组断言。
+
 ## v5.4.1 / v5.5-P0 (2026-11-29) — 首启默认修复、可验证审计、攻击回归集、安全分档
 
 - **P1 修复（首启默认）**：全新安装首次 `loadConfig` 走不到"读到配置才补默认"的分支，

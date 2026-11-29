@@ -68,10 +68,18 @@
 - **放宽不等于关**：`relaxed` 下 chat 仍扫 messages，只把规则从 deep 降到 normal；工具参数照扫；仅非 chat 业务端点跳过 body。已实测：base64 夹带 XSS 在 balanced 拦、在 relaxed 不拦，而明文 XSS/SQLi 两档都拦。
 - **优先级明确**：`profile` 显式选择 > `mode`。`mode=strict` 在 balanced 下仍抬到全端点 deep（旧语义保留）；显式 relaxed 可以盖过它，这是用户主动选择。
 
-未落地（P1）：
+已落地（v5.5 P1）：
 
-- `challenge` 档（介于 warn/block，人工确认一次）：把误判代价从"被拦"降到"多点一次"。
-- 影子模式：新规则先 observe 7 天，不进阻断路径。
+- **field 扫描**：`balanced` 下 search/other 类启用可疑字段扫描（JSON/form，≤256KB），admin 类不扫（误伤代价高）。
+- **challenge 档（人工确认一次）**：中信号命中返回 403 + 一次性令牌（60s，绑 IP/路径/规则），带 `X-TSG-Confirm` 重放即放行一次；令牌一次性，重放再 403。
+- **影子模式**：`security.shadowFields=true` 时字段命中只写 `WAF_SHADOW_HIT` 并放行；关回即阻断。
+- **链式越权告警**：`security.chainRiskWarn`（nil=开）——10 分钟内"读敏感源 → 外写"落 `CHAIN_RISK`，不阻断。
+- **行为漂移告警**：特权命令首用/突发（3 次/5 分钟）落 `SHELL_DRIFT_*`，不阻断。
+- **意图漂移告警**：30 分钟意图谱重合率 <0.20 且动作为写/特权级时落 `INTENT_DRIFT`，不阻断。
+
+未落地（P2）：
+
 - 误报一键放行：TTL 例外 + 到期自动回收 + 全程审计。
-- 误报率门槛：220 条样本 ≤1%，超了只能留在 observe。
-- `/api/search` 等非 chat body 的注入扫描（当前 4 条 XFAIL，见 `tests/attacks/README.md`）。
+- 误报率门槛：220 条样本 ≤1%，超了只能留在 observe（尚未跑基线）。
+- 链式越权升级为阻断/确认档：当前只告警，需先拿真实误报率。
+- Rust 迁移 R1/R2（WAF 内核 + PII/注入扫描 sidecar），见 `docs/BARRIER_PLAN.md` §10。

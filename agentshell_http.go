@@ -269,6 +269,11 @@ func handleAgentShell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// v5.5 L3-3：意图漂移判定放在闸门之前——声明本身就是要被审视的对象。
+	if why, hit := IntentDrifted(name, req.Intent, agentShell.CommandTrust(req.Cmd) >= shell.TrustWrite); hit {
+		auditLogT("INTENT_DRIFT", "*", "", name, "cmd="+req.Cmd+" "+why)
+		sseEmitIntercept("warn", "意图漂移", req.Cmd, caller.IP, "/api/agent/shell")
+	}
 	d := agentShell.Preflight(caller, req.Cmd, req.Args, req.Intent)
 	status := "ok"
 	if !d.Allowed {
@@ -296,7 +301,10 @@ func handleAgentShell(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	shell.NoteDrift(caller, req.Cmd, d.Command) // v5.5：网关用 Preflight+Execute，需显式记账
+	shell.NoteDrift(caller, req.Cmd, d.Command)       // v5.5：网关用 Preflight+Execute，需显式记账
+	if what, ok := chainSensitiveReads[req.Cmd]; ok { // 知识库读取同样进链式判定
+		markSensitiveRead(name, what)
+	}
 	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "cmd": req.Cmd, "out": out, "trail": d.Trail})
 }
 

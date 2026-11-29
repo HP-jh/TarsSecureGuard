@@ -163,10 +163,11 @@ func handleSecProfile(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSON(w, secProfileSnapshot())
 	case http.MethodPost:
 		var body struct {
-			Profile      string            `json:"profile"`
-			Overrides    map[string]string `json:"overrides"`
-			Challenge    *bool             `json:"challenge,omitempty"`
-			ShadowFields *bool             `json:"shadowFields,omitempty"`
+			Profile       string            `json:"profile"`
+			Overrides     map[string]string `json:"overrides"`
+			Challenge     *bool             `json:"challenge,omitempty"`
+			ShadowFields  *bool             `json:"shadowFields,omitempty"`
+			ChainRiskWarn *bool             `json:"chainRiskWarn,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "JSON 无效"})
@@ -195,6 +196,9 @@ func handleSecProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.ShadowFields != nil {
 			cfg.Security.ShadowFields = body.ShadowFields
+		}
+		if body.ChainRiskWarn != nil {
+			cfg.Security.ChainRiskWarn = body.ChainRiskWarn
 		}
 		cfgMu.Unlock()
 		if err := saveConfigChecked(); err != nil {
@@ -252,6 +256,7 @@ func secProfileSnapshot() map[string]interface{} {
 		"matrix":    matrix,
 		"challenge": challengeEnabled(),
 		"shadow":    shadowFieldsEnabled(),
+		"chainRisk": chainRiskWarn(),
 	}
 }
 

@@ -5,19 +5,28 @@ package agent
 // 验证只看两件事：每一步是否成功、证据是否落地。
 // 它不看"谁说的"、不看模型的自述、也不因为计划来自模板就放宽。
 
-import "time"
+import (
+	"fmt"
+	"strings"
+	"time"
+)
 
 // Report 验证报告。
 type Report struct {
-	PlanID   string    `json:"plan_id"`
-	Goal     string    `json:"goal"`
-	Planner  string    `json:"planner"`
-	Verifier string    `json:"verifier"`
-	Passed   bool      `json:"passed"`
-	Items    []Item    `json:"items"`
-	Denied   int       `json:"denied"`
-	Started  time.Time `json:"started"`
-	Finished time.Time `json:"finished"`
+	PlanID   string `json:"plan_id"`
+	Goal     string `json:"goal"`
+	Planner  string `json:"planner"`
+	Verifier string `json:"verifier"`
+	Passed   bool   `json:"passed"`
+	Items    []Item `json:"items"`
+	Denied   int    `json:"denied"`
+	// v5.5 L3-5：部分失败的语义。计划不整体回滚，只把"已经落地的写操作"列出来，
+	// 让后续的人/计划决定补偿；自动回滚在缺少幂等保证时会二次破坏。
+	Partial        bool      `json:"partial"`
+	CompletedShell []string  `json:"completed_shell,omitempty"`
+	RollbackHint   string    `json:"rollback_hint,omitempty"`
+	Started        time.Time `json:"started"`
+	Finished       time.Time `json:"finished"`
 }
 
 // Verify 汇总步骤结果。规则：
@@ -43,6 +52,8 @@ func Verify(p *Plan, items []Item) *Report {
 				if it.Layer != "" {
 					rep.Denied++
 				}
+			} else if it.Kind == KindShell {
+				rep.CompletedShell = append(rep.CompletedShell, it.StepID)
 			}
 		case KindNote:
 			// 不参与判定
@@ -52,6 +63,13 @@ func Verify(p *Plan, items []Item) *Report {
 	}
 	if actionable == 0 {
 		rep.Passed = false
+	}
+	// 有失败、但失败前已有 shell 步骤落地 → 部分完成，不是干净的"没做成"。
+	if !rep.Passed && len(rep.CompletedShell) > 0 {
+		rep.Partial = true
+		rep.RollbackHint = fmt.Sprintf("计划部分执行：%s 已生效，失败点之后未执行；"+
+			"网关不自动回滚（写操作未必幂等），请核对上述步骤的副作用后人工补偿",
+			strings.Join(rep.CompletedShell, ", "))
 	}
 	return rep
 }

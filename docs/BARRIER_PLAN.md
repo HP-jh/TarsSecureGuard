@@ -343,3 +343,21 @@ PII 150µs、长文本注入扫描 12.5ms、审计单行 8µs、语义守卫 1.5
 提示把断言翻面——这是刻意的"断言过期"提醒机制。
 
 **下一步（P1）**：`challenge` 档、影子模式、body-class 扫描、链式越权、跨轮意图漂移、误报率基线。
+
+## 11. 执行记录（v5.5 P1，2026-11-29）
+
+| 计划项 | 状态 | 交付物 | 验收证据 |
+|---|---|---|---|
+| 字段级 body 扫描 | 完成 | `waf.go`（`wafScanFields` + 字段专用 shell/SSTI 规则） | search 面 4 条 XFAIL 全翻 PASS：SQLi/XSS/命令注入/SSTI 均 403；admin 面不扫避免误伤 |
+| challenge 档 | 完成 | `challenge.go`、`X-TSG-Confirm`/`X-TSG-Challenge` | 403+令牌 → 带确认 200 → 同令牌重放 403；`WAF_CHALLENGE_ISSUED/PASS` 入审计 |
+| 影子模式 | 完成 | `security.shadowFields` | 开启后 SQLi 200 且 `WAF_SHADOW_HIT` 落盘；关回恢复 403 |
+| 行为漂移 L3-4 | 完成 | `internal/shell/drift.go`、`driftbridge.go` | 同角色 3 次特权命令 → `SHELL_DRIFT_BURST`；首用 → `SHELL_DRIFT_FIRST-USE`；只读命令零告警 |
+| 链式越权 L3-2 | 完成（告警级） | `chainrisk.go` | 读文件成功后外写 → `CHAIN_RISK`；读失败不记账（反例 0 命中） |
+| 意图漂移 L3-3 | 完成（告警级） | `intentdrift.go` | 只读意图后突变特权写 → `INTENT_DRIFT`；意图相近不误报 |
+| 部分失败 L3-5 | 完成 | `internal/agent/verify.go` | 报告带 `partial`/`completed_shell`/`rollback_hint`，首步即失败不算部分完成 |
+| 攻击套件 | 完成 | `tests/attacks/suite.sh` | 41 PASS / 0 FAIL / 0 XFAIL |
+
+**口径**：L3-2/L3-3/L3-4 全部"只告警不阻断"——这三类都可能合法（批量运维、任务切换、导出报告），
+先积累误报数据再决定是否升级为 challenge。`check.sh --attacks` 全绿，审计链复验 INTACT。
+
+**下一步（P2）**：误报率基线（220 条样本 ≤1%）、Rust R1/R2 sidecar、链式越权接二次确认。

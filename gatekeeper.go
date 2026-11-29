@@ -402,7 +402,15 @@ func executeToolAs(id Identity, name string, args map[string]interface{}) (out i
 		auditLogT("GATEKEEPER_CONFIRM_REQUIRED", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s %s（observe 模式，已放行）", name, why))
 		recordGuardEvent("gatekeeper", "confirm", name, id.Name, why+"（observe 模式，已放行）", "")
 	}
-	return scrubToolResult(executeTool(name, args))
+	// v5.5 L3-2：链式越权。只告警不阻断——合法数据搬运很常见，但必须留痕。
+	noteToolChainRisk(id.Name, id.Tenant, name)
+	out, err = scrubToolResult(executeTool(name, args))
+	if err == nil && !toolResultFailed(out) {
+		if what, ok := chainSensitiveReads[name]; ok {
+			markSensitiveRead(id.Name, what)
+		}
+	}
+	return out, err
 }
 
 // gkWriteConfirmation HTTP 响应：结构化确认要求（两种调用格式共用）

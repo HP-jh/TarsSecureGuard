@@ -277,3 +277,16 @@ func truncateForLog(args []string) string {
 	}
 	return joined
 }
+
+// CommandTrust 返回命令自身的信任级（不执行、不限流）。网关用它判断
+// "这次动作是不是写类"，用于意图漂移等旁路判定。
+func (sh *Shell) CommandTrust(cmd string) Trust {
+	entry, ok := sh.commands[cmd]
+	if !ok {
+		return TrustNone
+	}
+	if entry.AdminOnly {
+		return TrustPrivileged
+	}
+	return entry.Trust
+}
