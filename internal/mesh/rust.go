@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -104,7 +105,7 @@ func isFile(p string) bool {
 // Version 调用 sidecar --version；超时由调用方 context 控制。
 func (r RustSidecar) Version(ctx context.Context) (string, error) {
 	if r.Path == "" {
-		return "", fmt.Errorf("tsg-meshd not found")
+		return "", errors.New("tsg-meshd not found")
 	}
 	out, err := exec.CommandContext(ctx, r.Path, "--version").Output()
 	if err != nil {
@@ -117,7 +118,7 @@ func (r RustSidecar) Version(ctx context.Context) (string, error) {
 func (r RustSidecar) Schedule(ctx context.Context, req WireRequest) (WireResult, error) {
 	var out WireResult
 	if r.Path == "" {
-		return out, fmt.Errorf("tsg-meshd not found")
+		return out, errors.New("tsg-meshd not found")
 	}
 	if req.NowMS == 0 {
 		req.NowMS = time.Now().UnixMilli()
@@ -136,7 +137,7 @@ func (r RustSidecar) Schedule(ctx context.Context, req WireRequest) (WireResult,
 		if msg == "" {
 			msg = err.Error()
 		}
-		return out, fmt.Errorf("tsg-meshd schedule: %s", msg)
+		return out, fmt.Errorf("tsg-meshd schedule: %w", errors.New(msg))
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &out); err != nil {
 		return out, fmt.Errorf("decode mesh result: %w", err)

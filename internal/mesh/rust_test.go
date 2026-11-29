@@ -32,7 +32,7 @@ func TestRustSidecarScheduleWithFakeBinary(t *testing.T) {
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	res, err := (RustSidecar{Path: path}).Schedule(context.Background(), WireRequest{
+	res, err := (RustSidecar{Path: path}).Schedule(context.TODO(), WireRequest{
 		Jobs:   []WireJob{{ID: "j1", Demand: Demand{CPU: 1}}},
 		Offers: []Offer{{NodeID: "n1", AgentID: "a1", Capacity: Capacity{CPU: 8}}},
 	})
