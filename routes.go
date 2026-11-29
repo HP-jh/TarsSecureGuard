@@ -108,6 +108,8 @@ func registerSecurityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/mcp/pins", requireRole(handleMCPPinsStatus, "admin", "global_admin"))
 	mux.HandleFunc("/api/admin/mcp/pins/approve", requireRole(handleMCPPinsApprove, "admin", "global_admin"))
 	// v4.34.0 CSP 策略管理端点
+	// v5.5：安全分档（GET 看矩阵 / POST 调档），管理员专用，变更进审计
+	mux.HandleFunc("/api/admin/security/profile", requireRole(handleSecProfile, "admin", "global_admin"))
 	mux.HandleFunc("/api/admin/security/csp", handleAdminCSPStatus)
 	mux.HandleFunc("/api/admin/security/csp/update", handleAdminCSPUpdate)
 	mux.HandleFunc("/api/admin/security/csp/reports", handleAdminCSPReports)

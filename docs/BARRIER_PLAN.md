@@ -321,3 +321,25 @@ L4 松弛开关  全局 relaxed profile 一键切；紧急 bypass token（一次
 - Whiteswan Agentic Gateway（SPIFFE 身份 + RFC 8693 每跳换票）：https://www.whiteswansecurity.com/platform-agentic-gateway
 - IETF draft-agent-gw-02（AID / AgentCard / CCV / 语义心跳）：https://www.ietf.org/archive/id/draft-agent-gw-02.txt
 - IETF draft-miao-agw（A2A/MCP/模型路由/网络四网关）：https://www.ietf.org/archive/id/draft-miao-agw-core-functional-architecture-00.html
+
+---
+
+## 10. 执行记录（v5.5 P0，2026-11-29）
+
+| 计划项 | 状态 | 交付物 | 验收证据 |
+|---|---|---|---|
+| B1-a 审计链规范 + 独立验签 CLI | 完成 | `docs/AUDIT_CHAIN_SPEC.md`、`cmd/tsg-audit-verify` | 网关真实日志 41 条 INTACT；改内容/加字段/删行三类篡改分别检出 `hash`/`canonical`/`seq+prevHash` |
+| B1-b 单文件离线验签页 | 完成 | `tools/audit-verify/audit-verify.html` | Chromium 实测拖入文件：INTACT/TAMPERED 与 CLI 结论、head 哈希一致 |
+| B1-c 规范化一致性 | 完成 | 规范第 4 节 | `<>&`、U+2028、emoji 构造样本双端同 hash；SHA-256 在 0/1/54/55/56/63/64/119/120/200 字节边界与 OpenSSL 一致 |
+| B2 攻击回归集 | 完成 | `tests/attacks/suite.sh`、`README.md` | 28 PASS / 0 FAIL / 4 XFAIL；`--keep` 可留现场 |
+| B3 默认安全矩阵 | 完成 | `docs/DEFAULT_SECURE_MATRIX.md` | 21 项逐项标注默认值/关闭方式/告警位置 |
+| L1 分档骨架 | 完成 | `secprofile.go`、`profileOverrides`、`/api/admin/security/profile` | 三档实测：strict 下 search 注入 403、relaxed 下编码载荷 200 且 chat 仍扫、调档进审计 |
+| L4 松弛开关 | 部分 | `relaxed` 档 + `profileOverrides` | 一次性 bypass token 与 TTL 例外未做（P1） |
+
+本轮实测数字（云主机 AMD EPYC 9Y24，GOMAXPROCS=2）：WAF strict 1.76ms/次、normal 89µs、
+PII 150µs、长文本注入扫描 12.5ms、审计单行 8µs、语义守卫 1.5µs。Rust 迁移边界据此定为 200µs。
+
+**已知观察项（4 条 XFAIL，非回退）**：非 chat 端点 body 注入未覆盖。修好后套件会报 XPASS，
+提示把断言翻面——这是刻意的"断言过期"提醒机制。
+
+**下一步（P1）**：`challenge` 档、影子模式、body-class 扫描、链式越权、跨轮意图漂移、误报率基线。

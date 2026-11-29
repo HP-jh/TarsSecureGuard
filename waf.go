@@ -399,11 +399,11 @@ func wafCheck(r *http.Request) string {
 	if reason := wafMatchURL(r.URL.Path + " " + scanQuery); reason != "" {
 		return reason
 	}
-	// 7) 请求体扫描：工具端点总是扫描；chat 端点扫 messages[].content（strict 规则）；strict 模式下扫描所有端点
-	strict := wafStrict()
-	toolEndpoint := strings.Contains(r.URL.Path, "/mcp") || strings.HasPrefix(r.URL.Path, "/api/tools/")
-	chatEndpoint := strings.Contains(r.URL.Path, "/v1/chat") || strings.Contains(r.URL.Path, "/api/chat")
-	if !toolEndpoint && !chatEndpoint && !strict {
+	// 7) 请求体扫描：v5.5 起由 security profile 决定"查多深"，不再只有 strict 一刀切。
+	//    balanced（默认）保持 v5.4 行为：chat 扫 messages、工具扫参数值、
+	//    其余端点仅在 mode=strict 时全文扫描；strict/relaxed 见 secprofile.go。
+	plan := secScanPlan(r.URL.Path)
+	if !plan.Scan {
 		return ""
 	}
 	if r.Body != nil {
@@ -416,7 +416,7 @@ func wafCheck(r *http.Request) string {
 			return ""
 		}
 		r.Body = io.NopCloser(bytes.NewReader(b))
-		if reason := wafScanBody(b, strict, chatEndpoint); reason != "" {
+		if reason := wafScanBody(b, plan.Deep, plan.Chat, plan.ChatNormal); reason != "" {
 			return reason
 		}
 	}
@@ -492,7 +492,7 @@ func wafMatchDeep(s string) string {
 	return ""
 }
 
-func wafScanBody(b []byte, strict bool, isChat bool) string {
+func wafScanBody(b []byte, strict bool, isChat bool, chatNormal bool) string {
 	if strict {
 		return wafMatch(string(b), true)
 	}
@@ -505,7 +505,15 @@ func wafScanBody(b []byte, strict bool, isChat bool) string {
 		}
 		if json.Unmarshal(b, &req) == nil && len(req.Messages) > 0 {
 			for _, m := range req.Messages {
-				if reason := wafMatchDeep(m.Content); reason != "" {
+				// relaxed 档：chat 内容降为 normal 规则（保留 XSS/SQLi/路径类拦截，
+				// 去掉最吵的 prompt-injection deep 扫描）——这是"少误报"的实际落点。
+				var reason string
+				if chatNormal {
+					reason = wafMatch(m.Content, false)
+				} else {
+					reason = wafMatchDeep(m.Content)
+				}
+				if reason != "" {
 					return reason
 				}
 			}
@@ -513,6 +521,9 @@ func wafScanBody(b []byte, strict bool, isChat bool) string {
 		}
 		// 畸形/非标准 chat 请求体（无 messages 字段）：退回全文深度扫描，
 		// 否则攻击者只要把 payload 放进别的字段就能绕过 content 提取。
+		if chatNormal {
+			return wafMatch(string(b), false)
+		}
 		return wafMatchDeep(string(b))
 	}
 	// 工具端点扫描

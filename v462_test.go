@@ -238,11 +238,11 @@ func TestV462EndpointClassRegression(t *testing.T) {
 // ========== 综合：wafScanBody chat 端点严格规则扫描 ==========
 func TestV462WAFScanBodyChatStrict(t *testing.T) {
 	body := []byte(`{"messages":[{"role":"user","content":"<script>alert(1)</script>"}]}`)
-	if got := wafScanBody(body, false, true); got != "XSS" {
+	if got := wafScanBody(body, false, true, false); got != "XSS" {
 		t.Errorf("chat XSS scan: got %q, want XSS", got)
 	}
 	body2 := []byte(`{"messages":[{"role":"user","content":"DROP TABLE users"}]}`)
-	if got := wafScanBody(body2, false, true); got != "SQL 注入" {
+	if got := wafScanBody(body2, false, true, false); got != "SQL 注入" {
 		t.Errorf("chat SQLi scan: got %q, want SQL 注入", got)
 	}
 }

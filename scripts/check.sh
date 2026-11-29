@@ -5,8 +5,9 @@
 # 事实表新鲜、规范回归；最后给工作区提示。
 # 任何一项 FAIL 立即退出非零，CI 与本地共用同一份执行体。
 #
-# 用法：bash scripts/check.sh [--fast]
-#   --fast 跳过交叉编译（本地迭代用，提交前不要用）
+# 用法：bash scripts/check.sh [--fast] [--attacks]
+#   --fast     跳过交叉编译（本地迭代用，提交前不要用）
+#   --attacks  额外跑攻击回归集（要起实例、占 18889 端口；发版前必跑）
 
 set -uo pipefail
 
@@ -16,7 +17,13 @@ GOFMT="$(dirname "$GO")/gofmt"
 if [ ! -x "$GOFMT" ]; then GOFMT=gofmt; fi
 
 FAST=0
-[ "${1:-}" = "--fast" ] && FAST=1
+ATTACKS=0
+for arg in "$@"; do
+  case "$arg" in
+    --fast) FAST=1 ;;
+    --attacks) ATTACKS=1 ;;
+  esac
+done
 
 failed=0
 ok()   { printf '  \033[32mPASS\033[0m  %s\n' "$1"; }
@@ -68,6 +75,18 @@ if python3 scripts/spec-check.py --baseline scripts/spec-baseline.txt >/tmp/tsg_
 else
   bad "spec-check 超基线"
   grep -E 'FAIL' /tmp/tsg_spec.log | head -8
+fi
+
+# 6.5) 攻击回归集（可选）：起干净实例跑静态断言，XFAIL 不算失败
+if [ "$ATTACKS" -eq 1 ]; then
+  if bash tests/attacks/suite.sh >/tmp/tsg_attacks.log 2>&1; then
+    ok "攻击回归集（PASS=$(awk -F'PASS=' '/== 结果 ==/{split($2,a," ");print a[1]}' /tmp/tsg_attacks.log)）"
+  else
+    bad "攻击回归集有 FAIL/XPASS：见 /tmp/tsg_attacks.log"
+    grep -E 'FAIL|XPASS' /tmp/tsg_attacks.log | head -8
+  fi
+else
+  echo "  SKIP  攻击回归集（加 --attacks 启用）"
 fi
 
 # 7) 工作区干净（防止漏提交）

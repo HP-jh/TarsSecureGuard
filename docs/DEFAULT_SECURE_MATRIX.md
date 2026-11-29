@@ -1,0 +1,77 @@
+# 默认安全矩阵（v5.5）
+
+> 这份文档回答一个问题：**开箱即用的情况下，哪些保护已经在生效？关掉它需要做什么、会在哪里被提醒？**
+>
+> 竞品的默认值大多相反（PII 脱敏默认关、secret detection 只给企业版）。这份矩阵就是那个"立场"的具体化：默认开、关闭留痕、关闭有告警。
+
+## 1. 判定口径
+
+| 标记 | 含义 |
+|---|---|
+| **强制** | 代码里没有关闭路径，或关闭即违背安全核心（`off` 已废弃） |
+| **默认开** | 首次安装即为开；可显式关闭，关闭后有 doctor 告警或审计 |
+| **默认宽** | 有保护但阈值宽松（如限速 120/window），以可用性优先 |
+| **可配置** | 需要用户按场景选择，默认值取最保守的可用档 |
+
+"关闭需要什么动作"一栏是**实际可执行的配置键**，不是建议。
+
+## 2. 矩阵
+
+| # | 保护项 | 默认值 | 关闭/调整方式 | 关闭后的提醒 | 判定 |
+|---|---|---|---|---|---|
+| 1 | WAF（含路径穿越、双重编码、TRACE 等方法拦截） | 开，`mode=normal` | `security.mode` 只允许 `normal`/`strict`；`off` 已废弃 | 无法关闭；`normal` 下 body 注入覆盖窄 | **强制** |
+| 2 | 审计哈希链（audit v2） | 开 | `security.auditLogEnabled=false` | doctor：`审计日志` WARN「安全事件不落盘」；审计链为空 | **默认开** |
+| 3 | PII 脱敏 | 开，`level=full` | `security.piimaskEnabled=false` 或 `piimaskLevel=basic` | 关闭后响应中的证件/手机/邮箱原样返回；建议配合 doctor | **默认开** |
+| 4 | 蜜罐路由（`/.env`、`/admin.php`、`/wp-login.php`、`/config.json`） | 开（boot 内置路由，带随机蜜令牌 + 延迟） | 需改代码默认表（无配置开关） | 命中即审计 `DYNADEF_HONEYPOT` | **默认开** |
+| 5 | 鉴权面（`/api/*`、`/ws/events`、`/api/mesh/*`、admin） | 全量要求 API Key | 无（除 `/health`、`/metrics` 等白名单） | — | **强制** |
+| 6 | 默认 API Key | `tars-gateway-key` | 首次启动生成 UUID / 手动改 `security.apiKey` | doctor：`默认密钥通道` WARN | **默认宽**（必须换） |
+| 7 | onboarding 接管防护 | 只允许回环 + 密钥格式校验 | 无 | 拒绝即审计 | **强制** |
+| 8 | 安全响应头 | CSP、`X-Frame-Options: DENY`、`nosniff`、HSTS、`Referrer-Policy` | 无 | — | **强制** |
+| 9 | 全局限速 | 120 次/窗口 | v3 扩展段 `rateLimit` | 关闭后无 429 保护 | **默认宽** |
+| 10 | 请求体上限 | `/api/mesh/schedule` 2MB；中间件读 body 1MB | 代码常量 | 超限返回 400 | **强制** |
+| 11 | 密钥值脱敏（日志/审计 detail） | 开（`scrubSecretValues`） | 无 | — | **强制** |
+| 12 | 密钥形状 tripwire（`sk-proj-` 等） | 开 | 代码内置 | 命中即审计并拦截 | **强制** |
+| 13 | MCP 工具定义钉扎 | 开，指纹不符 fail-closed | `/api/admin/mcp/pins/approve` 显式批准 | 未钉扎即拒载 + 审计 | **强制** |
+| 14 | sidecar 模块 SHA-256 钉扎 | 开，未钉扎/不匹配拒载 | 管理员在 config 里确认摘要 | `SIDECAR_LOAD_REJECTED` 审计 | **强制** |
+| 15 | sidecar 最小环境 | 开，只继承 PATH/HOME/TMPDIR | 代码内置 | 网关 API Key 绝不透传 | **强制** |
+| 16 | 智能体受限 shell（六层闸门 + 能力令牌） | 开 | 无（`agent`/`verifier` 角色才可用） | 每步审计，令牌 5 分钟过期 | **强制** |
+| 17 | 审计文件保留期 | 0 = 永久保留 | `audit.retentionDays` | 清理即审计 | **默认开** |
+| 18 | 防火墙策略 | `passive`（只观察不主动封禁） | `security.firewall.policy` | 主动封禁会改系统防火墙，需用户显式选择 | **可配置** |
+| 19 | 出站 SSRF 守卫 | 开（内网地址拒绝） | 代码内置 + 白名单 | 拒绝即审计 | **强制** |
+| 20 | 语义护栏降级 | 引擎缺失时降级到规则并审计 | 无需配置 | 降级产生 `semanticguard` 审计事件 | **强制** |
+| 21 | 安全分档（v5.5） | `balanced`：与 v5.4 行为完全一致 | `security.profile` = balanced / strict / relaxed；`profileOverrides` 按路由类覆盖 | 每次调档写 `SEC_PROFILE_CHANGED` 审计 | **可配置** |
+
+## 3. 三条使用原则（给用户，不是给审计员）
+
+1. **要自由就调档，别关功能。** 觉得 WAF 太吵，先切 `mode=normal`（默认已是），或用 v5.5 的 `challenge` 档让人工确认一次；不要直接把审计或 PII 关掉——那是把事后追溯能力一起关掉。
+2. **关了什么，doctor 会告诉你。** 每次启动的 `doctor` 报表会把"审计关了""还在用默认密钥"列为 WARN，不阻断启动，但持续可见。
+3. **默认密钥必须换。** 这是唯一一个"默认值本身就有风险"的项——`tars-gateway-key` 是为了零配置能跑起来，不是给生产用的。首次启动的 onboarding 会引导生成 UUID。
+
+## 4. 与竞品的默认值对照
+
+| 能力 | TSG 默认 | LiteLLM 默认 | 备注 |
+|---|---|---|---|
+| PII 脱敏 | 开（full） | 需显式配置 guardrail | LiteLLM 的 mask 默认不启用 |
+| 密钥检测 | 开（内置，请求+响应） | 企业版，仅请求侧 | 上游回显的密钥我们也会看出 |
+| 日志脱敏 | 开（写审计前 scrub） | 三个 redaction flag 默认 off | 关着时回调拿全量 prompt |
+| 审计可验证 | 开（哈希链 + 离线验签） | 企业版行政审计日志（不可独立验） | 见 `docs/AUDIT_CHAIN_SPEC.md` |
+| 蜜罐 | 开 | 无 | 我方独有 |
+
+> 这张表不是营销对比，是"默认值差异 = 产品立场差异"的证据。跟进我们的默认值，对手要改的是收费模型。
+
+## 5. 已落地 / 未落地
+
+已落地（v5.5 P0）：
+
+- **按路由类分档**：`security.profile` 三档 + `profileOverrides` 逐类覆盖，GET/POST `/api/admin/security/profile` 看矩阵与调档，变更进审计。
+- **默认零变化**：`balanced` 下 chat 扫 messages（deep）、工具扫参数值、其余端点仅在 `mode=strict` 时扫描——与 v5.4 逐字节一致（单测钉住）。
+- **放宽不等于关**：`relaxed` 下 chat 仍扫 messages，只把规则从 deep 降到 normal；工具参数照扫；仅非 chat 业务端点跳过 body。已实测：base64 夹带 XSS 在 balanced 拦、在 relaxed 不拦，而明文 XSS/SQLi 两档都拦。
+- **优先级明确**：`profile` 显式选择 > `mode`。`mode=strict` 在 balanced 下仍抬到全端点 deep（旧语义保留）；显式 relaxed 可以盖过它，这是用户主动选择。
+
+未落地（P1）：
+
+- `challenge` 档（介于 warn/block，人工确认一次）：把误判代价从"被拦"降到"多点一次"。
+- 影子模式：新规则先 observe 7 天，不进阻断路径。
+- 误报一键放行：TTL 例外 + 到期自动回收 + 全程审计。
+- 误报率门槛：220 条样本 ≤1%，超了只能留在 observe。
+- `/api/search` 等非 chat body 的注入扫描（当前 4 条 XFAIL，见 `tests/attacks/README.md`）。

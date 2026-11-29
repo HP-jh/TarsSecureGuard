@@ -62,6 +62,10 @@ type Config struct {
 		PIIMaskLevel      string      `json:"piimaskLevel"`      // v4.31.0：脱敏强度 full | partial | hash（默认 full）
 		DLPEnabled        *bool       `json:"dlpEnabled"`        // v5.2：工具出站参数 DLP（nil=默认开启）
 		CSP               CSPConfig   `json:"csp"`               // v4.34.0：CSP 策略自动生成与 report-only 模式
+		// v5.5 L1/L4：安全分档（balanced 默认 / strict / relaxed），按路由类可覆盖。
+		// 空值等价于 balanced，保证存量配置行为不变。
+		Profile          string            `json:"profile,omitempty"`
+		ProfileOverrides map[string]string `json:"profileOverrides,omitempty"`
 	} `json:"security"`
 	Users   []User     `json:"users"`   // 多用户 RBAC（空则回退单管理员模式）
 	Tenants TenantsCfg `json:"tenants"` // v3.0.4 多租户配置（user/group/role 三层，见 tenant.go）

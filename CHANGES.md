@@ -1,3 +1,19 @@
+## v5.4.1 / v5.5-P0 (2026-11-29) — 首启默认修复、可验证审计、攻击回归集、安全分档
+
+- **P1 修复（首启默认）**：全新安装首次 `loadConfig` 走不到"读到配置才补默认"的分支，
+  `saveConfig` 把 `auditLogEnabled:false` / `piimaskEnabled:false` 固化进 config.json——审计哈希链从第一秒静默不落盘。
+  现 loadConfig 的 defaults 区显式置 true（显式 false 仍尊重），新增 `configsecurity_test.go` 三段回归；
+  真·全新安装验证 `intact:true`、jsonl 落盘。附带教训：`resolveConfigPath` 会取 exe 父目录配置，多个 `/tmp` 实例共享污染源。
+- **可验证审计**：新增 `docs/AUDIT_CHAIN_SPEC.md`（字段顺序、canonical JSON 转义细则、分日链、锚定边界）；
+  新增独立验签器 `cmd/tsg-audit-verify`（纯标准库，可脱机编译）与单文件离线页 `tools/audit-verify/audit-verify.html`。
+  验签比网关自验更严：额外要求每行逐字节等于规范形，字段注入/键序/空白差异都会被检出。
+- **攻击回归集**：`tests/attacks/suite.sh` 把两轮手工探测固化为 28 条断言（响应头/鉴权面/WAF 先于鉴权/蜜罐/接管/body 注入/体积/限速/头注入/分档/审计链）。
+  引入 XFAIL/XPASS 语义：已登记缺口不阻断交付，但修好后必须翻面，否则红色提醒。
+- **安全分档**：新增 `security.profile`（balanced 默认 / strict / relaxed）与 `profileOverrides`；
+  `balanced` 与 v5.4 行为逐字节一致；`relaxed` 不关 chat 扫描，只把规则从 deep 降到 normal 并跳过非 chat 端点 body；
+  GET/POST `/api/admin/security/profile` 看生效矩阵与调档，变更写 `SEC_PROFILE_CHANGED`。
+- **文档**：`docs/DEFAULT_SECURE_MATRIX.md`（21 项默认值与关闭路径）、`docs/BARRIER_PLAN.md`（壁垒与 Rust 迁移矩阵，含实测数据）。
+
 ## v5.4.0 (2026-11-29) — 小版本：Main 去上帝文件、UI 收敛、Mesh 规格
 
 - **main.go 拆分**：977 行降到 37 行，`main()` 只做子命令分发与启动；装配拆到 `boot.go`、`server.go`、`auth.go`、`middleware_http.go`、`path_guard.go`、`configview.go`、`audit_log.go`、`rate_limit_global.go`、`runtime_globals.go` 等 14 个同包文件。
