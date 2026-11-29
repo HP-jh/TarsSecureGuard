@@ -9,8 +9,8 @@ import (
 )
 
 func TestV470VersionBumped(t *testing.T) {
-	if version != "5.4.4" {
-		t.Fatalf("version expected 5.4.4, got %s", version)
+	if version != "5.5.0" {
+		t.Fatalf("version expected 5.5.0, got %s", version)
 	}
 }
 

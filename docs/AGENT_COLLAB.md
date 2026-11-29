@@ -1,0 +1,119 @@
+# 智能体协作面与"每智能体一台浏览器"（v5.5.0）
+
+状态：**v5.5.0 首版落地**（协作总线 + 委托票据 + 身份登记 + 浏览器会话经纪 + HTTP 面，默认关闭）。
+本文是施工依据与安全论证，不把"计划中的"写成"已有的"。
+
+## 一、为什么这件事是壁垒，而不是附属功能
+
+网关原本的定位是"一台机器上一个守着 AI 的进程"。一旦允许多个智能体互相调用，问题立刻变形：
+
+- 单个 agent 被提示注入，损失是"它自己的权限"；agent 之间能互相调用，损失变成"横向移动"——被注入的 agent 可以借一个可信 agent 的名义去读它本来读不到的东西。
+- 浏览器是最大的串味点。共用一台浏览器 = 共用 cookie、登录态、缓存、下载目录。一个 agent 打开的后台，另一个 agent 可以直接读到。
+- 跨客户端协作（家里一台、办公室一台、云上一台）如果靠"内网就算可信"，那等于把网关降级成路由器。
+
+所以这里的取舍很明确：**网关不做"消息转发器"，做"授权与证据的签发者"**。智能体之间不直连、不共享内存、不共享浏览器 profile；每一次委托都要一张网关签的短票据，票只能越用越窄，且必须进哈希链审计。
+
+## 二、调研结论（只留有用的，不堆材料）
+
+1. **A2A（Agent2Agent）已经给出成熟的"智能体对外协议"形状**：Agent Card 描述身份/技能/鉴权方式，发现走 `/.well-known/agent-card.json`，任务有明确生命周期（submitted/working/input-required/completed/failed/canceled）；安全上不发明私有标准，生产必须 HTTPS，凭据放 HTTP 头不放消息体，认证失败 401、已认证但无权 403；Agent Card 可用 JWS（RFC 7515）+ JCS（RFC 8785）签名防篡改。
+   来源：<https://a2a-protocol.org/v0.2.6/specification/>、<https://agent2agent.info/docs/faq/>
+2. **A2A 的威胁面也被点名**：Agent Card 可能含敏感信息（需访问控制），不要把静态密钥写进卡片；"能力卡质量参差"会直接影响发现与安全姿态。来源：<https://arxiv.org/pdf/2504.16902v1>
+3. **浏览器隔离的正确单位是 browser context，不是窗口**：Playwright 的 context 等价于"全新 profile"，cookie/localStorage/sessionStorage 完全隔离，创建成本毫秒级；官方也明确"不同用户用不同 context"是标准做法。来源：<https://playwright.dev/python/>、<https://playwright.nodejs.cn/dotnet/docs/browser-contexts>
+4. **开源实践也在往"每 agent 一台浏览器 + 默认拒私网"走**：OpenClaw 给 agent 独立 Chromium profile、CDP 控制、并给出"默认阻断私网/内网目标"的 ssrfPolicy；Obscura 把"每 agent 一个零状态会话"当产品定义。来源：<https://cryptoclawdocs.termix.ai/tools/browser>、<https://www.obscura.sh/>
+5. **反面教材同样清楚**：`browser act kind=evaluate` 能在页面里执行任意 JS，提示注入可以借此把浏览器变成任意代码执行面——所以"能评估 JS"必须是可关的开关，而不是默认能力。
+
+结论：**协议不自己发明（对齐 A2A 的 Card/任务形状），隔离不自己写渲染（交给 Playwright/CDP），但授权、票据、审计、默认拒绝必须自己握在网关手里**。这正好是我们能形成壁垒的地方：开源给你组件，不给你"跨 agent 的信任边界"。
+
+## 三、四层结构与数据流
+
+```
+  agent A ──(1) 取票──▶ 网关网关 /api/collab/token
+     │                        │ 签 Delegation（subject/target/skill/深度/TTL≤5min）
+     │◀───────────────────────┘
+     │
+     │ (2) 带票提交委托 /api/collab/delegate {from,to,skill,intent,payload_sha256,nonce,path}
+     ▼
+  ┌───────────── 网关协作总线 ─────────────┐
+  │ 身份锚：agentID ↔ 公钥（enroll，可过期） │
+  │ 能力卡：自签名 + 必须匹配身份锚           │
+  │ 票据：验签 → 主体/目标/技能/深度/TTL      │
+  │ 任务：防重放(nonce)、票据一次性(JTI)、防环 │
+  │ 审计：哈希链，允许也记、拒绝也记           │
+  └────────────────────────────────────────┘
+     │ (3) 只回执，不回正文
+     ▼
+  agent B（自己按本地六层闸门再判一次）
+```
+
+正文不进网关：任务只带 `payload_sha256`。网关是控制面，不是数据面——这既省带宽，也避免"网关被当成透明代理"。
+
+浏览器面：
+
+```
+agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（0700）+ 下载目录
+      ──▶ /api/collab/browser/navigate → 协议/域名白名单/私网/凭据 URL 检查 + 页面配额
+      ──▶ 外部 Chromium/Playwright 用 --user-data-dir=<profile> 启动
+```
+
+## 四、已落地（v5.5.0 代码事实）
+
+| 能力 | 位置 | 关键约束 |
+|---|---|---|
+| 委托票据 + 衰减 | `internal/collab/delegation.go` | ed25519 签名；子票只能缩目标/技能/深度/TTL；`MaxDepth=0` 不得再转 |
+| 协作总线 | `internal/collab/bus.go` | 未登记不能注册；非白名单票据一律拒；nonce 与 JTI 都一次性；拒绝也写审计 |
+| 身份登记 | `internal/collab/enroll.go` | agentID 钉公钥 + 有效期；换钥需管理员显式重登记 |
+| 审计哈希链 | `internal/collab/bus.go` | `VerifyChain()` 离线重算，改一个字段即断链报出序号 |
+| 浏览器会话经纪 | `internal/agentbrowser/broker.go` | 每 agent 独立 profile（0700）；默认拒绝一切导航；私网/回环默认拒；页面/会话配额；TTL 回收 |
+| HTTP 面 | `collab_http.go` | 默认 404（`state/collab-policy.json` 未启用）；写操作要求 admin；异常只回 code 不回内部细节 |
+
+测试：`internal/collab`（票据衰减/冒名/重放/环/审计篡改）、`internal/agentbrowser`（profile 隔离/权限/遍历名/白名单/配额/TTL）、`collab_http_test.go`（端到端：登记→注册→签票→委托→审计→浏览器）。
+
+## 五、威胁模型与对策（这张表是验收口径）
+
+| 威胁 | 现状 | 对策 |
+|---|---|---|
+| 冒名注册（自称某 agent） | 已挡 | 身份锚 enrollment：卡公钥必须等于登记公钥；登记过期即失效 |
+| 转授权放大（一张票滚成全权） | 已挡 | 单调衰减：target/skill 子集、深度 -1、TTL 不增 |
+| 票据长期有效/被偷后长期可用 | 已挡 | TTL ≤ 5 分钟 + JTI 一次性；总线侧再卡上限 |
+| 重放同一任务 | 已挡 | nonce 24h 去重；票据 JTI 复用即拒 |
+| 协作成环 / 无限跳转 | 已挡 | `path` 记录 + 目标重复即拒 + 深度上限 8 |
+| 审计被事后改 | 已挡 | 哈希链逐条 `prev/hash` 重算，返回首个断点 |
+| 跨 agent 浏览器串会话 | 已挡 | 每会话独立 profile + 独立下载目录；启动参数钉死 user-data-dir |
+| 浏览器被指去内网/元数据服务 | 已挡（字面 IP） | 默认拒私网/回环；域名白名单；注意：**域名字符串解析后的私网 IP 尚未做 DNS 级校验**（下一轮） |
+| 提示注入跨 agent 传播 | 部分 | 票据限 target/skill；正文不进网关；但"B 是否把 A 的话当指令"仍要 B 侧做内容分级（下一轮接 semanticguard） |
+| 一人多 agent 的权限叠加 | 待做 | 现在按 agentID 独立授权；缺"同一 owner 的 agent 组"聚合视图与配额（下一轮） |
+| 跨客户端传输 | 待做 | 目前是单网关 HTTP 面；跨客户端走 mesh 已验签的信封（v5.5.1 接） |
+
+## 六、开源结合方式（明确"用谁的、不用谁的"）
+
+- **协议形状对齐 A2A**：`AgentView` 就是精简版 Agent Card（身份/技能/等级/有效期）；任务字段与 A2A Task 同构（id/from/to/skill/intent/deadline/path）。不自研第二套"智能体协议"，也不假装已经是 A2A 的完整实现（流式、push notification、extended card 都还没做）。
+- **浏览器交给 Playwright/CDP**：我们只做"分配 profile + 出口策略 + 配额 + 审计"，渲染与自动化由成熟驱动做。对外暴露 `Session.Args()`，等价于 Playwright `browser.newContext()` 的硬隔离版本。
+- **MCP 工具按 agent 授权**：工具白名单与 `tools_allowlist.go` 已有，下一步把"某 agent 能调哪些 MCP 工具"绑到能力卡技能上，而不是全局开关。
+- **不引入第三方 Go 依赖**：A2A 的 JSON-RPC 形状可以手写（结构简单），不引 SDK；浏览器驱动在外部进程，Go 侧只走 HTTP/CDP，`go.sum` 继续为空。
+
+## 七、路线图（每步可独立验收）
+
+- **v5.5.0（本次）**：总线/票据/身份/审计/浏览器经纪 + HTTP 面 + 默认关闭。
+- **v5.5.1**：跨客户端——把 A2A 风格任务信封接到 `internal/mesh` 的签名信封上，跨机走已有的 Ed25519 + 防重放，不新增协议。
+- **v5.5.2**：浏览器 DNS 级私网校验（解析后再次判定）+ 域名白名单热更新 + 每 agent 下载/流量配额。
+- **v5.6.x**：协作内容的"不可信输入"分级（agent 间消息默认按 untrusted 处理，进 semanticguard）；按技能绑定 MCP 工具；协作审计并入 `tsg-audit-verify` 的日链。
+
+## 八、运维（默认关闭，怎么开）
+
+`state/collab-policy.json`（无密钥，纯策略）：
+
+```json
+{"enabled": true, "allowDomains": ["example.com", "*.docs.example.com"],
+ "allowPrivate": false, "maxSessions": 2, "maxPages": 32, "sessionTTLMinutes": 30}
+```
+
+开启顺序：写策略文件 → 重启网关 → `POST /api/collab/enroll` 钉 agent 公钥 → agent 用自己私钥签 Agent Card 并 `POST /api/collab/register` → `POST /api/collab/token` 取票 → `POST /api/collab/delegate`。
+
+关掉只需把 `enabled` 改 false：协作面立刻 404，票据与已开会话不自动清理（需要重启回收），这一点写清楚，避免"以为关了就干净"。
+
+## 九、已知边界（不许拿它吹牛）
+
+- 单网关内协作已通；跨客户端还是"计划"，没接 mesh。
+- 浏览器只做"策略与分配"，没有内建 Chromium；没装驱动的机器上 open 成功但导航不会真的发生——这是设计（控制面与执行面分离），但文档必须说清。
+- DNS 解析后的私网判定、IPv6 全覆盖、重定向链检查都还没做；当前只挡字面私网 IP 与域名白名单。
+- 票据吊销只有"过期"和"JTI 一次性"，没有主动吊销列表；泄露票据的最坏窗口 = TTL（≤5 分钟）。

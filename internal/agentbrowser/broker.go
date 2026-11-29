@@ -1,0 +1,309 @@
+// Package agentbrowser 是"每个智能体一台自己的浏览器"的会话经纪。
+//
+// 现实里 agent 共用一台浏览器 = 共用 cookie、共用登录态、共用缓存、共用下载目录，
+// 一个被提示注入的 agent 就能读到另一个的会话；浏览器上下文（browser context）
+// 才是隔离单位，不是一个窗口。
+//
+// 这里不做渲染：真正的浏览器由外部 Chromium/Playwright 驱动，本包负责
+//  1. 给每个 smart agent 一个独立 profile 目录（0700，互不可见）；
+//  2. 导航前的出口策略（协议/域名白名单/私网/凭据 URL 一律拒）；
+//  3. 会话与页面配额、TTL，防止"开个浏览器把主机拖死"；
+//  4. 每个动作都可审计（调用方负责落审计，本包只给事实）。
+package agentbrowser
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Policy 是浏览器面的硬策略。AllowDomains 为空表示"不允许任何导航"——默认拒绝。
+type Policy struct {
+	Root         string
+	AllowDomains []string      // 例：example.com、*.example.com
+	AllowPrivate bool          // 是否允许私网/回环（默认 false）
+	MaxSessions  int           // 每 agent 同时会话上限
+	MaxPages     int           // 每会话页面上限
+	SessionTTL   time.Duration // 会话有效期
+	Now          func() time.Time
+}
+
+// Session 是一个智能体的浏览器会话。ProfileDir 是隔离边界：不同会话不共享 cookie。
+type Session struct {
+	ID          string    `json:"id"`
+	Agent       string    `json:"agent"`
+	ProfileDir  string    `json:"profileDir"`
+	DownloadDir string    `json:"downloadDir"`
+	Driver      string    `json:"driver"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Expires     time.Time `json:"expires"`
+	Pages       []string  `json:"pages"`
+	Closed      bool      `json:"closed"`
+}
+
+type Broker struct {
+	p     Policy
+	mu    sync.Mutex
+	sess  map[string]*Session
+	perAA map[string]int
+}
+
+// NewBroker 初始化根目录（0700）。根目录本身不可被普通用户读到，
+// 因为里面装着各 agent 的登录态。
+func NewBroker(p Policy) (*Broker, error) {
+	if p.Root == "" {
+		return nil, errors.New("浏览器根目录不能为空")
+	}
+	if p.MaxSessions <= 0 {
+		p.MaxSessions = 2
+	}
+	if p.MaxPages <= 0 {
+		p.MaxPages = 32
+	}
+	if p.SessionTTL <= 0 {
+		p.SessionTTL = 30 * time.Minute
+	}
+	if p.Now == nil {
+		p.Now = time.Now
+	}
+	if err := os.MkdirAll(p.Root, 0o700); err != nil {
+		return nil, fmt.Errorf("创建浏览器根目录: %w", err)
+	}
+	return &Broker{p: p, sess: map[string]*Session{}, perAA: map[string]int{}}, nil
+}
+
+// Open 为一个智能体开会话。同一 agent 的会话数受 MaxSessions 限制。
+func (b *Broker) Open(agent string) (*Session, error) {
+	key, err := sanitizeAgent(agent)
+	if err != nil {
+		return nil, err
+	}
+	now := b.p.Now()
+	// 先回收过期会话，否则 TTL 只是装饰。
+	b.gcLocked(now)
+
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.perAA[key] >= b.p.MaxSessions {
+		return nil, errors.New("agent " + key + " 已达会话上限 " + strconv.Itoa(b.p.MaxSessions))
+	}
+	id, err := randomID()
+	if err != nil {
+		return nil, err
+	}
+	dir := filepath.Join(b.p.Root, key, id)
+	prof := filepath.Join(dir, "profile")
+	dl := filepath.Join(dir, "downloads")
+	if err := os.MkdirAll(prof, 0o700); err != nil {
+		return nil, fmt.Errorf("创建 profile: %w", err)
+	}
+	if err := os.MkdirAll(dl, 0o700); err != nil {
+		return nil, fmt.Errorf("创建下载目录: %w", err)
+	}
+	s := &Session{
+		ID: id, Agent: key, ProfileDir: prof, DownloadDir: dl,
+		Driver: "cdp-external", CreatedAt: now, Expires: now.Add(b.p.SessionTTL),
+	}
+	b.sess[id] = s
+	b.perAA[key]++
+	return s, nil
+}
+
+// Args 返回给外部 Chromium 的启动参数：每个会话独立的 user-data-dir，
+// 这样 cookie/localStorage/凭据都不跨智能体共享。
+func (s *Session) Args() []string {
+	return []string{
+		"--user-data-dir=" + s.ProfileDir,
+		"--no-first-run",
+		"--no-default-browser-check",
+		"--disable-background-networking",
+		"--disable-sync",
+		"--disable-extensions",
+	}
+}
+
+// Navigate 校验并记录一次导航。真正的页面跳转由外部驱动执行，
+// 这里只做"允许不允许"和配额，保证策略不依赖驱动自觉。
+func (b *Broker) Navigate(sessionID, raw string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s, ok := b.sess[sessionID]
+	if !ok || s.Closed {
+		return errors.New("会话不存在或已关闭")
+	}
+	if b.p.Now().After(s.Expires) {
+		b.closeLocked(s)
+		return errors.New("会话已过期，请重新开启")
+	}
+	if err := CheckURL(b.p, raw); err != nil {
+		return err
+	}
+	if len(s.Pages) >= b.p.MaxPages {
+		return errors.New("会话页面配额已用尽（" + strconv.Itoa(b.p.MaxPages) + "）")
+	}
+	u, _ := url.Parse(raw)
+	s.Pages = append(s.Pages, canonicalURL(u))
+	return nil
+}
+
+// Close 关闭会话。profile 目录保留（取证需要），但会话不再可用。
+func (b *Broker) Close(sessionID string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s, ok := b.sess[sessionID]
+	if !ok {
+		return errors.New("会话不存在")
+	}
+	b.closeLocked(s)
+	return nil
+}
+
+// GC 回收过期会话，返回回收数量。
+func (b *Broker) GC() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	n := 0
+	for _, s := range b.sess {
+		if !s.Closed && b.p.Now().After(s.Expires) {
+			b.closeLocked(s)
+			n++
+		}
+	}
+	return n
+}
+
+// List 返回会话快照（含已关闭），供审计面展示"谁开了几台浏览器"。
+func (b *Broker) List() []Session {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]Session, 0, len(b.sess))
+	for _, s := range b.sess {
+		cp := *s
+		cp.Pages = append([]string(nil), s.Pages...)
+		out = append(out, cp)
+	}
+	return out
+}
+
+func (b *Broker) closeLocked(s *Session) {
+	s.Closed = true
+	if n := b.perAA[s.Agent]; n > 1 {
+		b.perAA[s.Agent] = n - 1
+	} else {
+		delete(b.perAA, s.Agent)
+	}
+}
+
+func (b *Broker) gcLocked(now time.Time) {
+	for _, s := range b.sess {
+		if !s.Closed && now.After(s.Expires) {
+			b.closeLocked(s)
+		}
+	}
+}
+
+// CheckURL 是纯函数版导航策略，便于单测与复用（MCP 工具、shell 包装）。
+func CheckURL(p Policy, raw string) error {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return errors.New("URL 为空")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return errors.New("URL 无法解析")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return errors.New("只允许 http/https，拒绝 " + strconv.Quote(u.Scheme))
+	}
+	if u.User != nil {
+		return errors.New("拒绝含凭据的 URL（user:pass@host）")
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return errors.New("URL 缺少主机名")
+	}
+	if isPrivateHost(host) && !p.AllowPrivate {
+		return errors.New("拒绝私网/回环目标 " + host)
+	}
+	if !domainAllowed(p.AllowDomains, host) {
+		return errors.New("域名不在白名单: " + host)
+	}
+	return nil
+}
+
+func domainAllowed(allow []string, host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	for _, d := range allow {
+		d = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(d)), ".")
+		if d == "" {
+			continue
+		}
+		if strings.HasPrefix(d, "*.") {
+			base := d[2:]
+			if strings.HasSuffix(host, "."+base) && host != base {
+				return true
+			}
+			continue
+		}
+		if host == d {
+			return true
+		}
+	}
+	return false
+}
+
+func isPrivateHost(host string) bool {
+	if host == "localhost" || host == "localhost.localdomain" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
+}
+
+func canonicalURL(u *url.URL) string {
+	cp := *u
+	cp.User = nil
+	cp.Fragment = ""
+	return cp.String()
+}
+
+func sanitizeAgent(agent string) (string, error) {
+	a := strings.TrimSpace(agent)
+	if a == "" {
+		return "", errors.New("智能体标识为空")
+	}
+	if len(a) > 96 {
+		return "", errors.New("智能体标识过长")
+	}
+	for _, ch := range a {
+		ok := ch == ':' || ch == '.' || ch == '_' || ch == '-' ||
+			(ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+		if !ok {
+			return "", errors.New("智能体标识含非法字符 " + strconv.QuoteRune(ch))
+		}
+	}
+	if strings.HasPrefix(a, ".") || strings.Contains(a, "..") {
+		return "", errors.New("智能体标识不得含路径片段")
+	}
+	return a, nil
+}
+
+func randomID() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}

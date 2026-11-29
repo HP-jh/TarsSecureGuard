@@ -34,6 +34,7 @@ func registerRoutes(mux *http.ServeMux) {
 	registerI18nRoutes(mux)
 	registerOAuthRoutes(mux)
 	registerClientRoutes(mux)
+	registerCollabRoutes(mux) // v5.5.0 智能体协作面（默认关闭）
 }
 
 // registerFrontendRoutes：静态前端 / 健康检查 / SSE 事件流 / 状态面板

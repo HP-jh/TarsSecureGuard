@@ -8,6 +8,31 @@
 
 ## [Unreleased]
 
+## [v5.5.0] - 2026-11-30
+
+### Added
+- **智能体协作面（默认关闭）**：新增 `internal/collab`——网关签发短票据（Delegation），智能体凭票互相委托；票据只能单调衰减（目标/技能/深度/TTL 只能收缩），`MaxDepth=0` 不得再转。
+- **身份登记**：`agentID ↔ ed25519 公钥 + 有效期`（enroll）；能力卡除自签名外必须匹配登记公钥，挡住"谁都能自称某人"。
+- **协作总线**：技能发现、任务验收（验签/主体/目标/技能/深度/防环/nonce 与 JTI 一次性/截止时间）、哈希链审计；**拒绝也记**，`VerifyChain()` 可离线重算并报断点序号。
+- **每智能体一台浏览器**：新增 `internal/agentbrowser`——每会话独立 profile（0700）与下载目录、启动参数钉 `--user-data-dir`；导航前过协议/域名白名单/私网/凭据 URL 策略；会话与页面配额、TTL 回收。
+- HTTP 面：`/api/collab/{agents,enroll,register,token,delegate,audit,browser/*}`，默认 404，写操作要求 admin，`state/collab-policy.json` 控制开关与白名单。
+- 文档：`docs/AGENT_COLLAB.md`（四层结构、威胁模型、A2A/Playwright 开源结合方式、路线图）、`docs/adr/0010-agent-collaboration-bus.md`。
+
+### Changed
+- 版本 5.4.4 → 5.5.0（MINOR：新增能力面，不改既有契约）。
+
+### Tests
+- `internal/collab`：票据衰减（扩目标/扩技能/延长 TTL 全被拒）、叶子票不可再转、冒名注册被身份锚挡、nonce 与 JTI 重放、越权目标、无票据、审计篡改检出（seq=1）、非法 agent 标识。
+- `internal/agentbrowser`：不同 agent 不同 profile、0700 权限、路径遍历名拒绝、白名单/裸域/文件协议/凭据 URL/私网拒绝、页面与 TTL 配额。
+- `collab_http_test.go`：默认 404、错误 API Key 401、登记→注册→签票→委托→审计 intact→浏览器导航放行的端到端链路。
+- `bash scripts/check.sh` 全 PASS；spec 四项指标不增。
+
+### Research
+- A2A：Agent Card + 任务生命周期 + 标准鉴权（HTTPS、401/403、凭据放头不放体）；Agent Card 可 JWS+JCS 签名。https://a2a-protocol.org/v0.2.6/specification/ ；https://agent2agent.info/docs/faq/
+- A2A 安全论文：Agent Card 含敏感信息需访问控制，能力卡质量参差影响发现与安全姿态。https://arxiv.org/pdf/2504.16902v1
+- Playwright：browser context ≈ 全新 profile，cookie/storage 完全隔离，是"不同用户"隔离的标准单位。https://playwright.dev/python/ ；https://playwright.nodejs.cn/dotnet/docs/browser-contexts
+- 开源实践：OpenClaw 每 agent 独立 Chromium profile + CDP + 默认拒私网 ssrfPolicy；Obscura 以"每 agent 零状态会话"为产品定义。https://cryptoclawdocs.termix.ai/tools/browser ；https://www.obscura.sh/
+
 ## [v5.4.4] - 2026-11-30
 
 ### Added
