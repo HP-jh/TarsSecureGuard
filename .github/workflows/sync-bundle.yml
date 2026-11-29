@@ -24,8 +24,8 @@ jobs:
           if [ ${#parts[@]} -gt 0 ]; then
             cat "${parts[@]}" | base64 -d > /tmp/tsg.bundle
           else
-            url="$(cat .sync/url.txt)"
-            curl --connect-timeout 10 --max-time 60 -fsSL "$url" -o /tmp/tsg.bundle
+            url="$(cat .sync/url.txt | tr -d '\\r\\n')"
+            curl --connect-timeout 10 --max-time 120 --retry 3 --retry-delay 2 -A 'Mozilla/5.0 (compatible; TSG-Sync/1.0)' -fsSL "$url" -o /tmp/tsg.bundle
           fi
           git fetch /tmp/tsg.bundle refs/heads/main:refs/remotes/bundle/main
           git reset --hard refs/remotes/bundle/main
