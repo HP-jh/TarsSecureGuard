@@ -29,6 +29,7 @@ var agentShell *shell.Shell
 
 func initAgentShell() {
 	agentShell = shell.New(platformHost{}, kbAdapter{maxLevel: levelForRole("")}, version)
+	initAgentShellDrift(agentShell)
 }
 
 // levelForRole 把角色映射到知识库可读上限。未知角色按最低处理（fail-closed）。
@@ -295,6 +296,7 @@ func handleAgentShell(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	shell.NoteDrift(caller, req.Cmd, d.Command) // v5.5：网关用 Preflight+Execute，需显式记账
 	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "cmd": req.Cmd, "out": out, "trail": d.Trail})
 }
 

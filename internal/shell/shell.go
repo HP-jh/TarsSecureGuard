@@ -126,6 +126,7 @@ func (sh *Shell) Run(c Caller, cmd string, args []string, intent string) (interf
 	if err != nil {
 		return nil, err
 	}
+	NoteDrift(c, cmd, d.Command) // v5.5：只在放行且执行成功后记录行为分布
 	return out, nil
 }
 

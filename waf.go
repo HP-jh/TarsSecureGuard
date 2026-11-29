@@ -235,6 +235,142 @@ func wafMatchRaw(s string, strict bool) string {
 	return ""
 }
 
+// ===================== v5.5：非 chat 端点的字段级 body 扫描 =====================
+//
+// 背景：非 chat 端点在 balanced 下完全不看 body，导致 /api/search 的
+// {"q":"' OR 1=1 --"} 一路放行（v5.5 P0 攻击回归集里 4 条 XFAIL 就是这个）。
+// 但"全量正则扫整个 body"不可取：成本按字节涨，误报按内容涨。
+//
+// 折中：只扫"名字看起来就有攻击面"的字段（q/query/sql/cmd/path/url/expr...），
+// 只跑确定性攻击规则（路径穿越/命令注入/SQL 注入/XSS 四条，
+// 不含 PromptInjection/PII——那两类在搜索词上误报率高），
+// 单值 8KB 上限、最多 64 个字段。成本按"可疑字段数"付，不按"body 字节"付。
+
+// wafFieldRuleNames 字段扫描参与规则：与 URL 层同一组确定性特征。
+var wafFieldRuleNames = wafURLRuleNames
+
+// wafFieldExtraShell 字段层扩展：分号/&& 串接的常见 shell 命令。
+//
+// 为什么不并进全局 wafRules：全局规则也跑在聊天正文上，而聊天里讨论代码
+// 出现 "; cat file" 完全正常，合并会大面积误杀代码问答。
+// 字段名本身就是 cmd/query/path 时，这种串接是高信号，值得单独一条。
+// wafFieldExtraSSTI 字段层 SSTI 探针：模板表达式里的算术/属性访问。
+// 刻意收窄——只匹配 {{...*...}} 这类"算一下"的探针和 ${a.b} 属性链，
+// 不匹配 "jinja {{ variable }} 怎么写" 这种正常文档查询。
+var wafFieldExtraSSTI = regexp.MustCompile(`\{\{[^}]{0,40}[*+][^}]{0,40}\}\}|\$\{[^}]{0,60}\.[^}]{0,60}\}|\$\{\s*\d+\s*[*+]\s*\d+\s*\}`)
+
+var wafFieldExtraShell = regexp.MustCompile("(?i)(;|&&)\\s*(cat|ls|id|whoami|uname|head|tail|env|base64|nc|python3?|perl|php|chmod|chown|wget|curl|kill|ps|ss|netstat)\\b")
+
+// wafSuspiciousKey 字段名归一化后命中即视为可疑。
+var wafSuspiciousKey = map[string]bool{
+	"q": true, "query": true, "search": true, "keyword": true, "term": true,
+	"sql": true, "cmd": true, "command": true, "exec": true,
+	"path": true, "file": true, "filename": true, "url": true, "uri": true, "href": true,
+	"expr": true, "expression": true, "code": true, "input": true,
+	"payload": true, "filter": true, "where": true, "template": true,
+}
+
+const (
+	wafFieldMaxValue = 8192      // 单值扫描上限，超出部分不扫（足够覆盖真实攻击特征，防 cost 攻击）
+	wafFieldMaxCount = 64        // 单请求最多扫多少个可疑字段
+	wafFieldBodyMax  = 256 << 10 // body 超过 256KB 不做字段解析（避免大 JSON 解析开销）
+)
+
+// wafMatchFieldValue 匹配单个字段值：全角归一 + HTML 实体反转义 + 四条确定性规则。
+func wafMatchFieldValue(v string) string {
+	if v == "" {
+		return ""
+	}
+	if len(v) > wafFieldMaxValue {
+		v = v[:wafFieldMaxValue]
+	}
+	if f := foldFullWidth(v); f != v {
+		v = f
+	}
+	if hit := wafMatchURL(v); hit != "" {
+		return hit
+	}
+	if wafFieldExtraShell.MatchString(v) {
+		return "命令注入"
+	}
+	if wafFieldExtraSSTI.MatchString(v) {
+		return "模板注入"
+	}
+	return ""
+}
+
+// wafScanFields 解析 JSON 或 form 编码体，只扫可疑键字符串值。
+// 解析失败/非结构化/超限 → 返回空（不阻断），由调用方的严格档兜底。
+func wafScanFields(b []byte, contentType string) string {
+	if len(b) == 0 || len(b) > wafFieldBodyMax {
+		return ""
+	}
+	ct := strings.ToLower(contentType)
+	switch {
+	case strings.Contains(ct, "application/json") || (len(b) > 0 && b[0] == '{'):
+		return wafScanJSONFields(b)
+	case strings.Contains(ct, "application/x-www-form-urlencoded"):
+		return wafScanFormFields(string(b))
+	default:
+		return ""
+	}
+}
+
+func wafScanJSONFields(b []byte) string {
+	var m map[string]interface{}
+	if json.Unmarshal(b, &m) != nil {
+		return ""
+	}
+	count := 0
+	var walk func(prefix string, mp map[string]interface{}) string
+	walk = func(prefix string, mp map[string]interface{}) string {
+		for k, v := range mp {
+			key := strings.ToLower(k)
+			switch val := v.(type) {
+			case string:
+				if wafSuspiciousKey[key] {
+					if count >= wafFieldMaxCount {
+						return ""
+					}
+					count++
+					if hit := wafMatchFieldValue(val); hit != "" {
+						return "字段 " + prefix + k + ": " + hit
+					}
+				}
+			case map[string]interface{}:
+				if hit := walk(prefix+k+".", val); hit != "" {
+					return hit
+				}
+			}
+		}
+		return ""
+	}
+	return walk("", m)
+}
+
+func wafScanFormFields(s string) string {
+	vals, err := url.ParseQuery(s)
+	if err != nil {
+		return ""
+	}
+	count := 0
+	for k, vs := range vals {
+		if !wafSuspiciousKey[strings.ToLower(k)] {
+			continue
+		}
+		for _, v := range vs {
+			if count >= wafFieldMaxCount {
+				return ""
+			}
+			count++
+			if hit := wafMatchFieldValue(v); hit != "" {
+				return "字段 " + k + ": " + hit
+			}
+		}
+	}
+	return ""
+}
+
 // ===================== 新增检测规则（v1.0.2 功能强化） =====================
 
 // scannerUABlacklist：常见扫描器 / 渗透工具的 User-Agent 特征（小写子串匹配）
@@ -403,7 +539,7 @@ func wafCheck(r *http.Request) string {
 	//    balanced（默认）保持 v5.4 行为：chat 扫 messages、工具扫参数值、
 	//    其余端点仅在 mode=strict 时全文扫描；strict/relaxed 见 secprofile.go。
 	plan := secScanPlan(r.URL.Path)
-	if !plan.Scan {
+	if !plan.Scan && !plan.Fields {
 		return ""
 	}
 	if r.Body != nil {
@@ -416,8 +552,14 @@ func wafCheck(r *http.Request) string {
 			return ""
 		}
 		r.Body = io.NopCloser(bytes.NewReader(b))
-		if reason := wafScanBody(b, plan.Deep, plan.Chat, plan.ChatNormal); reason != "" {
-			return reason
+		if plan.Scan {
+			if reason := wafScanBody(b, plan.Deep, plan.Chat, plan.ChatNormal); reason != "" {
+				return reason
+			}
+		} else if plan.Fields {
+			if reason := wafScanFields(b, r.Header.Get("Content-Type")); reason != "" {
+				return reason
+			}
 		}
 	}
 	return ""

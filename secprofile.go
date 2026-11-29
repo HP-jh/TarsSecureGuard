@@ -52,6 +52,7 @@ type secPlan struct {
 	Deep       bool
 	Chat       bool
 	ChatNormal bool // chat 内容用 normal 规则（relaxed 专用）
+	Fields     bool // 只扫可疑字段（非 chat 端点，balanced 下覆盖 /api/search 等）
 }
 
 // secProfileName 读取当前 profile；空值/未知值一律回落到 balanced（默认不变）。
@@ -139,6 +140,10 @@ func secPlanFor(class, profile, mode string, overrides map[string]string) secPla
 		return secPlan{Scan: true, Chat: true}
 	case secClassTools:
 		return secPlan{Scan: true}
+	case secClassSearch, secClassOther:
+		// 字段级扫描：只扫可疑键 + 确定性规则，成本按字段数付。
+		// admin 不放进来：管理面 body 里合法地址/路径多，误伤代价高，且已有鉴权。
+		return secPlan{Fields: true}
 	default:
 		return secPlan{Scan: false}
 	}
@@ -158,8 +163,10 @@ func handleSecProfile(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSON(w, secProfileSnapshot())
 	case http.MethodPost:
 		var body struct {
-			Profile   string            `json:"profile"`
-			Overrides map[string]string `json:"overrides"`
+			Profile      string            `json:"profile"`
+			Overrides    map[string]string `json:"overrides"`
+			Challenge    *bool             `json:"challenge,omitempty"`
+			ShadowFields *bool             `json:"shadowFields,omitempty"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "JSON 无效"})
@@ -182,6 +189,12 @@ func handleSecProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.Overrides != nil {
 			cfg.Security.ProfileOverrides = body.Overrides
+		}
+		if body.Challenge != nil {
+			cfg.Security.ChallengeEnabled = body.Challenge
+		}
+		if body.ShadowFields != nil {
+			cfg.Security.ShadowFields = body.ShadowFields
 		}
 		cfgMu.Unlock()
 		if err := saveConfigChecked(); err != nil {
@@ -218,6 +231,8 @@ func secProfileSnapshot() map[string]interface{} {
 	for _, c := range classes {
 		p := secPlanFor(c, profile, mode, ov)
 		switch {
+		case p.Fields:
+			matrix[c] = "fields"
 		case !p.Scan:
 			matrix[c] = "off"
 		case p.Deep:
@@ -235,6 +250,8 @@ func secProfileSnapshot() map[string]interface{} {
 		"mode":      mode,
 		"overrides": ov,
 		"matrix":    matrix,
+		"challenge": challengeEnabled(),
+		"shadow":    shadowFieldsEnabled(),
 	}
 }
 

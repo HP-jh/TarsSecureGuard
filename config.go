@@ -64,6 +64,10 @@ type Config struct {
 		CSP               CSPConfig   `json:"csp"`               // v4.34.0：CSP 策略自动生成与 report-only 模式
 		// v5.5 L1/L4：安全分档（balanced 默认 / strict / relaxed），按路由类可覆盖。
 		// 空值等价于 balanced，保证存量配置行为不变。
+		// v5.5：中信号命中走"人工确认一次"（nil=开启）。关掉即回到字段命中直接 403。
+		ChallengeEnabled *bool `json:"challengeEnabled,omitempty"`
+		// v5.5 L0：字段层影子模式（nil=关）。开启后中信号命中只记录不阻断，用于规则灰度。
+		ShadowFields     *bool             `json:"shadowFields,omitempty"`
 		Profile          string            `json:"profile,omitempty"`
 		ProfileOverrides map[string]string `json:"profileOverrides,omitempty"`
 	} `json:"security"`

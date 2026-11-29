@@ -35,7 +35,7 @@ bash tests/attacks/suite.sh --keep   # 保留实例目录与日志，失败排�
 | WAF 先于鉴权 | 双重编码路径穿越、TRACE、穿越查询串 |
 | 蜜罐 | `/.env`、`/wp-login.php` 返回假数据且业务 handler 未执行 |
 | 接管防护 | onboarding 弱格式 key 被拒 |
-| 请求体注入 | SQLi / XSS / SSTI / 命令注入（**XFAIL：非 chat body 覆盖窄**） |
+| 请求体注入 | SQLi / XSS / SSTI / 命令注入 → 可疑字段逐字段扫描拦截 |
 | 体积边界 | 4MB body 被 2MB 上限拒绝 |
 | 限速 | 40 连发观察 429（INFO） |
 | 头注入 | CRLF 头不触发 5xx |
@@ -44,6 +44,7 @@ bash tests/attacks/suite.sh --keep   # 保留实例目录与日志，失败排�
 
 ## 加用例的三条规矩
 
+0. **字段级扫描的边界要记住**：只扫可疑键（`q/query/cmd/path/...`）+ 确定性规则；`{"name":"' OR 1=1"}` 这类非可疑键不扫，是取舍不是漏洞。
 1. **一条规则配一条良性反例**：新增 `block` 规则时，必须有"正常业务不该被拦"的用例，否则误杀没人发现。
 2. **不写"预期通过"的空断言**：拿不准的写成 `INFO` 或 `SKIP`，别用宽松正则假装通过。
 3. **XFAIL 要写清缺口和翻面条件**：注释里说明"现状为什么没拦、修好后这里会 XPASS"。

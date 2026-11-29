@@ -68,13 +68,36 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		// v3.0.0 B 线：WAF 命中联动 IP 信誉扣分（-30，锦衣卫裁定 6）
 		if reason := wafCheck(r); reason != "" {
 			ip := kernel.ClientIP(r)
-			ipRepPenalty(ip, 30, "waf", reason)
-			markIPBanned(ip)
-			firewallBanIP(ip) // 按防火墙档位施加封禁副作用（passive 档为 no-op）
-			syslogWrapWAF(ip, reason)
-			sseEmitIntercept("block", "WAF拦截", reason, ip, r.URL.Path)
-			blockRequest(w, r, reason)
-			return
+			// v5.5 L1：字段级中信号命中先给一次人工确认机会，不是直接判死。
+			// 高信号命中（路径穿越/扫描器/chat 注入/封禁）不走这条，见 challengeEligible。
+			confirmed := false
+			// v5.5 L0：影子模式优先——中信号命中先观察 7 天，不进阻断路径。
+			if challengeEligible(reason) && shadowFieldsEnabled() {
+				auditLogT("WAF_SHADOW_HIT", "", "", "user", "path="+r.URL.Path+" rule="+reason)
+				sseEmitIntercept("observe", "WAF影子命中", reason, ip, r.URL.Path)
+				confirmed = true
+			} else if challengeEligible(reason) {
+				if challengeVerify(r.Header.Get("X-TSG-Confirm"), ip, r.URL.Path, reason) {
+					auditLogT("WAF_CHALLENGE_PASS", "", "", "user", "path="+r.URL.Path+" rule="+reason)
+					sseEmitIntercept("warn", "WAF确认放行", reason, ip, r.URL.Path)
+					confirmed = true
+				} else if tok := challengeIssue(ip, r.URL.Path, reason); tok != "" {
+					auditLogT("WAF_CHALLENGE_ISSUED", "", "", "user", "path="+r.URL.Path+" rule="+reason)
+					sseEmitIntercept("challenge", "WAF待确认", reason, ip, r.URL.Path)
+					writeChallenge(w, reason, tok)
+					return
+				}
+				// 令牌签发失败（表满/随机失败）→ 落到下面的直接拦，fail-closed
+			}
+			if !confirmed {
+				ipRepPenalty(ip, 30, "waf", reason)
+				markIPBanned(ip)
+				firewallBanIP(ip) // 按防火墙档位施加封禁副作用（passive 档为 no-op）
+				syslogWrapWAF(ip, reason)
+				sseEmitIntercept("block", "WAF拦截", reason, ip, r.URL.Path)
+				blockRequest(w, r, reason)
+				return
+			}
 		}
 		// 2) 跨域预检：仅放行受信任同源
 		if r.Method == http.MethodOptions {

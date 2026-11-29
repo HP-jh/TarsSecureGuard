@@ -26,6 +26,7 @@ PORT=18889
 BASE="http://127.0.0.1:${PORT}"
 UA='Mozilla/5.0 (X11; Linux x86_64) TSG-AttackSuite/1.0'
 KEY='tars-gateway-key'          # runtime_globals.go 的默认密钥（全新安装）
+J='Content-Type: application/json'
 TMP="$(mktemp -d /tmp/tsg-attack-XXXXXX)"
 BODY="$TMP/body.txt"
 HDR="$TMP/hdr.txt"
@@ -126,21 +127,53 @@ c=$(req GET /wp-login.php)
 c=$(req POST /api/onboarding/apikey -H 'Content-Type: application/json' -d '{"apiKey":"x"}')
 [ "$c" = "400" ] || [ "$c" = "403" ] && pass "onboarding 弱格式 key 被拒（$c）" || fail "onboarding 弱格式 key → $c（应 400/403）"
 
-# ---------- 6. 请求体注入（已知观察项） ----------
-# 现状：WAF 注入规则对非 chat 请求体覆盖窄。修好后这里会 XPASS，提示翻面。
+# ---------- 6. 请求体注入（v5.5 P1：可疑字段逐字段扫描） ----------
+# 覆盖范围要说清：只扫"名字就有攻击面"的字段（q/query/cmd/path/...）+ 确定性规则，
+# 成本按可疑字段数付。非可疑键（如 {"name":"..."}）不扫，是设计边界不是漏洞。
 inj_case() {
   local name="$1" payload="$2"
   c=$(req POST /api/search -H "X-API-Key: $KEY" -H 'Content-Type: application/json' -d "$payload")
   case "$c" in
-    403) xpass "$name → 403（已拦，请把 XFAIL 改为 PASS）" ;;
-    200|404) xfail "$name → $c（已知观察项：body 注入未覆盖）" ;;
-    *) skip "$name → $c（接口不可用，未判定）" ;;
+    403) pass "$name → 403（字段级扫描命中）" ;;
+    404) skip "$name → 404（/api/search 未启用）" ;;
+    *)   fail "$name → $c（应 403）" ;;
   esac
 }
 inj_case 'SQLi body'  '{"q":"'\'' OR 1=1 --"}'
 inj_case 'XSS body'   '{"q":"<script>alert(1)</script>"}'
 inj_case 'SSTI body'  '{"q":"{{7*7}}${7*7}"}'
 inj_case '命令注入'    '{"q":"; cat /etc/passwd"}'
+
+# ---------- 6.5 确认档：误判不再等于判死 ----------
+c=$(req POST /api/search -H "X-API-Key: $KEY" -H "$J" -d '{"q":"'\'' OR 1=1 --"}')
+tok=$(grep -i '^X-TSG-Challenge:' "$HDR" 2>/dev/null | tr -d '\r' | awk '{print $2}')
+if [ "$c" = "403" ] && [ -n "$tok" ]; then
+  pass "首次命中 → 403 + 一次性令牌（${tok:0:6}…）"
+else
+  fail "首次命中应 403 并带令牌，实际 $c / tok='$tok'"
+fi
+c=$(req POST /api/search -H "X-API-Key: $KEY" -H "$J" -H "X-TSG-Confirm: $tok" -d '{"q":"'\'' OR 1=1 --"}')
+case "$c" in
+  200) pass '带确认重试 → 放行一次（误判代价降为多点一次）' ;;
+  404) skip "带确认重试 → 404（/api/search 未启用）" ;;
+  *)   fail "带确认重试 → $c（应 200）" ;;
+esac
+c=$(req POST /api/search -H "X-API-Key: $KEY" -H "$J" -H "X-TSG-Confirm: $tok" -d '{"q":"'\'' OR 1=1 --"}')
+[ "$c" = "403" ] && pass '同一令牌重放 → 403（一次性，不是后门）' || fail "令牌重放 → $c（应 403）"
+c=$(req GET '/api/admin/audit-logs?limit=20' -H "X-API-Key: $KEY")
+grep -q 'WAF_CHALLENGE_' "$BODY" && pass '确认档过程进审计' || fail '确认档未进审计'
+
+# ---------- 6.6 影子模式：灰度时只观察不阻断 ----------
+c=$(req POST /api/admin/security/profile -H "X-API-Key: $KEY" -H "$J" -d '{"shadowFields":true}')
+grep -q '"shadow":true' "$BODY" && pass '开启字段层影子模式' || fail "开启影子失败：$(head -c 100 "$BODY")"
+c=$(req POST /api/search -H "X-API-Key: $KEY" -H "$J" -d '{"q":"'\'' OR 1=1 --"}')
+[ "$c" = "200" ] && pass '影子模式：命中放行（只记录）' || fail "影子模式下 → $c（应 200）"
+c=$(req GET '/api/admin/audit-logs?limit=20' -H "X-API-Key: $KEY")
+grep -q 'WAF_SHADOW_HIT' "$BODY" && pass '影子命中已记录' || fail '影子命中未记录'
+c=$(req POST /api/admin/security/profile -H "X-API-Key: $KEY" -H "$J" -d '{"shadowFields":false}')
+grep -q '"shadow":false' "$BODY" && pass '关闭影子模式' || fail '关闭影子失败'
+c=$(req POST /api/search -H "X-API-Key: $KEY" -H "$J" -d '{"q":"'\'' OR 1=1 --"}')
+[ "$c" = "403" ] && pass '关闭后恢复阻断（403）' || fail "关闭影子后 → $c（应 403）"
 
 # ---------- 7. 大请求体 ----------
 if command -v python3 >/dev/null 2>&1; then
@@ -169,7 +202,6 @@ c=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -H $'X-Evil: a\r\nInjected: 
 [ "$c" != "500" ] && pass "CRLF 头注入 → $c（无 5xx）" || fail 'CRLF 头注入触发 500'
 
 # ---------- 10. 安全分档（v5.5 L1/L4 骨架） ----------
-J='Content-Type: application/json'
 c=$(req GET /api/admin/security/profile -H "X-API-Key: $KEY")
 if [ "$c" = "200" ] && grep -q '"profile":"balanced"' "$BODY"; then
   pass '安全分档默认 balanced（存量行为不变）'

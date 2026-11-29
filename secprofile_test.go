@@ -34,10 +34,15 @@ func TestSecPlanBalancedKeepsLegacy(t *testing.T) {
 	if p := secPlanFor(secClassTools, secProfileBalanced, "normal", nil); !p.Scan || p.Chat || p.Deep {
 		t.Fatalf("tools 应为参数值扫描，实际 %+v", p)
 	}
-	for _, c := range []string{secClassSearch, secClassAdmin, secClassOther} {
-		if p := secPlanFor(c, secProfileBalanced, "normal", nil); p.Scan {
-			t.Fatalf("%s 在 balanced+normal 下不应扫描 body，实际 %+v", c, p)
+	// search/other 在 balanced 下走"只扫可疑字段"，不是完全不看 body
+	for _, c := range []string{secClassSearch, secClassOther} {
+		if p := secPlanFor(c, secProfileBalanced, "normal", nil); p.Scan || !p.Fields {
+			t.Fatalf("%s 在 balanced+normal 下应为字段级扫描，实际 %+v", c, p)
 		}
+	}
+	// admin 保持不动：合法路径/地址多，误伤代价高
+	if p := secPlanFor(secClassAdmin, secProfileBalanced, "normal", nil); p.Scan || p.Fields {
+		t.Fatalf("admin 不应做 body 扫描，实际 %+v", p)
 	}
 }
 
@@ -61,8 +66,8 @@ func TestSecPlanRelaxedNeverDropsChat(t *testing.T) {
 		t.Fatalf("relaxed 下工具参数仍必须扫，实际 %+v", p)
 	}
 	// 其余端点跳过 body（但 URL/头/方法检查仍在，wafCheck 的前 6 步不受影响）
-	if p := secPlanFor(secClassSearch, secProfileRelaxed, "normal", nil); p.Scan {
-		t.Fatalf("relaxed 下 search 应跳过 body，实际 %+v", p)
+	if p := secPlanFor(secClassSearch, secProfileRelaxed, "normal", nil); p.Scan || p.Fields {
+		t.Fatalf("relaxed 下 search 应完全跳过 body，实际 %+v", p)
 	}
 	// profile 显式选择优先于 mode=strict
 	if p := secPlanFor(secClassSearch, secProfileRelaxed, "strict", nil); p.Scan {
