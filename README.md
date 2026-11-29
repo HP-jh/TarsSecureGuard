@@ -18,7 +18,7 @@
 全部塞进一个 <b>10 MB、零第三方依赖</b>的单文件里。
 </p>
 
-<img alt="Version" src="https://img.shields.io/badge/version-5.4.2-success">
+<img alt="Version" src="https://img.shields.io/badge/version-5.4.3-success">
 <img alt="Go" src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">

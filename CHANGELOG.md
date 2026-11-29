@@ -8,6 +8,27 @@
 
 ## [Unreleased]
 
+## [v5.4.3] - 2026-11-30
+
+### Added
+- `posture` 新增 `-envscan`（配 `-env-uid`）：把 agent 进程环境变量密钥形状扫描的结果并入**同一份**已签名报告，新增 `env_scan` 字段与 `ENV_SECRET_EXPOSED` 结论。之前 envscan 只能单独跑，谁去跑、跑了没人看、也进不了审计证据链。
+
+### Changed
+- 命中时自动移除 `BASELINE_OK`（"未发现高风险项"），避免同一份报告既说高风险又说一切正常、自相矛盾。
+- 变量名列表超过 8 个截断并注明总数，报告不会因为几十个变量名膨胀；仍只有名字，没有值。
+- 一个进程都没扫到时**不写入** `env_scan`，不把"没扫到"包装成"干净基线"。
+
+### Tests
+- 新增 3 条单测：命中并入报告并清掉 BASELINE_OK、干净扫描只留证据不产生结论、扫描为空的拒绝写入、变量名超过 8 个的截断与总数标注。
+- `bash scripts/check.sh` 全 PASS；spec 指标（ERR-WRAP/FMT-PRINT/CTX-BG/TEST-VM）不增。
+
+### Research
+- `proc(5)`：`hidepid` 默认 0，"everybody may access all /proc/pid directories"，同一台机上别的进程 `environ` 默认可读——这正是本机实测 27 进程命中 18 的现实基础，也说明"默认配置下密钥进 env 就是可被读取的"。（https://man7.org/linux/man-pages/man5/proc.5.html）
+- `proc_pid_environ(5)`：该文件访问受 `PTRACE_MODE_READ_FSCREDS` 检查约束，跨 UID/跨权限边界时读不到——这解释了为什么非 root 扫描必须用 `notes` 标注覆盖范围，而不是报告"全部干净"。（https://man7.org/linux/man-pages/man5/proc_pid_environ.5.html）
+
+### Docs
+- `docs/HOST_GUARD.md` 补"把扫描并进 posture"的用法与设计取舍。
+
 ## [v5.4.2] - 2026-11-30
 
 ### Added

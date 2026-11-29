@@ -44,7 +44,7 @@ func main() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `tsg-hostguard —— 宿主防火墙姿态证据
 
-  posture  [-out report.json] [-key id_ed25519] [-agent-uid N] [-agent-path PATH]
+  posture  [-out report.json] [-key id_ed25519] [-agent-uid N] [-agent-path PATH] [-envscan] [-env-uid N]
   verify   -file report.json [-sig report.json.sig] -pub id_ed25519.pub
   canary   [-target host:port] [-expect block|allow] [-timeout 3s]
   plan     [-uid N] [-allow-port 3128,8080] [-allow-dns]
@@ -63,6 +63,8 @@ func cmdPosture(args []string) {
 	key := fs.String("key", "", "Ed25519 私钥路径（给出则生成 .sig）")
 	uid := fs.Int("agent-uid", -1, "agent 专用 UID（Linux），用于判断是否 root 运行")
 	path := fs.String("agent-path", "", "agent 二进制路径（记录到报告）")
+	envScan := fs.Bool("envscan", false, "同时扫 agent 进程的环境变量密钥形状，并入已签名报告（仅 Linux）")
+	envUID := fs.Int("env-uid", -1, "环境变量扫描的目标 UID（默认跟随 agent-uid / 当前 uid；-1 表示全部可见进程）")
 	fs.Parse(args)
 
 	user := ""
@@ -78,6 +80,21 @@ func cmdPosture(args []string) {
 	r, err := hostguard.Collect(scope)
 	if err != nil {
 		fatal(err)
+	}
+	if *envScan {
+		scanUID := *envUID
+		if scanUID < 0 && *uid < 0 && runtime.GOOS == "linux" {
+			scanUID = os.Getuid()
+		}
+		if scanUID < 0 && *uid >= 0 {
+			scanUID = *uid
+		}
+		es, err := hostguard.ScanAgentEnv(scanUID, *path)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "警告: envscan 跳过（%v）\n", err)
+		} else {
+			hostguard.AttachEnvScan(&r, es)
+		}
 	}
 
 	if *out == "" {

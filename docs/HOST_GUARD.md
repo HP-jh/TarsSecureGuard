@@ -72,6 +72,20 @@ powershell -NoProfile -File scripts/hostguard-windows.ps1 -Mode Undo
 - 匹配口径：`TOKEN / SECRET / PASSWORD / CREDENTIAL / *_API_KEY / *_ACCESS_KEY / *_PRIVATE_KEY / *_KEY` 等；`SSH_PUBLIC_KEY`、`KEYBOARD_LAYOUT` 这类公开值/无关名不误报。
 - 边界：别的 UID 的进程在非 root 下读不到，报告用 `notes` 说明"只覆盖可读进程"，不把读不到当成干净；Windows 侧需要 PEB/Token 读取，列为后续项。
 
+### 并进 posture 报告（v5.4.3）
+
+`tsg-hostguard posture -key id_ed25519 -envscan [-env-uid N] [-agent-path PATH] -out report.json`
+
+单独跑 `envscan` 有个现实问题：谁去跑？跑了谁看？进不进审计证据？所以现在把扫描结果并进 posture 那一份正在被签名的报告：
+
+- 新增 `env_scan` 字段（UID、扫描进程数、命中进程、`notes`），**仍然只有变量名**；
+- 命中即追加 `ENV_SECRET_EXPOSED`（high），并把 `BASELINE_OK` 摘掉——同一份报告不能既说"高风险"又说"未发现问题"；
+- 变量名超过 8 个截断并标总数，几十个变量名不至于把报告撑爆；
+- 一个进程都没扫到（`pids_scanned=0`）时**不写** `env_scan`，避免把"没扫到"当成干净基线。
+
+设计取舍：扫描只做"形状判定 + 计数"，不做变量值熵值/长度判定，也不做跨进程去重统计"某密钥扩散到几个进程"——那需要读值，和"值不落盘"的红线冲突。跨进程扩散目前只能从变量名与 PID 列表人工看。
+
+
 ## 已知边界
 
 - canary 失败可能是"防火墙拦了"，也可能是"目标不可路由"——报告里的解释文字不把它说成后者已证。

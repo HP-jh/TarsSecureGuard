@@ -85,6 +85,7 @@ type Report struct {
 	Firewall    FirewallState `json:"firewall"`
 	Listeners   []Listener    `json:"listeners"`
 	Agent       AgentScope    `json:"agent"`
+	EnvScan     *EnvScan      `json:"env_scan,omitempty"` // 可选：agent 环境变量密钥形状（只有变量名）
 	Findings    []Finding     `json:"findings"`
 }
 

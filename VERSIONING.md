@@ -139,7 +139,7 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 
 ## v5.x 当前状态
 
-> 2026-11-30：现行对外版本 **v5.4.2**（PATCH，小版本），不是 v6.0.0。
+> 2026-11-30：现行对外版本 **v5.4.3**（PATCH，小版本），不是 v6.0.0。
 > 代码四处版本源已统一：`runtime_globals.go`、`crownext/security/engine.go`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。
 
 | 版本 | 状态 | 内容 |
@@ -148,7 +148,8 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 | v5.1–v5.3 | 已发布/已提交 | 稳定性、观测、安全轮与全仓审计 |
 | v5.4.0 | 已发布 | `main.go` 去上帝文件、UI 信息架构与主题、Rust Mesh sidecar 规格、文档收口 |
 | v5.4.1 | 已发布 | hostguard Windows 规则数采集纠偏（注册表直读 + 单次 PowerShell），规则来源显式标注 |
-| **v5.4.2** | **当前** | hostguard `envscan`：按 UID 扫 agent 进程环境变量密钥形状，只出变量名，命中即非零退出 |
+| v5.4.2 | 已提交 | hostguard `envscan`：按 UID 扫 agent 进程环境变量密钥形状，只出变量名，命中即非零退出 |
+| **v5.4.3** | **当前** | `posture -envscan`：扫描结果并入已签名报告，新增 `env_scan` 字段与 `ENV_SECRET_EXPOSED` 结论 |
 
 v5.4 的施工原则：
 

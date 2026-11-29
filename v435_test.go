@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// TestV435VersionLocked 验证版本号已正确升级到 5.4.2
+// TestV435VersionLocked 验证版本号已正确升级到 5.4.3
 func TestV435VersionLocked(t *testing.T) {
-	if version != "5.4.2" {
-		t.Fatalf("expected version 5.4.2, got %s", version)
+	if version != "5.4.3" {
+		t.Fatalf("expected version 5.4.3, got %s", version)
 	}
 }
 
@@ -40,8 +40,8 @@ func TestV435HealthRuntimeMetrics(t *testing.T) {
 	if body["status"] != "ok" {
 		t.Errorf("expected status ok, got %v", body["status"])
 	}
-	if body["version"] != "5.4.2" {
-		t.Errorf("expected version 5.4.2, got %v", body["version"])
+	if body["version"] != "5.4.3" {
+		t.Errorf("expected version 5.4.3, got %v", body["version"])
 	}
 
 	// 验证数值字段类型合理
