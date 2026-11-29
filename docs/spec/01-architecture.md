@@ -44,8 +44,8 @@ src-tauri/            桌面壳
 
 - `docs/MESH_DESIGN.md` 是施工规格：SWIM 成员层、能力卡、批采样 + 晚绑定 + DRF、任务信封、本地六层闸门、种子锚。
 - 默认不做中心调度、不默认 P2P；跨机调度必须过本地闸门后再出网。
-- v5.4 已交付 `internal/mesh` 的签名能力卡、任务信封、单机 DRF 调度内核（`scheduler.go`）与 Rust `mesh/tsg-meshd`：后者是独立进程，已实现同口径 DRF 与 QUIC 成员 ping/pong（`quinn + rustls`，ALPN `tsg-mesh/1`），`cargo test` 4 项通过。
-- Go 侧通过 `internal/mesh/rust.go` 定位 sidecar，并提供 `/api/mesh/status` 与 `/api/mesh/schedule`；sidecar 不在位或调用失败时回退 Go 单机 DRF，响应显式标注 `engine=rust|go`。SWIM 失败检测、种子发现、跨机任务下发与 mTLS 轮换仍未实现。
+- v5.4 已交付 `internal/mesh` 的签名能力卡、任务信封、单机 DRF 调度内核（`scheduler.go`）与 Rust `mesh/tsg-meshd`：后者是独立进程，已实现同口径 DRF、QUIC 成员 ping/pong 与 SWIM 风格 `Alive/Suspect/Dead` 故障检测（`quinn + rustls`，ALPN `tsg-mesh/1`，配置式种子周期探测），`cargo test` 7 项通过。
+- Go 侧通过 `internal/mesh/rust.go` 定位 sidecar，并提供 `/api/mesh/status` 与 `/api/mesh/schedule`；sidecar 不在位或调用失败时回退 Go 单机 DRF，响应显式标注 `engine=rust|go`。gossip/反熵、incarnation、动态种子发现、跨机任务下发与 mTLS 轮换仍未实现。
 
 
 ## 依赖方向

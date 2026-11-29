@@ -1,6 +1,6 @@
 # 去中心化组网与资源调度（v5.0-F 技术方案）
 
-状态：**部分落地**（v5.4.0 开发线）。已实现：Rust `mesh/tsg-meshd` 的 DRF 调度与 QUIC 成员 ping/pong；Go `internal/mesh` 的单机 DRF 与 `/api/mesh/status|schedule`。未实现：SWIM 失败检测/反熵、种子发现、跨机任务下发、mTLS 轮换。本文件仍是施工依据，未实现项不按“已可用”宣传。
+状态：**部分落地**（v5.4.0 开发线）。已实现：Rust `mesh/tsg-meshd` 的 DRF 调度、QUIC 成员 ping/pong、SWIM 风格 `Alive -> Suspect -> Dead` 故障检测与配置式种子探测；Go `internal/mesh` 的单机 DRF 与 `/api/mesh/status|schedule`。未实现：gossip/反熵、incarnation、动态种子发现、跨机任务下发、mTLS 轮换。本文件仍是施工依据，未实现项不按“已可用”宣传。
 落地顺序 F1 成员与能力 → F2 任务与调度 → F3 联邦治理，每期独立可验收、可回滚。
 
 ## 一、要解决的问题与不做的事

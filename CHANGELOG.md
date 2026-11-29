@@ -15,7 +15,7 @@
 - 管理台一级导航收敛为 7 项，安全四页合并为单页四标签；新增连接/策略/网络 Hub，未实现功能标“规划中”，不再伪装可用。
 - 主题改为浅色/深色/跟随系统三态，默认跟随系统；品牌色收敛为一个蓝强调色，移除大面积渐变与辉光。
 - `internal/mesh` 新增单机 DRF 调度内核与测试。
-- 新增 Rust 独立 sidecar `mesh/tsg-meshd`：DRF 调度 + QUIC 成员 ping/pong（`quinn + rustls`，4 项单测）；Go 新增 `/api/mesh/status|schedule`，sidecar 不可用时回退 Go 并返回 `engine=go`。SWIM、种子发现与跨机任务下发仍待实现。
+- 新增 Rust 独立 sidecar `mesh/tsg-meshd`：DRF 调度 + QUIC 成员 ping/pong（`quinn + rustls`，7 项单测，含 SWIM 风格 Alive/Suspect/Dead 状态机与配置式种子周期探测）；Go 新增 `/api/mesh/status|schedule`，sidecar 不可用时回退 Go 并返回 `engine=go`。gossip/反熵与跨机任务下发仍待实现。
 - 版本源、版本锁定测试、README 徽章统一到 `5.4.0`。
 
 ### Docs
