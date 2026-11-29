@@ -9,6 +9,12 @@
 ## [Unreleased]
 
 ### Added
+- v5.3 全仓审计与制度化重构：`docs/spec/` 六份规范、`docs/spec/_facts.md` 机器事实表、`docs/audit/2026-11-29-full-repo-audit.md` 审计报告；`scripts/spec-facts.sh` / `spec-check.py` / baseline 接入 `check.sh`。
+- v5.3 子进程环境收口：`platform.MinimalEnv` 成为 MCP / sidecar / 系统命令的唯一环境入口，生产代码 `os.Environ()` 归零；MCP stdio 显式接管 stdin/stdout，日志句柄随 Stop 关闭，删除 `127.0.0.1:0` 无效探测。
+- v5.3 运行态文件出库：`config.json`、`state/tier1-cache.json` 不再被 git 跟踪，新增脱敏 `config.example.json`。
+
+### Fixed
+- marketplace 错误体统一为 `application/json`；语义引擎调用透传请求上下文，客户端断开后可取消。
 - v5.2 工具出站参数 DLP：在守门人之前扫描 fetch/search/MCP/连接器/自定义 HTTP 工具参数，真实密钥值或高危秘密形状直接拒绝（`DLP_EXFIL_BLOCK`）。
 - v5.2 防护决策账本：256 条内存环形缓冲 + `GET /api/admin/security/decisions`，提供拒绝/待确认/DLP 命中的运行时视图。
 - 管理台新增「防护决策」页；安全中心「一键扫描」改为 POST 启动 + 状态轮询，并拆分威胁列表响应以适配小响应环境。
