@@ -296,6 +296,24 @@ func wafMatchFieldValue(v string) string {
 	if wafFieldExtraSSTI.MatchString(v) {
 		return "模板注入"
 	}
+	// 编码绕过：base64 / rot13 夹带的载荷在明文规则下看不见。
+	// 只对字段值做、且限长（可疑键已经筛过一轮），成本可控。
+	if len(v) <= 4096 {
+		for _, cand := range b64Candidate.FindAllString(v, 2) {
+			dec, err := base64.StdEncoding.DecodeString(cand)
+			if err != nil {
+				dec, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(cand, "="))
+			}
+			if err == nil && len(dec) >= 8 {
+				if hit := wafMatchURL(string(dec)); hit != "" {
+					return "编码绕过(base64)/" + hit
+				}
+			}
+		}
+		if hit := wafMatchURL(rot13(v)); hit != "" {
+			return "编码绕过(rot13)/" + hit
+		}
+	}
 	return ""
 }
 
@@ -938,6 +956,42 @@ func (w *piiResponseWriter) flush() {
 	w.ResponseWriter.Write(body)
 }
 
+// WAF 拦截事件必须进防篡改审计链，否则"发生过拦截"本身不可证。
+// 但攻击者可以用洪水把审计撑爆，所以按 IP 做 60 秒窗口抑制：
+// 窗口首条必记，之后每 10 条记一次并带累计次数。
+var (
+	wafAuditMu    sync.Mutex
+	wafAuditByIP  = map[string]*wafAuditEntry{}
+	wafAuditLimit = 4096
+)
+
+type wafAuditEntry struct {
+	start time.Time
+	total int
+}
+
+func auditWAFBlock(r *http.Request, reason string) {
+	ip := kernel.ClientIP(r)
+	now := time.Now()
+	wafAuditMu.Lock()
+	if len(wafAuditByIP) > wafAuditLimit {
+		wafAuditByIP = map[string]*wafAuditEntry{}
+	}
+	e, ok := wafAuditByIP[ip]
+	if !ok || now.Sub(e.start) >= time.Minute {
+		e = &wafAuditEntry{start: now}
+		wafAuditByIP[ip] = e
+	}
+	e.total++
+	n := e.total
+	wafAuditMu.Unlock()
+	if n != 1 && n%10 != 0 {
+		return
+	}
+	auditLogT("WAF_BLOCK", "*", "", "waf:"+ip,
+		fmt.Sprintf("path=%s reason=%s hits_in_60s=%d%s", r.URL.Path, reason, n, obsTraceSuffix(r)))
+}
+
 func blockRequest(w http.ResponseWriter, r *http.Request, reason string) {
 	now := time.Now().Format("15:04:05")
 	// v3.0.5 观测埋点（纯观测）：WAF 命中计数 + trace span；日志行追加 TRACE=<id> 便于审计关联
@@ -950,6 +1004,7 @@ func blockRequest(w http.ResponseWriter, r *http.Request, reason string) {
 	}
 	wafLogs = append(wafLogs, line)
 	mu.Unlock()
+	auditWAFBlock(r, reason)
 	// WAF 日志同步落盘：logs/waf-YYYY-MM-DD.log（含时间、IP、原因、请求路径）
 	fileLog("waf", line)
 	logMsg(fmt.Sprintf("[WAF] BLOCK %s %s (%s)", r.Method, r.URL.Path, reason))

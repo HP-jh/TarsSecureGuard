@@ -10,8 +10,8 @@
 |---|---:|---|
 | Go 文件（全仓，含 crownext） | 378 | `*.go`，排除 `.git` / `target` / `node_modules` |
 | Go 文件（主树，不含 crownext） | 319 | 同上 |
-| Go 行数（全仓） | 68,348 | 物理行 |
-| Go 行数（主树） | 59,887 | 物理行 |
+| Go 行数（全仓） | 68,414 | 物理行 |
+| Go 行数（主树） | 59,953 | 物理行 |
 | Go 包（`go list ./...`） | 29 | 含 `pkg/*` 与实验线 |
 | 测试函数（主树） | 519 | `func Test*`，不含 crownext |
 | 测试函数（全仓） | 666 | 含实验线 |
@@ -26,7 +26,7 @@
 
 | 指标 | 实测值 | 说明 |
 |---|---:|---|
-| `WriteJSONStatus` | 188 | 统一 JSON 出口 |
+| `WriteJSONStatus` | 189 | 统一 JSON 出口 |
 | 裸 `w.WriteHeader(` | 31 | 手工状态码 |
 | `http.Error(` | 60 | 文本错误响应 |
 | `fmt.Errorf(` | 336 | 错误构造 |
@@ -40,8 +40,8 @@
 
 ## 超 800 行文件
 
+- `waf.go` — 1012 行
 - `tenant.go` — 960 行
-- `waf.go` — 957 行
 - `adapters.go` — 930 行
 - `sidecarhub.go` — 926 行
 
@@ -49,8 +49,8 @@
 
 | 文件 | 行数 |
 |---|---:|
+| `waf.go` | 1012 |
 | `tenant.go` | 960 |
-| `waf.go` | 957 |
 | `adapters.go` | 930 |
 | `sidecarhub.go` | 926 |
 | `tools.go` | 795 |

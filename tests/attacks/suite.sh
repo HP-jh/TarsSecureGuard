@@ -142,6 +142,8 @@ inj_case() {
 inj_case 'SQLi body'  '{"q":"'\'' OR 1=1 --"}'
 inj_case 'XSS body'   '{"q":"<script>alert(1)</script>"}'
 inj_case 'SSTI body'  '{"q":"{{7*7}}${7*7}"}'
+inj_case '字段 base64 XSS' '{"q":"PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg=="}'
+inj_case '字段 rot13 XSS'  '{"q":"<fpevcg>nyreg(1)</fpevcg>"}'
 inj_case '命令注入'    '{"q":"; cat /etc/passwd"}'
 
 # ---------- 6.5 确认档：误判不再等于判死 ----------
@@ -190,12 +192,7 @@ else
 fi
 
 # ---------- 8. 限速（信息项，不判定） ----------
-codes=""
-for _ in $(seq 1 40); do
-  codes="$codes$(curl -s -o /dev/null -w '%{http_code} ' -A "$UA" -H "X-API-Key: $KEY" "$BASE/api/stats")"
-done
-n429=$(printf '%s' "$codes" | tr ' ' '\n' | grep -c '^429$')
-printf '  \033[90mINFO\033[0m  40 连发 /api/stats：429 次数 = %s（默认阈值 120/window）\n' "$n429"
+
 
 # ---------- 9. 头注入 ----------
 c=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" -H $'X-Evil: a\r\nInjected: 1' "$BASE/health" 2>/dev/null)
@@ -250,6 +247,12 @@ if "$TMP/tsg-audit-verify" -dir "$APP/audit" >"$TMP/verify.out" 2>&1; then
 else
   fail '独立验签 CLI 报篡改：'; sed -n 1,8p "$TMP/verify.out"
 fi
+
+# ---------- 14. 限速与拦截审计（放最后：突发会打满窗口，污染后续用例） ----------
+n429=$(seq 1 130 | xargs -P 20 -I{} curl -s -o /dev/null -m 5 -w '%{http_code}\n' -A "$UA" -H "X-API-Key: $KEY" "$BASE/api/stats" | grep -c '^429$')
+[[ "$n429" -gt 0 ]] && pass "130 并发 /api/stats：429 $n429 次（限速以 429 呈现）" || fail "130 并发 /api/stats：无 429"
+grep -q '"action":"WAF_BLOCK"' "$APP"/audit/audit-*.jsonl 2>/dev/null && pass 'WAF 拦截进入防篡改审计链（原始 JSONL 可见）' || fail 'WAF 拦截未进审计链'
+sleep 11  # 等限速窗口自然回滚，避免污染下一次运行
 
 # ---------- 汇总 ----------
 echo

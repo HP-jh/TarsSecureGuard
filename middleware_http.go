@@ -68,6 +68,17 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		// v3.0.0 B 线：WAF 命中联动 IP 信誉扣分（-30，锦衣卫裁定 6）
 		if reason := wafCheck(r); reason != "" {
 			ip := kernel.ClientIP(r)
+			// 频率超限不是"内容命中"，应返回 429 而不是 403：
+			// 客户端据此区分"被限流"与"被判定为攻击"，也避免把正常客户端打成攻击者。
+			if reason == "请求频率超限" {
+				auditLog("RATE_LIMIT_BLOCK", ip, "path="+r.URL.Path)
+				sseEmitIntercept("block", "限流拦截", reason, ip, r.URL.Path)
+				kernel.WriteJSONStatus(w, http.StatusTooManyRequests, map[string]string{
+					"error": "429 Too Many Requests: " + reason,
+					"hint":  "窗口内请求数超过上限，请降低频率后重试",
+				})
+				return
+			}
 			// v5.5 L1：字段级中信号命中先给一次人工确认机会，不是直接判死。
 			// 高信号命中（路径穿越/扫描器/chat 注入/封禁）不走这条，见 challengeEligible。
 			confirmed := false
