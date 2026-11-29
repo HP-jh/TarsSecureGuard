@@ -14,7 +14,7 @@
 
 <p>
 左边接 <b>13 种 AI 客户端</b>，右边接 <b>24 家云端模型 + 7 种本地推理运行时</b>，<br/>
-中间是一套密度很高的防护链：<b>约 5.6 万行 Go、161 个路由、143 类审计动作、612 个测试</b>，<br/>
+中间是一套密度很高的防护链：<b>行数、路由、审计动作、测试函数全部由脚本现场统计</b>，<br/>
 全部塞进一个 <b>10 MB、零第三方依赖</b>的单文件里。
 </p>
 
@@ -23,7 +23,7 @@
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
 <img alt="Platforms" src="https://img.shields.io/badge/platforms-7%20targets-blueviolet">
-<img alt="Tests" src="https://img.shields.io/badge/tests-500%20funcs%20%2F%20race%20green">
+<img alt="Tests" src="https://img.shields.io/badge/tests-check.sh%20%2F%20race%20green">
 <img alt="License" src="https://img.shields.io/badge/license-MIT-orange">
 <img alt="Binary" src="https://img.shields.io/badge/binary-10%20MB%20single%20file-informational">
 
@@ -119,9 +119,9 @@ GET /api/admin/audit/verify?date=2026-11-28
 
 ### 8️⃣ 工程密度：零依赖不是口号，是能数的
 
-- **约 5.6 万行 Go、271 个文件、161 个路由、612 个测试函数**，`go.sum` 是空的（真的零第三方依赖）；
+- **行数、文件数、路由数、测试函数**见 [docs/spec/_facts.md](docs/spec/_facts.md)，由 `scripts/spec-facts.sh` 现场统计；`go.sum` 是空的（真的零第三方依赖）；
 - 纯静态编译，七个产物，安装器带 SHA256 校验；
-- **实验线不混进主构建**：`crownext/` 那 8451 行（agent 网格 / MCP 服务端 / 威胁建模 / 保险库）拆成独立 module，`replace tarssecureguard-v41/crownext => ./crownext`，主构建 `go list ./...` 只剩 16 个包；但它仍能 `cd crownext && go build ./...` 单独编译，不会躺成烂代码；
+- **实验线不混进主二进制**：`crownext/`（agent 网格 / MCP 服务端 / 威胁建模 / 保险库）拆成独立 module，主二进制 `go list -deps .` 不含 crownext；但整仓 `go build ./...`、Android 与 demo 命令仍会编译它——边界写在架构规范里，不写成“整仓默认不参与构建”；
 - **零引用代码一律不留**：这一版删掉了 `kingdom/phylum`（1517 行）、`internal/errors`（199 行）、`internal/pipeline`（1013 行）和 20 个从未被调用过的函数——**不被调用的代码不该出现在能力清单里**，能数的才算；
 - panic recovery 全覆盖、fuzz、8 小时 soak、每个版本回归测试。
 
@@ -237,7 +237,7 @@ tsg doctor     # 体检：端口、模型、语言运行时、防火墙
 
 - **为什么零依赖？** 不是设计洁癖，是我不敢保证三年后还记得怎么装依赖。
 - **为什么单文件？** 换个电脑解压就跑，别让我妈帮我配环境。
-- **为什么测试这么多？** 因为我没有第二个人帮我 review，只能让 476 个测试盯着我。
+- **为什么测试这么多？** 因为我没有第二个人帮我 review，只能让一整套测试和门禁盯着我。
 
 缺点直说：没有社区运营、没有客服、没有 SLA；Windows ARM64 和 Android 只是“能跑”。
 
@@ -262,6 +262,9 @@ tsg doctor     # 体检：端口、模型、语言运行时、防火墙
 
 ## 📚 文档
 
+- [docs/spec/](docs/spec/README.md) —— 架构、代码、安全、测试、发布、审计六份规范 + [机器事实表](docs/spec/_facts.md)
+- [docs/audit/2026-11-29-full-repo-audit.md](docs/audit/2026-11-29-full-repo-audit.md) —— 全仓审计报告与整改批次
+- [SECURITY.md](SECURITY.md) —— 漏洞披露与安全边界
 - [CHANGES.md](CHANGES.md) —— 逐版本变更（含考古）
 - [VERSIONING.md](VERSIONING.md) —— 号段规则与版本重置
 - [kingdom/README.md](kingdom/README.md) —— 七层分类与职业映射
@@ -279,6 +282,6 @@ tsg doctor     # 体检：端口、模型、语言运行时、防火墙
 
 🛡️ **TarsSecureGuard —— 你的 AI 安全带。解压即用，防护常驻。**
 
-<sub>4.3 万行 Go，零依赖，10 MB，写完作业才发的版。</sub>
+<sub>Go 单文件、零依赖、10 MB 左右，写完作业才发的版。</sub>
 
 </div>

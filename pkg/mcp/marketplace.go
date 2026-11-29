@@ -68,7 +68,7 @@ func (mp *Marketplace) HandleStatus(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(r.URL.Path)
 	in, _ := Find(name)
 	if in == nil {
-		http.Error(w, `{"error":"unknown integration"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "unknown integration")
 		return
 	}
 	st := mp.statusOf(in)
@@ -81,12 +81,12 @@ func (mp *Marketplace) HandleDownload(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(r.URL.Path)
 	in, _ := Find(name)
 	if in == nil {
-		http.Error(w, `{"error":"unknown"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "unknown")
 		return
 	}
 	ver, err := mp.downloadLatest(in)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -98,21 +98,21 @@ func (mp *Marketplace) HandleEnable(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(r.URL.Path)
 	in, _ := Find(name)
 	if in == nil {
-		http.Error(w, `{"error":"unknown"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "unknown")
 		return
 	}
 	cfg := mp.readConfig(in.Name)
 	if cfg.Version == "" {
-		http.Error(w, `{"error":"not downloaded"}`, http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "not downloaded")
 		return
 	}
 	cfg.Enabled = true
 	if err := mp.writeConfig(in.Name, cfg); err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if err := mp.mgr.Start(in, cfg); err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"%s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -124,7 +124,7 @@ func (mp *Marketplace) HandleDisable(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(r.URL.Path)
 	in, _ := Find(name)
 	if in == nil {
-		http.Error(w, `{"error":"unknown"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "unknown")
 		return
 	}
 	_ = mp.mgr.Stop(in.Name)
@@ -140,14 +140,14 @@ func (mp *Marketplace) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 	name := filepath.Base(r.URL.Path)
 	in, _ := Find(name)
 	if in == nil {
-		http.Error(w, `{"error":"unknown"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "unknown")
 		return
 	}
 	cfg := mp.readConfig(in.Name)
 	u := update.NewUpdater("v"+cfg.Version, strings.Split(in.Repo, "/")[0], strings.Split(in.Repo, "/")[1], mp.install.Root, mp.data.Root)
 	res := u.Check()
 	if res.Error != "" {
-		http.Error(w, fmt.Sprintf(`{"error":"check failed: %s"}`, res.Error), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "check failed: "+res.Error)
 		return
 	}
 	if !res.HasUpdate {
@@ -158,7 +158,7 @@ func (mp *Marketplace) HandleUpdate(w http.ResponseWriter, r *http.Request) {
 	// Download new version
 	ver, err := mp.downloadLatest(in)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"download: %s"}`, err.Error()), http.StatusInternalServerError)
+		writeJSONError(w, http.StatusInternalServerError, "download: "+err.Error())
 		return
 	}
 	// Restart if enabled
@@ -208,7 +208,7 @@ func (mp *Marketplace) HandleDispatch(w http.ResponseWriter, r *http.Request) {
 	}
 	in, _ := Find(name)
 	if in == nil {
-		http.Error(w, `{"error":"unknown integration"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "unknown integration")
 		return
 	}
 	// Rewrite URL path so individual handlers can use filepath.Base to extract name.
@@ -225,7 +225,7 @@ func (mp *Marketplace) HandleDispatch(w http.ResponseWriter, r *http.Request) {
 	case "update":
 		mp.HandleUpdate(w, r)
 	default:
-		http.Error(w, `{"error":"unknown action"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "unknown action")
 	}
 }
 

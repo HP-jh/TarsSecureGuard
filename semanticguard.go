@@ -218,10 +218,15 @@ type sgEngineResponse struct {
 }
 
 // sgEngineAsk 调用本地小模型引擎。任何错误 = 引擎不可用（fail-close 由调用方处理）。
-func sgEngineAsk(engineURL, text string) (sgVerdict, string, int64, error) {
+func sgEngineAskCtx(ctx context.Context, engineURL, text string) (sgVerdict, string, int64, error) {
 	start := time.Now()
 	body, _ := json.Marshal(sgEngineRequest{Text: text})
-	resp, err := sgHTTPCli.Post(engineURL, "application/json", strings.NewReader(string(body)))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, engineURL, strings.NewReader(string(body)))
+	if err != nil {
+		return sgGray, "", 0, fmt.Errorf("引擎请求构造失败: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := sgHTTPCli.Do(req)
 	if err != nil {
 		return sgGray, "", 0, fmt.Errorf("引擎连接失败: %v", err)
 	}
@@ -248,6 +253,11 @@ func sgEngineAsk(engineURL, text string) (sgVerdict, string, int64, error) {
 	}
 }
 
+// sgEngineAsk 保留给无请求上下文的旧调用点（测试/后台任务）。
+func sgEngineAsk(engineURL, text string) (sgVerdict, string, int64, error) {
+	return sgEngineAskCtx(context.Background(), engineURL, text)
+}
+
 // ===================== 主入口 =====================
 
 // sgLastUserText 提取最后一条用户消息文本
@@ -263,7 +273,16 @@ func sgLastUserText(msgs []Message) string {
 // sgClassify 全链路判定。逻辑已下沉到 internal/guard 编排层（见 semanticguard_chain.go），
 // 这里只做类型转换，保证既有调用方与 JSON 契约不变。
 func sgClassify(text, clientIP string) sgDecision {
-	d := sgChainInst.Run(context.Background(), guard.Input{
+	return sgClassifyCtx(context.Background(), text, clientIP)
+}
+
+// sgClassifyCtx 与 sgClassify 判定逻辑一致，但保留请求上下文：
+// 引擎 HTTP 调用可随客户端断开/超时取消，后台任务无 ctx 时用 Background。
+func sgClassifyCtx(ctx context.Context, text, clientIP string) sgDecision {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	d := sgChainInst.Run(ctx, guard.Input{
 		Text:   text,
 		Fields: map[string]string{"ip": clientIP},
 	}, nil)
@@ -352,7 +371,7 @@ func semanticGuardChat(w http.ResponseWriter, r *http.Request, req *ChatRequest)
 	if text == "" {
 		return true
 	}
-	dec := sgClassify(text, kernel.ClientIP(r))
+	dec := sgClassifyCtx(r.Context(), text, kernel.ClientIP(r))
 	switch dec.Verdict {
 	case sgBlock:
 		auditLog("SEMANTIC_BLOCK", userFromRequestSafe(r), fmt.Sprintf("fp=%s 来源=%s 原因=%s", dec.Fp, dec.Source, dec.Reason))

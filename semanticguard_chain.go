@@ -85,7 +85,7 @@ func buildSemanticGuardChain() *guard.Chain {
 	}})
 
 	// 4) 引擎裁决；不可用时按 E3 降级链先问规则灰区，规则也拿不准才 fail-close。
-	ch.AddStage(guard.Stage{Name: "engine", Eval: func(_ context.Context, in guard.Input) (guard.Decision, bool) {
+	ch.AddStage(guard.Stage{Name: "engine", Eval: func(ctx context.Context, in guard.Input) (guard.Decision, bool) {
 		cfg := sgGetConfig()
 		fp := sgFingerprint(in.Text)
 		degrade := func(why string) (guard.Decision, bool) {
@@ -113,7 +113,7 @@ func buildSemanticGuardChain() *guard.Chain {
 		if cfg.EngineURL == "" {
 			return degrade("语义引擎未配置（semantic_guard.engine_url）")
 		}
-		ai, aiWhy, lat, err := sgEngineAsk(cfg.EngineURL, in.Text)
+		ai, aiWhy, lat, err := sgEngineAskCtx(ctx, cfg.EngineURL, in.Text)
 		if err != nil {
 			return degrade("语义引擎不可用: " + err.Error())
 		}

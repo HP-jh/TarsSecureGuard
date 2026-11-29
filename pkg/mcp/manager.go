@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"github.com/HP-jh/TarsSecureGuard/internal/sandbox"
 	"github.com/HP-jh/TarsSecureGuard/pkg/data"
 	"github.com/HP-jh/TarsSecureGuard/pkg/install"
@@ -51,6 +52,7 @@ type mcpProc struct {
 	lastStart  time.Time
 	mu         sync.Mutex
 	limits     sandbox.Handle // v5.0：Job Object / cgroup 约束句柄
+	logFile    *os.File       // 子进程 stdout/stderr 落点；Stop 时关闭，避免重启泄漏 fd
 }
 
 // Running reports whether the process is alive.
@@ -83,19 +85,29 @@ func (m *Manager) Start(in *Integration, cfg mcpConfig) error {
 	logPath := filepath.Join(m.data.LogPath("mcp"), in.Name+".log")
 	_ = os.MkdirAll(filepath.Dir(logPath), 0755)
 	logFile, _ := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644)
+	var childLog io.Writer = io.Discard
+	if logFile != nil {
+		childLog = logFile
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, bin, "--stdio")
-	cmd.Env = append(os.Environ(), "TARS_MCP_MODE=stdio")
-	if logFile != nil {
-		cmd.Stdout = logFile
-		cmd.Stderr = logFile
-	}
+	// 只继承最小环境 + 协议标记。禁止 os.Environ()：网关进程里的
+	// provider key / 管理密钥会被第三方 MCP 程序直接读走。
+	cmd.Env = platform.MinimalEnv("TARS_MCP_MODE=stdio")
+	// stdio 子进程必须有确定的 stdin/stdout：日志文件打不开时写 Discard，
+	// 绝不能继承网关的终端，否则第三方输出会污染网关 stdout。
+	cmd.Stdin = nil
+	cmd.Stdout = childLog
+	cmd.Stderr = childLog
 	if err := cmd.Start(); err != nil {
 		cancel()
+		if logFile != nil {
+			_ = logFile.Close()
+		}
 		return fmt.Errorf("start failed: %w", err)
 	}
-	p := &mcpProc{name: in.Name, cmd: cmd, enabled: true, lastStart: time.Now()}
+	p := &mcpProc{name: in.Name, cmd: cmd, enabled: true, lastStart: time.Now(), logFile: logFile}
 	// v5.0：把 MCP 子进程放进资源边界（Windows Job Object / Linux cgroup v2）。
 	// 失败不阻止启动，但把降级原因写进日志，避免"以为隔离了其实没有"。
 	if res, h := sandbox.Constrain(cmd.Process.Pid, sandbox.Spec{
@@ -126,6 +138,9 @@ func (m *Manager) Stop(name string) error {
 	}
 	if p.limits != nil {
 		defer p.limits.Close()
+	}
+	if p.logFile != nil {
+		defer p.logFile.Close()
 	}
 	_ = p.cmd.Process.Signal(syscall.SIGTERM)
 	done := make(chan struct{})
@@ -213,13 +228,10 @@ func (m *Manager) watchdog(ctx context.Context, cancel context.CancelFunc, p *mc
 				p.mu.Unlock()
 				_ = m.Stop(in.Name)
 				_ = m.Start(in, cfg)
-			} else {
-				// Optional HTTP health ping (if the child exposes HTTP alongside stdio)
-				go func() {
-					client := &http.Client{Timeout: 2 * time.Second}
-					_, _ = client.Get("http://127.0.0.1:0/health") // placeholder; real child may not have HTTP port
-				}()
 			}
+			// 进程存活就是当前唯一可靠的健康信号。不要 ping 127.0.0.1:0：
+			// 端口 0 不是真实监听端口，只会每 30 秒制造一次必败请求。
+
 		}
 	}
 }

@@ -32,6 +32,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"io"
 	"net"
 	"net/http"
@@ -707,19 +708,12 @@ func sidecarEnv(m *sidecarModule) []string {
 	if strings.HasPrefix(m.Addr, "unix:") {
 		transport = "unix"
 	}
-	env := []string{
-		"TSG_SIDECAR_ID=" + m.ID,
-		"TSG_SIDECAR_TRANSPORT=" + transport,
-		"TSG_SIDECAR_ADDR=" + strings.TrimPrefix(m.Addr, transport+":"),
-		"TSG_SIDECAR_TOKEN=" + m.Token,
-	}
-	for _, k := range []string{"PATH", "HOME", "TMPDIR", "TEMP", "TMP", "LANG",
-		"SYSTEMROOT", "SYSTEMDRIVE", "USERPROFILE", "COMSPEC", "PATHEXT", "WINDIR"} {
-		if v, ok := os.LookupEnv(k); ok {
-			env = append(env, k+"="+v)
-		}
-	}
-	return env
+	return platform.MinimalEnv(
+		"TSG_SIDECAR_ID="+m.ID,
+		"TSG_SIDECAR_TRANSPORT="+transport,
+		"TSG_SIDECAR_ADDR="+strings.TrimPrefix(m.Addr, transport+":"),
+		"TSG_SIDECAR_TOKEN="+m.Token,
+	)
 }
 
 // ===================== 反向代理 /api/ext/{id}/* ====================

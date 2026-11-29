@@ -1,0 +1,11 @@
+# scripts/spec-check.py 的回归基线。
+# 数字来自 docs/spec/_facts.md 的同一采集器；只允许“只减不增”。
+# 修完一批债务后，手动把对应阈值下调，防止回涨。
+FILE-800=4
+HTTP-ERROR=60
+ERR-WRAP=279
+ENV-OS=0
+FMT-PRINT=94
+CTX-BG=37
+ROLE-NAME=36
+TEST-VM=192
