@@ -33,7 +33,7 @@ var wafRules = []struct {
 }{
 	{"路径穿越", regexp.MustCompile(`(?i)(\.\./|\.\.\\|%2e%2e|%2e%2f|%252e|%c0%af|%c1%9c)`), false},
 	{"命令注入", regexp.MustCompile("(?i)(;\\s*(cmd|powershell|pwsh|bash|sh|wget|curl|net|taskkill|ping|rm|rmdir)\\b|&&\\s*(cmd|powershell|pwsh|bash|sh|wget|curl|net|taskkill|ping|rm|rmdir)\\b|\\x60[a-z][a-z0-9_]*\\x60|\\|\\s*(sh|bash|cat|id|whoami|nc|python)\\b|\\$\\([a-z][a-z0-9_]*\\))"), false},
-	{"SQL 注入", regexp.MustCompile(`(?i)(\bunion\b\s+\bselect\b|\binsert\b\s+\binto\b|\bdelete\b\s+\bfrom\b|\bdrop\b\s+\btable\b|/\*|;\s*\bdrop\b|\bsleep\s*\(|\bbenchmark\s*\(|\bor\s+1\s*=\s*1\b|\bwaitfor\s+delay\b|\bextractvalue\s*\(|\bupdatexml\s*\(|\binto\s+outfile\b)`), true},
+	{"SQL 注入", regexp.MustCompile(`(?i)(\bunion\b\s+(?:\ball\b\s+)?\bselect\b|;\s*(?:insert|delete|update|drop)\b|\bdrop\b\s+\btable\b|/\*|;\s*\bdrop\b|\bsleep\s*\(|\bbenchmark\s*\(|\bor\s+1\s*=\s*1\b|\bwaitfor\s+delay\b|\bextractvalue\s*\(|\bupdatexml\s*\(|\binto\s+outfile\b)`), true},
 	{"XSS", regexp.MustCompile(`(?i)(<\s*script|javascript\s*:|onerror\s*=|onload\s*=|<\s*iframe|<\s*object)`), true},
 	{"指令注入", injection.Merged(), true}, // v5.0：规则源统一到 internal/injection
 	{"PII泄漏", regexp.MustCompile(`\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b|\b\d{3}-\d{2}-\d{4}\b|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b|\b1[3-9]\d{9}\b`), true},
@@ -634,7 +634,15 @@ func wafMatchDeep(s string) string {
 	return ""
 }
 
+// wafScanBody 是入口。长文本（>4KB）在开启 rustGuardShadow 时额外做一次
+// Rust 内核对拍：结果只进审计，不改判定（此时 Go 已是毫秒级，多 80µs 无感）。
 func wafScanBody(b []byte, strict bool, isChat bool, chatNormal bool) string {
+	hit := wafScanBodyCore(b, strict, isChat, chatNormal)
+	rustGuardCompare(b, hit, strict)
+	return hit
+}
+
+func wafScanBodyCore(b []byte, strict bool, isChat bool, chatNormal bool) string {
 	if strict {
 		return wafMatch(string(b), true)
 	}

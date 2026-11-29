@@ -7,29 +7,29 @@
 
 pub fn waf_scan(text: &str, strict: bool) -> Option<&'static str> {
     let t = text.to_ascii_lowercase();
-    if sqli(&t) {
-        return Some("SQL 注入");
-    }
-    if xss(&t) {
-        return Some("XSS");
-    }
+    // normal 模式只有路径穿越与命令注入（与 Go 的 strict=false 规则集一致）；
+    // SQLi / XSS 属 strict 专属——否则正常聊天里的 SQL 讨论会被判死。
     if path_traversal(&t) {
         return Some("路径穿越");
     }
     if cmd_injection(&t) {
         return Some("命令注入");
     }
-    if ssti(&t) {
-        return Some("SSTI 模板注入");
+    if strict {
+        if sqli(&t) {
+            return Some("SQL 注入");
+        }
+        if xss(&t) {
+            return Some("XSS");
+        }
     }
-    if strict && scanner_ua(&t) {
-        return Some("扫描器 User-Agent");
-    }
+    // SSTI 与扫描器 UA 不在这里判：Go 的全局扫描没有这两条（SSTI 只在字段扫描扩展，
+    // UA 在请求头判定）。sidecar 只做与 Go 同口径的子集，避免"替换后更吵"。
     None
 }
 
 fn sqli(t: &str) -> bool {
-    const PATTERNS: [&str; 12] = [
+    const PATTERNS: [&str; 16] = [
         "' or 1=1",
         "\" or 1=1",
         " or 1=1",
@@ -42,6 +42,10 @@ fn sqli(t: &str) -> bool {
         "waitfor delay",
         "' or sleep",
         "extractvalue(",
+        "; insert",
+        "; delete",
+        "; update",
+        "; drop",
     ];
     PATTERNS.iter().any(|p| t.contains(p))
 }
@@ -67,17 +71,28 @@ fn path_traversal(t: &str) -> bool {
 }
 
 fn cmd_injection(t: &str) -> bool {
-    // 只认"分隔符 + 常见命令"的组合，避免把正常讨论 `a && b` 判死。
-    const CMDS: [&str; 15] = [
-        "cat ", "ls ", "id", "whoami", "curl ", "wget ", "nc ", "bash", "sh ", "rm ", "chmod ",
-        "powershell", "cmd.exe", "/bin/", "&&",
+    // 只认"分隔符 + 命令 + 参数（或绝对路径）"的组合：
+    // `a && whoami`（无参数）是正常讨论，`; cat /etc/passwd` 才是注入。
+    const CMDS: [&str; 12] = [
+        "cat", "ls", "curl", "wget", "nc", "bash", "sh", "rm", "chmod", "powershell", "cmd.exe",
+        "/bin/",
     ];
     let seps = [";", "|", "&&", "||", "`", "$("];
     for sep in seps {
         for part in t.split(sep).skip(1) {
-            let p = part.trim();
-            if CMDS.iter().any(|c| p.starts_with(c)) {
-                return true;
+            let p = part.trim_start();
+            for c in CMDS {
+                if !p.starts_with(c) {
+                    continue;
+                }
+                if c == "/bin/" {
+                    return true;
+                }
+                let rest = &p[c.len()..];
+                let arg = rest.trim_start();
+                if rest.starts_with('/') || (!arg.is_empty() && arg != rest) {
+                    return true; // 有参数（空格分隔）或是绝对路径
+                }
             }
         }
     }

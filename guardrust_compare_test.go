@@ -49,7 +49,7 @@ func TestRustGuardParity(t *testing.T) {
 		}
 		if goHit != rHit {
 			mism++
-			if mism <= 5 {
+			if mism <= 10 {
 				t.Logf("口径差异: %q go=%v rust=%v(%s)", s, goHit, rHit, hit)
 			}
 		}
@@ -62,6 +62,19 @@ func TestRustGuardParity(t *testing.T) {
 	}
 	t.Logf("样本 %d：Go 命中 %d，Rust 命中 %d，差异 %d", len(attacks)+len(benign), goHits, rustHits, mism)
 	t.Logf("全量严格扫描 p50：Go %v / Rust %v", pct(goLat, 50), pct(rustLat, 50))
+	// normal 档也要对：Go strict=false 只有路径穿越/命令注入两条，
+	// 这条口径错了会把正常聊天打成 403。
+	for _, s := range attacks {
+		goHit := wafMatch(s, false) != ""
+		rh, err := rustGuardScan(s, false)
+		if err != nil {
+			t.Fatalf("normal 档调用失败: %v", err)
+		}
+		if goHit != (rh != "") {
+			mism++
+			t.Logf("normal 档差异: %q go=%v rust=%v(%s)", s, goHit, rh != "", rh)
+		}
+	}
 	// 长文本：这才是 Rust 真正该接的那一段（Go 在 12ms 量级）。
 	for _, n := range []int{10_000, 100_000} {
 		body := strings.Repeat("普通日志内容 ok ", n/16+1) + "' OR 1=1 --"

@@ -128,5 +128,29 @@ func resetRustGuard(g *rustGuard) {
 	rustGuardMu.Unlock()
 }
 
+var rustGuardOnce sync.Once
+
+// rustGuardMinBytes 只有超过这个长度才值得送 sidecar：短文本 UDS 往返比本地扫描还贵。
+const rustGuardMinBytes = 4096
+
+// rustGuardCompare 长文本影子对拍。失败只记一条"不可用"，绝不影响返回。
+func rustGuardCompare(b []byte, goHit string, strict bool) {
+	if !rustGuardEnabled() || len(b) <= rustGuardMinBytes {
+		return
+	}
+	rustGuardOnce.Do(func() {
+		auditLogT("GUARD_RUST_COMPARE_ACTIVE", "*", "", "system", "长文本影子对拍已生效（只记录不阻断）")
+	})
+	hit, err := rustGuardScan(string(b), strict)
+	if err != nil {
+		auditLogT("GUARD_RUST_UNAVAILABLE", "*", "", "system", fmt.Sprintf("bytes=%d err=%v", len(b), err))
+		return
+	}
+	if hit != goHit {
+		auditLogT("GUARD_RUST_DIFF", "*", "", "system",
+			fmt.Sprintf("bytes=%d go=%q rust=%q", len(b), goHit, hit))
+	}
+}
+
 // rustGuardTimeout 单次判定上限：超过就走 Go（sidecar 不能拖慢请求）。
 const rustGuardTimeout = 150 * time.Millisecond

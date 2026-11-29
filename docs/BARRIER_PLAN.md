@@ -384,3 +384,15 @@ UDS 的 80µs 完全可忽略）；短文本继续进程内。`security.rustGuar
 
 下一步（R1 收尾）：把 6 条差异逐条对齐或确认"故意更严"，再把 >4KB 分支接进
 `wafScanBody` 的长文本入口，并用 220 条语料复验误报率不上涨。
+
+### 12.1 R1 收尾（同日完成）
+
+- **口径对齐到 0 差异**：236 样本、strict 与 normal 两档均 0 差异。过程中做了两种方向的修：
+  Rust 侧去掉全局 SSTI/扫描器 UA（那是字段扩展与请求头的事）、命令注入要求"命令 + 参数/绝对路径"；
+  Go 侧把 `union all select` 补进规则、把过宽的 `insert into`/`delete from` 换成 `; insert|delete|update|drop`
+  （纯 DML 语句在技术讨论里太常见，是误报源）。误报基线随之从 1/220 降到 **0/220**（chat 深扫与字段扫描都是 0）。
+- **>4KB 影子对拍已接线**：`wafScanBody` 在文本 >4KB 且 `security.rustGuardShadow=true` 时调用 sidecar，
+  结果只写审计 `GUARD_RUST_DIFF`（首次生效写 `GUARD_RUST_COMPARE_ACTIVE`），判定仍用 Go；sidecar 故障写
+  `GUARD_RUST_UNAVAILABLE` 并继续。端到端实测：strict + 40KB 工具参数 → 403，审计只有 `COMPARE_ACTIVE`、无 DIFF。
+- **一处顺带发现**：normal 档下工具参数里的 SQLi 本来就不扫（规则标 strict），Rust 无条件扫会造成"替换后更严"，
+  已按 strict 分档对齐——这类差异只有对拍能发现，靠读代码很容易漏。

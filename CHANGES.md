@@ -17,7 +17,8 @@
 - **P2-R1 原型**：新增 `guard/tsg-guardd`（Rust 守卫内核：WAF 子集 + PII 脱敏，行 JSON over UDS）、
   `guardrust.go`（Go 客户端，超时/失败回退 Go）、`scripts/guard-compare.sh`（R1 影子对拍）。
   实测：短文本 Go 26µs vs Rust 80µs（不划算），13.7KB 14.4ms→0.6ms、137KB 155ms→4.4ms（约 20–32×）。
-  `security.rustGuardShadow` 默认关，只对拍不改判定。
+  `security.rustGuardShadow` 默认关，只对拍不改判定；>4KB 文本已接影子对拍（`GUARD_RUST_DIFF`）。
+  口径对齐 236 样本 strict/normal 双档 0 差异；顺带收窄 `insert into`/`delete from` 误报规则，误报基线 1/220 → 0/220。
 - **误报率基线**：`tests/attacks/benign-220.txt` + `fp_baseline_test.go`，220 条良性语料实测 0.45%（chat 深扫/字段扫描各 1 条），≤1% 门槛随 `go test ./...` 守门。
 - **攻击回归集扩到 41 条**：新增确认档（签发/放行/重放/审计）与影子模式（开/命中记录/关/恢复阻断）两组断言。
 

@@ -10,8 +10,8 @@
 |---|---:|---|
 | Go 文件（全仓，含 crownext） | 378 | `*.go`，排除 `.git` / `target` / `node_modules` |
 | Go 文件（主树，不含 crownext） | 319 | 同上 |
-| Go 行数（全仓） | 68,298 | 物理行 |
-| Go 行数（主树） | 59,837 | 物理行 |
+| Go 行数（全仓） | 68,348 | 物理行 |
+| Go 行数（主树） | 59,887 | 物理行 |
 | Go 包（`go list ./...`） | 29 | 含 `pkg/*` 与实验线 |
 | 测试函数（主树） | 519 | `func Test*`，不含 crownext |
 | 测试函数（全仓） | 666 | 含实验线 |
@@ -41,7 +41,7 @@
 ## 超 800 行文件
 
 - `tenant.go` — 960 行
-- `waf.go` — 949 行
+- `waf.go` — 957 行
 - `adapters.go` — 930 行
 - `sidecarhub.go` — 926 行
 
@@ -50,7 +50,7 @@
 | 文件 | 行数 |
 |---|---:|
 | `tenant.go` | 960 |
-| `waf.go` | 949 |
+| `waf.go` | 957 |
 | `adapters.go` | 930 |
 | `sidecarhub.go` | 926 |
 | `tools.go` | 795 |
