@@ -35,8 +35,8 @@ func TestMain(m *testing.M) {
 }
 
 func TestV390VersionBumped(t *testing.T) {
-	if version != "5.4.3" {
-		t.Fatalf("version = %q, want 5.4.3", version)
+	if version != "5.4.4" {
+		t.Fatalf("version = %q, want 5.4.4", version)
 	}
 }
 
@@ -244,7 +244,7 @@ func TestV390StatusAPI(t *testing.T) {
 		t.Fatalf("解析失败: %v", err)
 	}
 	v, ok := resp["version"].(string)
-	if !ok || v != "5.4.3" {
+	if !ok || v != "5.4.4" {
 		t.Fatalf("版本号不匹配: got %v", v)
 	}
 }

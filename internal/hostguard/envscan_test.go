@@ -1,6 +1,7 @@
 package hostguard
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -102,5 +103,55 @@ func TestSecretEnvNameCap(t *testing.T) {
 	}
 	if !strings.Contains(f.Detail, "等 12 个") {
 		t.Errorf("截断后应说明总数: %s", f.Detail)
+	}
+}
+
+func TestSecretEnvRedactStable(t *testing.T) {
+	name := "DOUBAO_OFFICE_USER_ACCESS_TOKEN"
+	a := RedactEnvName(name, "host-a")
+	b := RedactEnvName(name, "host-a")
+	if a != b {
+		t.Fatalf("同盐必须稳定: %s vs %s", a, b)
+	}
+	if strings.Contains(a, "DOUBAO") || strings.Contains(strings.ToUpper(a), strings.ToUpper(name)) {
+		t.Fatalf("脱敏后不应出现原始变量名: %s", a)
+	}
+	if !strings.HasPrefix(a, "token#") {
+		// 名字里是 ACCESS_TOKEN 而非 ACCESS_KEY，归类到 token 才正确。
+		t.Errorf("类别应保留为 token#，得到 %s", a)
+	}
+	if !strings.HasPrefix(RedactEnvName("STRIPE_ACCESS_KEY", ""), "access_key#") {
+		t.Errorf("ACCESS_KEY 应归类 access_key#，得到 %s", RedactEnvName("STRIPE_ACCESS_KEY", ""))
+	}
+	if RedactEnvName(name, "host-b") == a {
+		t.Error("换盐应换哈希")
+	}
+	if RedactEnvName("TSG_KEY", "")[:4] != "key#" {
+		t.Errorf("结尾 _KEY 应归到 key#")
+	}
+}
+
+func TestSecretEnvRedactReport(t *testing.T) {
+	es := EnvScan{PIDsScanned: 3, Matches: []EnvMatch{
+		{PID: 9, Binary: "/usr/bin/agent", Vars: []string{"OPENAI_API_KEY", "DB_PASSWORD", "OPENAI_API_KEY"}},
+	}}
+	re := RedactEnvScan(es, "s1")
+	if !re.Redacted {
+		t.Fatal("应标记 redacted")
+	}
+	if len(re.Matches[0].Vars) != 2 {
+		t.Fatalf("重复变量名应去重: %+v", re.Matches[0].Vars)
+	}
+	b, _ := json.Marshal(re)
+	if strings.Contains(string(b), "OPENAI_API_KEY") || strings.Contains(string(b), "DB_PASSWORD") {
+		t.Fatalf("序列化后不应含原始名: %s", b)
+	}
+	r := Report{}
+	AttachEnvScan(&r, re)
+	if len(r.Findings) != 1 || !strings.Contains(r.Findings[0].Detail, "已脱敏") {
+		t.Fatalf("结论里应说明已脱敏: %+v", r.Findings)
+	}
+	if strings.Contains(r.Findings[0].Detail, "OPENAI_API_KEY") {
+		t.Fatal("结论里不应出现原始变量名")
 	}
 }

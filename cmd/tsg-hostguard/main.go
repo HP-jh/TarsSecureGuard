@@ -44,11 +44,11 @@ func main() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `tsg-hostguard —— 宿主防火墙姿态证据
 
-  posture  [-out report.json] [-key id_ed25519] [-agent-uid N] [-agent-path PATH] [-envscan] [-env-uid N]
+  posture  [-out report.json] [-key id_ed25519] [-agent-uid N] [-agent-path PATH] [-envscan] [-env-uid N] [-env-redact] [-env-salt S]
   verify   -file report.json [-sig report.json.sig] -pub id_ed25519.pub
   canary   [-target host:port] [-expect block|allow] [-timeout 3s]
   plan     [-uid N] [-allow-port 3128,8080] [-allow-dns]
-  envscan  [-uid N] [-path PATH] [-out envscan.json]
+  envscan  [-uid N] [-path PATH] [-out envscan.json] [-redact] [-salt S]
 
 posture 采集默认策略/规则量/监听面/发现项，可选 Ed25519 分离签名；
 verify 离线验签；canary 用真实连接结果当证据；plan 只打印方案，不执行；
@@ -65,6 +65,8 @@ func cmdPosture(args []string) {
 	path := fs.String("agent-path", "", "agent 二进制路径（记录到报告）")
 	envScan := fs.Bool("envscan", false, "同时扫 agent 进程的环境变量密钥形状，并入已签名报告（仅 Linux）")
 	envUID := fs.Int("env-uid", -1, "环境变量扫描的目标 UID（默认跟随 agent-uid / 当前 uid；-1 表示全部可见进程）")
+	envRedact := fs.Bool("env-redact", false, "环境变量名脱敏为 类别#哈希（报告会被贴进交付文档时建议开）")
+	envSalt := fs.String("env-salt", "", "脱敏盐（同一盐跨轮可对账；换盐即换哈希）")
 	fs.Parse(args)
 
 	user := ""
@@ -93,6 +95,9 @@ func cmdPosture(args []string) {
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "警告: envscan 跳过（%v）\n", err)
 		} else {
+			if *envRedact {
+				es = hostguard.RedactEnvScan(es, *envSalt)
+			}
 			hostguard.AttachEnvScan(&r, es)
 		}
 	}
@@ -206,6 +211,8 @@ func cmdEnvscan(args []string) {
 	uid := fs.Int("uid", -1, "要扫描的 UID（默认当前用户）")
 	binary := fs.String("path", "", "只扫这个可执行文件的进程（可选）")
 	out := fs.String("out", "", "结果输出路径（留空打印到 stdout）")
+	redact := fs.Bool("redact", false, "变量名脱敏为 类别#哈希")
+	salt := fs.String("salt", "", "脱敏盐（同一盐跨轮可对账）")
 	fs.Parse(args)
 	if *uid < 0 {
 		*uid = os.Getuid()
@@ -213,6 +220,9 @@ func cmdEnvscan(args []string) {
 	res, err := hostguard.ScanAgentEnv(*uid, *binary)
 	if err != nil {
 		fatal(err)
+	}
+	if *redact {
+		res = hostguard.RedactEnvScan(res, *salt)
 	}
 	b, _ := json.MarshalIndent(res, "", "  ")
 	if *out != "" {

@@ -8,6 +8,26 @@
 
 ## [Unreleased]
 
+## [v5.4.4] - 2026-11-30
+
+### Added
+- `envscan -redact [-salt S]` 与 `posture -envscan -env-redact`：变量名脱敏为 `类别#8位哈希`（如 `token#df55d111`），类别保留 `token/secret/password/credential/*_key`，跨轮对账靠"同盐同哈希"。
+- `EnvScan` 新增 `redacted` 标记，报告读者能一眼看出这份证据是否脱敏过；命中结论里同步注明"变量名已脱敏"。
+
+### Why
+- v5.4.3 把扫描并进签名报告后，报告里直接写着平台内部变量名（业务/租户前缀的 token 名）。报告要贴进交付文档、bug 单、验收材料，变量名本身也是情报：它暴露了内部命名与凭据投放位置。
+
+### Tests
+- 新增 2 条单测：同盐哈希稳定、换盐必变、脱敏后不含原始名、类别归一（`ACCESS_TOKEN` → `token#`，`STRIPE_ACCESS_KEY` → `access_key#`）；序列化后与结论文本里都不出现原始变量名；重复名去重。
+- `bash scripts/check.sh` 全 PASS；spec 四项指标不增。
+
+### Research
+- CWE-532 "Insertion of Sensitive Information into Log File"：写入日志/证据的敏感信息会给攻击者提供"更少被保护的一条获取路径"，缓解措施明确要求"认真评估写入日志信息的敏感度，不要把密钥写进日志"。（https://cwe.mitre.org/data/definitions/532.html）
+- 仓库内证据：v5.4.3 端到端跑出的签名报告，`ENV_SECRET_EXPOSED` 结论里含 6 个平台内部变量名，`env_scan.matches` 里含全部原始名——这正是需要脱敏的输入。
+
+### Docs
+- `docs/HOST_GUARD.md` 补脱敏用法、类别归一表和"为什么不去读值算熵/不统计扩散"的取舍。
+
 ## [v5.4.3] - 2026-11-30
 
 ### Added

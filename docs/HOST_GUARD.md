@@ -86,6 +86,21 @@ powershell -NoProfile -File scripts/hostguard-windows.ps1 -Mode Undo
 设计取舍：扫描只做"形状判定 + 计数"，不做变量值熵值/长度判定，也不做跨进程去重统计"某密钥扩散到几个进程"——那需要读值，和"值不落盘"的红线冲突。跨进程扩散目前只能从变量名与 PID 列表人工看。
 
 
+### 变量名脱敏（v5.4.4）
+
+`tsg-hostguard envscan -uid 1000 -redact [-salt prod-01] -out env.json`
+`tsg-hostguard posture -key id_ed25519 -envscan -env-redact [-env-salt prod-01] -out report.json`
+
+报告要贴进交付文档/bug 单/验收材料，平台内部的变量命名（带业务或租户前缀的 token 名）本身就是情报：它告诉别人"凭据放在哪、叫什么"。所以给了脱敏档：
+
+- 输出变成 `类别#8位哈希`，例如 `token#df55d111`、`access_key#1a2b3c4d`；
+- 类别只保留"是什么类型"：`token / secret / password / credential / private_key / access_key / api_key / signing_key / session_key / encryption_key / key`；
+- 同一盐 → 同一名字得到同一哈希，可以跨轮/跨机对账"这个变量还在不在"；换盐即换哈希；
+- `redacted=true` 会写进 `env_scan`，报告读者一眼知道这份证据是否脱敏。
+
+取舍：脱敏后不能反查名字，所以定位具体进程还得看 PID + 二进制路径（这两个保留）。不去读值算熵、不统计"同一密钥扩散到几个进程"，因为那都需要读值，和"值不落盘"的红线冲突。
+
+
 ## 已知边界
 
 - canary 失败可能是"防火墙拦了"，也可能是"目标不可路由"——报告里的解释文字不把它说成后者已证。

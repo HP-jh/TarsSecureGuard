@@ -7,6 +7,8 @@
 package hostguard
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -48,8 +50,9 @@ type EnvScan struct {
 	UID         int        `json:"uid"`
 	Binary      string     `json:"binary,omitempty"`
 	PIDsScanned int        `json:"pids_scanned"`
-	Matches     []EnvMatch `json:"matches"`
+	Matches     []EnvMatch `json:"matches"` // 变量名；Redacted=true 时为 "类别#哈希"
 	Notes       string     `json:"notes,omitempty"`
+	Redacted    bool       `json:"redacted,omitempty"`
 }
 
 // MatchSecretEnv 从 "K=V" 形式的 environ 里挑出密钥类变量名。
@@ -87,6 +90,65 @@ func isSecretEnvName(name string) bool {
 	return strings.HasSuffix(up, "_KEY")
 }
 
+// envNameClass 把变量名归到可对外说的一类，命中不了就退成 "secret"。
+// 类别本身是"这大概是什么"，不泄露平台自己的命名。
+func envNameClass(name string) string {
+	up := strings.ToUpper(name)
+	switch {
+	case strings.Contains(up, "PRIVATE_KEY"):
+		return "private_key"
+	case strings.Contains(up, "ACCESS_KEY"):
+		return "access_key"
+	case strings.Contains(up, "API_KEY"), strings.Contains(up, "APIKEY"):
+		return "api_key"
+	case strings.Contains(up, "SIGNING_KEY"):
+		return "signing_key"
+	case strings.Contains(up, "SESSION_KEY"):
+		return "session_key"
+	case strings.Contains(up, "ENCRYPTION_KEY"):
+		return "encryption_key"
+	case strings.Contains(up, "PASSWORD"), strings.Contains(up, "PASSWD"):
+		return "password"
+	case strings.Contains(up, "CREDENTIAL"):
+		return "credential"
+	case strings.Contains(up, "TOKEN"):
+		// 放在具体 *_KEY 之后：ACCESS_TOKEN 与 ACCESS_KEY 同时出现时按更具体的归类。
+		return "token"
+	case strings.HasSuffix(up, "_KEY"):
+		return "key"
+	}
+	return "secret"
+}
+
+// RedactEnvName 把变量名换成 "类别#8位哈希"。
+// 用途：报告可能被贴进交付文档/bug 单，平台内部命名（如带租户/业务前缀的 token 名）
+// 本身也是情报；脱敏后仍能跨轮对账（同名同盐同哈希），又能说清"是什么类型"。
+func RedactEnvName(name, salt string) string {
+	sum := sha256.Sum256([]byte(salt + "\x00" + strings.ToUpper(name)))
+	return envNameClass(name) + "#" + hex.EncodeToString(sum[:])[:8]
+}
+
+// RedactEnvScan 在整个扫描结果上做脱敏，保持 PID/二进制/计数不变。
+func RedactEnvScan(es EnvScan, salt string) EnvScan {
+	out := es
+	out.Redacted = true
+	out.Matches = make([]EnvMatch, 0, len(es.Matches))
+	for _, m := range es.Matches {
+		vars := make([]string, 0, len(m.Vars))
+		seen := map[string]bool{}
+		for _, v := range m.Vars {
+			r := RedactEnvName(v, salt)
+			if seen[r] {
+				continue
+			}
+			seen[r] = true
+			vars = append(vars, r)
+		}
+		out.Matches = append(out.Matches, EnvMatch{PID: m.PID, Binary: m.Binary, Vars: vars})
+	}
+	return out
+}
+
 // AttachEnvScan 把一次扫描结果并进 posture 报告，并翻成一条结论。
 // 之所以要并进报告而不是只留一个独立命令：单独跑的扫描没人看、也没签名，
 // 而 posture 报告是要交给审计/验收的那份证据，密钥形状就该出现在同一份证据里。
@@ -119,8 +181,15 @@ func AttachEnvScan(r *Report, es EnvScan) {
 		shown = shown[:8]
 		more = fmt.Sprintf(" 等 %d 个", len(names))
 	}
+	redactNote := ""
+	if es.Redacted {
+		redactNote = "变量名已脱敏为 \"类别#哈希\"（同名同盐同哈希，可跨轮对账）"
+	}
 	detail := fmt.Sprintf("%d 个进程带着密钥形状的环境变量：%s%s；涉及 PID %s；共扫 %d 个进程。",
 		len(es.Matches), strings.Join(shown, ", "), more, strings.Join(pids, ", "), es.PIDsScanned)
+	if redactNote != "" {
+		detail = strings.TrimSuffix(detail, "。") + "；" + redactNote
+	}
 	if es.Notes != "" {
 		detail += "（" + es.Notes + "）"
 	}
