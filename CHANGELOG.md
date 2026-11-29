@@ -8,6 +8,24 @@
 
 ## [Unreleased]
 
+## [v5.4.1] - 2026-11-29
+
+### Fixed
+- hostguard（Windows）：`rule_count` 实测恒为 0。根因是规则数单独走一次 `Get-NetFirewallRule -PolicyStore ActiveStore`，ActiveStore 是 RSOP，规则一多枚举超过 12s 采集超时被 kill，空结果被写成 0，等于把"采不到"伪装成"没有规则"。
+- 采集改为注册表 `HKLM\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules` 的 value 数，毫秒级；读不到时保留 0 但不再当作有效计数（`rule_count` 与来源分离）。
+
+### Changed
+- Windows 防火墙采集合并为一次 PowerShell 调用，同时返回 profile 与规则数，少了整整一次进程启动；新增 `rule_source` 字段标注规则数口径（`registry`）。
+- 注册表口径只含本机策略规则，GPO 与 AppIso 规则不计入，已在字段名与文档里写明。
+
+### Tests
+- 新增 3 条单测：多 profile 数字枚举归一、单 profile 被 `ConvertTo-Json` 折叠成对象、空输出/`ERR:` 拒绝。
+- `bash scripts/check.sh` 全 PASS；spec 指标不增。
+
+### Research
+- 微软文档：`-PolicyStore ActiveStore` 返回的是本机所有策略源的并集（RSOP），并说明 AppIso 规则只存在于注册表、`Get-NetFirewallRule` 取不到：https://learn.microsoft.com/en-us/powershell/module/netsecurity/get-netfirewallrule?view=windowsserver2022-ps
+- 规则数量膨胀时枚举防火墙规则会出现分钟级耗时（CrowdSec bouncer 案例）：https://rdr-it.com/lenteur-windows-avec-le-bouncer-crowdsec/
+
 ## [v5.4.0] - 2026-11-29
 
 ### Changed

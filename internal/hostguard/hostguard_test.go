@@ -76,6 +76,47 @@ func TestCanaryBlockOnClosedPort(t *testing.T) {
 	}
 }
 
+func TestParseWindowsFirewallPayloadArray(t *testing.T) {
+	// 真机 PowerShell 走 ConvertTo-Json，枚举值可能变成数字；规则数必须原样落下来。
+	out := `{"Profiles":[{"Name":"Domain","Enabled":"True","In":"Block","Out":"Allow"},{"Name":"Public","Enabled":1,"In":4,"Out":2}],"RuleCount":236,"RuleSource":"registry"}`
+	p, err := parseWindowsFirewallPayload(out)
+	if err != nil {
+		t.Fatalf("解析失败: %v", err)
+	}
+	if p.RuleCount != 236 || p.RuleSource != "registry" {
+		t.Fatalf("规则数/来源解析错误: %+v", p)
+	}
+	if len(p.Profiles) != 2 {
+		t.Fatalf("profile 数不对: %d", len(p.Profiles))
+	}
+	if normalizeWinAction(p.Profiles[1].In) != "deny" || normalizeWinAction(p.Profiles[1].Out) != "allow" {
+		t.Fatalf("数字枚举未归一: %+v", p.Profiles[1])
+	}
+}
+
+func TestParseWindowsFirewallPayloadSingleObject(t *testing.T) {
+	// 只有一个 profile 时 ConvertTo-Json 会把数组折叠成对象，不能因此判失败。
+	out := `{"Profiles":{"Name":"Public","Enabled":"True","In":"Block","Out":"Block"},"RuleCount":-1}`
+	p, err := parseWindowsFirewallPayload(out)
+	if err != nil {
+		t.Fatalf("单对象形式解析失败: %v", err)
+	}
+	if len(p.Profiles) != 1 || p.RuleCount != -1 {
+		t.Fatalf("单对象/未知规则数解析错误: %+v", p)
+	}
+	if normalizeWinAction(p.Profiles[0].Out) != "deny" {
+		t.Fatalf("Out=Block 应归一为 deny")
+	}
+}
+
+func TestParseWindowsFirewallPayloadErrors(t *testing.T) {
+	for _, out := range []string{"", "ERR:拒绝访问"} {
+		if _, err := parseWindowsFirewallPayload(out); err == nil {
+			t.Fatalf("非法输出 %q 竟然解析成功", out)
+		}
+	}
+}
+
 func TestFindingsEgressDefaultAllow(t *testing.T) {
 	r := Report{Schema: SchemaVersion, Platform: "linux", Firewall: FirewallState{Framework: "iptables", Known: true, Enabled: true, DefaultInbound: "deny", DefaultOutbound: "allow", Persistent: true}}
 	fs := evaluate(r)

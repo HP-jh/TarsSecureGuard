@@ -24,86 +24,44 @@ func windowsFirewall() FirewallState {
 	fs := FirewallState{Framework: "wfp", DefaultInbound: "unknown", DefaultOutbound: "unknown"}
 	// 枚举值在不同系统上可能被序列化成数字（如 4=Block、2=Allow），
 	// 统一先转成字符串再解析，避免版本差异把"阻断"读成"未知"。
-	out := psOut(`$p = @(Get-NetFirewallProfile -PolicyStore ActiveStore | Select-Object Name,
+	//
+	// 规则数不再走 Get-NetFirewallRule：ActiveStore 是 RSOP，规则一多就要枚举十几秒，
+	// 原来单独一次 12s 超时的调用经常被 kill，结果被写成 rule_count=0（假数据）。
+	// 改为读注册表本机策略存储的 value 数，毫秒级；GPO/AppIso 规则不计入，JSON 里用 rule_source 标明。
+	out := psOut(`$key='HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules'
+$rc=-1
+try { $names=(Get-Item -LiteralPath $key -ErrorAction Stop).GetValueNames(); $rc=@($names | Where-Object { $_ -notlike 'PS*' }).Count } catch { $rc=-1 }
+$p = @(Get-NetFirewallProfile -PolicyStore ActiveStore | Select-Object Name,
   @{n='Enabled';e={"$($_.Enabled)"}},
   @{n='In';e={"$($_.DefaultInboundAction)"}},
   @{n='Out';e={"$($_.DefaultOutboundAction)"}})
-$p | ConvertTo-Json -Compress`)
-	if out == "" || strings.HasPrefix(out, "ERR:") {
+[pscustomobject]@{Profiles=$p; RuleCount=$rc; RuleSource='registry'} | ConvertTo-Json -Compress -Depth 5`)
+	payload, err := parseWindowsFirewallPayload(out)
+	if err != nil {
 		fs.Detail = "无法读取防火墙配置: [" + truncate(out, 160) + "]"
 		return fs
 	}
-	var profiles []map[string]interface{}
-	if err := json.Unmarshal([]byte(out), &profiles); err != nil {
-		fs.Detail = "防火墙配置不是合法 JSON"
-		return fs
-	}
-	fs.Known = len(profiles) > 0
+	fs.Known = true
 	fs.Enabled = true
 	in, outb := "deny", "deny" // 只有全部 profile 都 deny 才叫 deny
-	for _, p := range profiles {
-		if normalizeWinEnabled(p["Enabled"]) == "false" {
+	for _, p := range payload.Profiles {
+		if normalizeWinEnabled(p.Enabled) == "false" {
 			fs.Enabled = false
 		}
-		if normalizeWinAction(p["In"]) == "allow" {
+		if normalizeWinAction(p.In) == "allow" {
 			in = "allow"
 		}
-		if normalizeWinAction(p["Out"]) == "allow" {
+		if normalizeWinAction(p.Out) == "allow" {
 			outb = "allow"
 		}
 	}
 	fs.DefaultInbound, fs.DefaultOutbound = in, outb
-	fs.RuleCount = winRuleCount()
+	if payload.RuleCount >= 0 {
+		fs.RuleCount = payload.RuleCount
+		fs.RuleSource = payload.RuleSource
+	}
 	fs.Persistent = true // 策略由系统服务持久保存
 	return fs
-}
-
-func normalizeWinAction(v interface{}) string {
-	s := strings.ToLower(strings.TrimSpace(strings.Trim(fmtAny(v), `"`)))
-	switch s {
-	case "block", "deny", "4", "1":
-		return "deny"
-	case "allow", "2":
-		return "allow"
-	}
-	return "unknown"
-}
-
-func normalizeWinEnabled(v interface{}) string {
-	s := strings.ToLower(strings.TrimSpace(strings.Trim(fmtAny(v), `"`)))
-	switch s {
-	case "true", "1", "on":
-		return "true"
-	case "false", "0", "off":
-		return "false"
-	}
-	return "unknown"
-}
-
-func fmtAny(v interface{}) string {
-	switch t := v.(type) {
-	case string:
-		return t
-	case float64:
-		return strings.TrimRight(strings.TrimRight(jsonNum(t), "0"), ".")
-	}
-	return ""
-}
-
-func jsonNum(f float64) string { b, _ := json.Marshal(f); return string(b) }
-
-func winRuleCount() int {
-	out := psOut(`(Get-NetFirewallRule -PolicyStore ActiveStore | Measure-Object).Count`)
-	if out == "" {
-		return 0
-	}
-	n := 0
-	for _, c := range strings.TrimSpace(out) {
-		if c >= '0' && c <= '9' {
-			n = n*10 + int(c-'0')
-		}
-	}
-	return n
 }
 
 func windowsListeners() []Listener {

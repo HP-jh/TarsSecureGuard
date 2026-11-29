@@ -58,6 +58,7 @@ powershell -NoProfile -File scripts/hostguard-windows.ps1 -Mode Undo
 ## 实测记录（2026-11-29）
 
 - Windows 11 本机：`framework=wfp enabled=true inbound=deny outbound=allow`，采集到 24 个非回环监听端口，结论命中"出站默认放行（high）"与"公开监听面（medium）"——和微软文档一致，不是猜的。
+- v5.4.1 纠偏：首版 `rule_count` 恒为 0。原因是规则数单独走 `Get-NetFirewallRule -PolicyStore ActiveStore`，ActiveStore 是 RSOP，规则一多枚举超过 12s 被采集超时 kill，空输出被当成 0。现在改为读注册表 `FirewallPolicy\FirewallRules` 的 value 数（毫秒级），并新增 `rule_source=registry` 标注口径；GPO 与 AppIso 规则不计入，宁可少算也不再把"采不到"写成 0。
 - 期间踩了一个坑：PowerShell 在重定向时会把错误/进度流以 CLIXML 写到 stderr，若与 stdout 混接，`#< CLIXML` 会把 JSON 解析毁掉，表面现象是"权限不足/采集不到"。现在 stdout/stderr 分开接，并用 `-EncodedCommand` 传脚本。
 - Linux 云主机（非 root、无 nftables）：`known=false` + `FW_UNKNOWN`，没有把"读不到"说成"已关闭"；canary 连 `169.254.169.254:80` 超时判 PASS，连本地监听判 PASS。
 - 签名链：`posture -key` → `verify -pub` 判 INTACT；改一个字段后判 TAMPERED。私钥同时兼容标准 PKCS#8 与仓库 `tsg-sign` 的"PEM 外壳 + 裸 64 字节"写法。

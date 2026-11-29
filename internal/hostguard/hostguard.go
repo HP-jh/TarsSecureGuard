@@ -44,7 +44,8 @@ type FirewallState struct {
 	DefaultInbound  string `json:"default_inbound"`  // allow / deny / reject / unknown
 	DefaultOutbound string `json:"default_outbound"` // allow / deny / reject / unknown
 	RuleCount       int    `json:"rule_count"`
-	Persistent      bool   `json:"persistent"` // 重启后规则是否还在（Linux 常见失守点）
+	RuleSource      string `json:"rule_source,omitempty"` // 规则数来源：registry / rsop / unknown
+	Persistent      bool   `json:"persistent"`            // 重启后规则是否还在（Linux 常见失守点）
 	Detail          string `json:"detail,omitempty"`
 }
 
