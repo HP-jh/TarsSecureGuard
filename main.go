@@ -340,6 +340,14 @@ func isFirstRun() bool {
 
 func gatewayMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// v5.1 稳定性：慢请求采样。以前 slowSampler 初始化了但没人 Observe，
+		// 单请求超过 500ms 不会留下任何审计线索。
+		reqStart := time.Now()
+		defer func() {
+			if slowSampler != nil {
+				slowSampler.Observe("http:"+r.URL.Path, reqStart, r.Method+" "+r.URL.RawQuery)
+			}
+		}()
 		// v3.0.0 E 线：panic recovery 全覆盖（handler panic 不再拖垮进程）
 		defer func() {
 			if p := recover(); p != nil {
@@ -453,7 +461,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		mu.Unlock()
 		recordResponseTime(time.Now(), func() {
 			// v4.31.0：响应流出自动脱敏——用 piiResponseWriter 替代 statusWriter
-			sw := &piiResponseWriter{ResponseWriter: w}
+			sw := &piiResponseWriter{ResponseWriter: w, acceptGzip: strings.Contains(r.Header.Get("Accept-Encoding"), "gzip")}
 			next.ServeHTTP(sw, r)
 			sw.flush()
 			// v3.0.0 B 线：扫描型 404 突发联动 IP 信誉扣分（每分钟至多 -10）
@@ -491,6 +499,12 @@ func setSecurityHeaders(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", o)
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS, DELETE")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-API-Key")
+		// WebView2/Chromium 的私有网络访问（PNA）：tauri.localhost 视为公网源，
+		// 访问 127.0.0.1 会先发带 Access-Control-Request-Private-Network 的预检，
+		// 不回这个头浏览器会直接 ERR_FAILED，表现为页面一直骨架屏。
+		if r.Header.Get("Access-Control-Request-Private-Network") == "true" {
+			w.Header().Set("Access-Control-Allow-Private-Network", "true")
+		}
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Frame-Options", "DENY")
@@ -661,7 +675,29 @@ var configPathAllowSet = map[string]bool{
 }
 
 func isConfigPathAllowed(path string) bool {
-	return configPathAllowSet[path]
+	if configPathAllowSet[path] {
+		return true
+	}
+	// v5.1：模型供应商密钥/地址/启停允许从内置前端写入。
+	// 只放行 providers.<id>.{apiKey,baseUrl,enabled}，不允许任意深路径注入。
+	parts := strings.Split(path, ".")
+	if len(parts) != 3 || parts[0] != "providers" {
+		return false
+	}
+	id := parts[1]
+	if id == "" || len(id) > 40 {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z') && !(r >= '0' && r <= '9') && r != '-' && r != '_' {
+			return false
+		}
+	}
+	switch parts[2] {
+	case "apiKey", "baseUrl", "enabled":
+		return true
+	}
+	return false
 }
 
 // ===================== RBAC 与审计日志 =====================

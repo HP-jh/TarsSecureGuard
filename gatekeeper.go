@@ -332,7 +332,15 @@ func (e *gkConfirmationRequired) Error() string {
 // executeToolAs 守门人包装的工具执行入口（身份感知）。
 // 身份经保留参数键注入 args（_tsgIdentity），供共享记忆等租户隔离工具读取；
 // 注入前先剥离调用方自带的同名字段（防伪造——包装层覆盖优先）。
-func executeToolAs(id Identity, name string, args map[string]interface{}) (interface{}, error) {
+func executeToolAs(id Identity, name string, args map[string]interface{}) (out interface{}, err error) {
+	// v5.1 稳定性：工具 Handler 由各模块自行实现，第三方/自定义工具可能 panic。
+	// HTTP 入口有中间件兜底，但智能体循环跑在独立 goroutine 里，panic 会直接带走进程。
+	defer func() {
+		if rec := recover(); rec != nil {
+			auditLogT("TOOL_PANIC", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s panic: %v", name, rec))
+			out, err = nil, fmt.Errorf("工具执行异常（已恢复）: %v", rec)
+		}
+	}()
 	if args == nil {
 		args = map[string]interface{}{}
 	}

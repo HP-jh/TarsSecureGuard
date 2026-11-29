@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -690,6 +691,7 @@ type piiResponseWriter struct {
 	status      int
 	wroteHeader bool
 	passThrough bool // Flush 后进入直通模式（SSE 流式响应不再缓冲）
+	acceptGzip  bool // v5.1：客户端接受 gzip 时压缩大响应，绕开本机安全软件对大包的截断
 }
 
 func (w *piiResponseWriter) WriteHeader(code int) {
@@ -754,6 +756,22 @@ func (w *piiResponseWriter) flush() {
 	// 直通模式：数据已经随 Flush 写出，这里只补终态（不重复输出响应体）
 	if w.passThrough {
 		return
+	}
+	// v5.1：大于 1KB 的非流式响应按需 gzip。部分 Windows 安全软件会在大响应体上
+	// 卡住读取（表现为 HTTP 200 只收到约 3.3KB 后连接挂起），压缩后通常降到 2KB 内。
+	if w.acceptGzip && len(body) > 1024 && w.Header().Get("Content-Encoding") == "" {
+		var gz bytes.Buffer
+		zw, err := gzip.NewWriterLevel(&gz, gzip.BestSpeed)
+		if err == nil {
+			if _, werr := zw.Write(body); werr == nil && zw.Close() == nil {
+				body = gz.Bytes()
+				w.Header().Set("Content-Encoding", "gzip")
+				w.Header().Set("Vary", "Accept-Encoding")
+				w.Header().Del("Content-Length")
+			} else {
+				_ = zw.Close()
+			}
+		}
 	}
 	w.ResponseWriter.WriteHeader(w.status)
 	w.ResponseWriter.Write(body)

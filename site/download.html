@@ -37,6 +37,22 @@ a{color:var(--accent);text-decoration:none}
 .hero .back{margin-top:20px;display:inline-flex;align-items:center;gap:6px;padding:10px 22px;border-radius:10px;border:1px solid var(--border);color:var(--text-2);font-size:14px;transition:all .2s;position:relative}
 .hero .back:hover{border-color:var(--accent);color:var(--text)}
 
+
+/* Smart download */
+.smart-card{display:flex;align-items:center;justify-content:space-between;gap:28px;padding:28px 30px;border-radius:var(--radius);border:1px solid rgba(79,140,255,.28);background:linear-gradient(135deg,rgba(79,140,255,.12),rgba(63,208,140,.06)),var(--surface-solid);box-shadow:var(--shadow)}
+.smart-card .kicker{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);font-weight:700;margin-bottom:8px}
+.smart-card h2{font-size:22px;margin:0 0 6px}
+.smart-card p{color:var(--text-2);font-size:14px;margin:0}
+.btn-big{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;padding:14px 28px;border-radius:12px;font-weight:700;font-size:15px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;box-shadow:0 10px 30px -12px rgba(79,140,255,.7);transition:transform .2s,box-shadow .2s}
+.btn-big:hover{transform:translateY(-2px);box-shadow:0 16px 38px -14px rgba(79,140,255,.85)}
+.btn-big[aria-disabled="true"]{opacity:.55;pointer-events:none}
+tr.recommended td{background:rgba(79,140,255,.10)!important}
+tr.recommended td:first-child::before{content:"推荐 · ";color:var(--accent);font-weight:700}
+.code-wrap{position:relative}
+.copy-btn{position:absolute;top:10px;right:10px;padding:5px 10px;font-size:12px;border-radius:6px;border:1px solid var(--border);background:var(--surface-solid);color:var(--text-2);cursor:pointer;transition:all .2s}
+.copy-btn:hover{border-color:var(--accent);color:var(--text)}
+@media(max-width:760px){.smart-card{flex-direction:column;align-items:flex-start}.btn-big{width:100%;justify-content:center}}
+
 /* Sections */
 .section{padding:48px 24px}
 .section h2{font-size:22px;font-weight:700;margin-bottom:18px}
@@ -97,6 +113,20 @@ pre{background:#0a0e1c;border:1px solid var(--border);border-radius:10px;padding
   </div>
 </header>
 
+
+<section class="section" id="smart">
+  <div class="wrap">
+    <div class="smart-card" id="smart-card">
+      <div>
+        <div class="kicker">Detected for you</div>
+        <h2 id="smart-title">正在识别你的系统…</h2>
+        <p id="smart-sub">识别完成后可直接下载对应安装包；也可以看下面的全平台列表。</p>
+      </div>
+      <a class="btn-big" id="smart-download" href="https://github.com/HP-jh/TarsSecureGuard/releases" rel="noopener" aria-disabled="true">前往发布页</a>
+    </div>
+  </div>
+</section>
+
 <section class="section">
   <div class="wrap">
     <h2>全平台二进制</h2>
@@ -109,11 +139,16 @@ pre{background:#0a0e1c;border:1px solid var(--border);border-radius:10px;padding
   <div class="wrap">
     <h2>一键安装脚本</h2>
     <p style="color:var(--text-2);font-size:14px;margin-bottom:12px">适合新用户，自动识别系统与架构：</p>
-    <pre><code># macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/HP-jh/TarsSecureGuard/main/install.sh | sh
-
-# Windows PowerShell
+    <div class="code-wrap">
+      <button class="copy-btn" data-copy="#install-unix">复制</button>
+      <pre id="install-unix"><code># macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/HP-jh/TarsSecureGuard/main/install.sh | sh</code></pre>
+    </div>
+    <div class="code-wrap">
+      <button class="copy-btn" data-copy="#install-win">复制</button>
+      <pre id="install-win"><code># Windows PowerShell
 irm https://raw.githubusercontent.com/HP-jh/TarsSecureGuard/main/install.ps1 | iex</code></pre>
+    </div>
   </div>
 </section>
 
@@ -159,5 +194,57 @@ irm https://raw.githubusercontent.com/HP-jh/TarsSecureGuard/main/install.ps1 | i
   if(prefs.theme) setTheme(prefs.theme); else setTheme('auto');
 })();
 </script>
+
+<script>
+(function(){
+  // 面向普通用户：先识别系统，再把最可能需要的那一行抬到面前。
+  function detectOS(){
+    var ua = navigator.userAgent || '';
+    if (/Windows/i.test(ua)) return 'windows';
+    if (/Android/i.test(ua)) return 'android';
+    if (/Mac OS X|Macintosh/i.test(ua)) return 'macos';
+    if (/Linux/i.test(ua)) return 'linux';
+    return 'other';
+  }
+  function detectArch(){
+    var ua = navigator.userAgent || '';
+    return /arm64|aarch64/i.test(ua) ? 'arm64' : 'amd64';
+  }
+  var os = detectOS(), arch = detectArch();
+  var rows = Array.prototype.slice.call(document.querySelectorAll('tr[data-os]'));
+  var pick = rows.filter(function(r){ return r.getAttribute('data-os') === os && r.getAttribute('data-arch') === arch; })[0]
+          || rows.filter(function(r){ return r.getAttribute('data-os') === os; })[0];
+  var title = document.getElementById('smart-title');
+  var sub = document.getElementById('smart-sub');
+  var btn = document.getElementById('smart-download');
+  if (!pick) {
+    title.textContent = '没有匹配到当前平台的产物';
+    sub.textContent = '可以到发布页选择历史版本，或使用下方的一键安装脚本。';
+    return;
+  }
+  pick.classList.add('recommended');
+  var link = pick.querySelector('a');
+  var name = link ? link.textContent : '安装包';
+  var plat = pick.querySelector('td') ? pick.querySelector('td').textContent : os;
+  title.textContent = '为你推荐：' + plat + ' · ' + arch;
+  sub.textContent = '文件名 ' + name + '，下载后请用下方 SHA256 校验。';
+  btn.href = link ? link.href : btn.href;
+  btn.textContent = '下载 ' + name;
+  btn.removeAttribute('aria-disabled');
+
+  // 复制按钮：普通用户不需要理解命令，点一下就好。
+  document.querySelectorAll('.copy-btn').forEach(function(b){
+    b.addEventListener('click', function(){
+      var el = document.querySelector(b.getAttribute('data-copy'));
+      if (!el) return;
+      var text = el.textContent.replace('# macOS / Linux','').replace('# Windows PowerShell','').trim();
+      navigator.clipboard.writeText(text).then(function(){
+        var old = b.textContent; b.textContent = '已复制'; setTimeout(function(){ b.textContent = old; }, 1200);
+      });
+    });
+  });
+})();
+</script>
+
 </body>
 </html>

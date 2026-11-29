@@ -78,7 +78,23 @@ func statusPayload() map[string]interface{} {
 	}
 }
 func handleStatus(w http.ResponseWriter, r *http.Request) {
-	kernel.WriteJSON(w, statusPayload())
+	payload := statusPayload()
+	ms := getModels()
+	running := 0
+	for _, m := range ms {
+		if m.Status == "online" {
+			running++
+		}
+	}
+	delete(payload, "models")
+	payload["models_total"] = len(ms)
+	payload["models_running"] = running
+	// v5.1：状态接口默认只回摘要（模型列表单独 /api/models 分页取），
+	// 避免 5 秒轮询拖着 8KB 的模型目录；老客户端可显式 ?with_models=1 保持兼容。
+	if r.URL.Query().Get("with_models") == "1" {
+		payload["models"] = ms
+	}
+	kernel.WriteJSON(w, payload)
 }
 
 // ===================== v4.27.0 首次启动引导 =====================
@@ -228,6 +244,20 @@ func validateConfigValue(path string, val interface{}) bool {
 	case "tier1.cacheTtlSeconds":
 		f, ok := val.(float64)
 		return ok && f >= 0 && f <= 86400
+	}
+	if strings.HasPrefix(path, "providers.") {
+		switch {
+		case strings.HasSuffix(path, ".apiKey"), strings.HasSuffix(path, ".baseUrl"):
+			if _, ok := val.(string); !ok {
+				return false
+			}
+			s := val.(string)
+			// 密钥/地址长度上限，禁止换行注入；允许空串表示清除
+			return len(s) <= 4096 && !strings.ContainsAny(s, "\r\n")
+		case strings.HasSuffix(path, ".enabled"):
+			_, ok := val.(bool)
+			return ok
+		}
 	}
 	return true
 }

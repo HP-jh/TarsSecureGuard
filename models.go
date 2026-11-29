@@ -399,7 +399,31 @@ func getDiscoveredModels() []ModelInfo {
 // ===================== 模型管理 API =====================
 func handleModels(w http.ResponseWriter, r *http.Request) {
 	ms := getModels()
-	kernel.WriteJSON(w, map[string]interface{}{"models": ms, "total": len(ms)})
+	total := len(ms)
+	limit, offset := 15, 0
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 50 {
+			limit = n
+		}
+	}
+	if v := r.URL.Query().Get("offset"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+			offset = n
+		}
+	}
+	if offset > total {
+		offset = total
+	}
+	end := offset + limit
+	if end > total {
+		end = total
+	}
+	kernel.WriteJSON(w, map[string]interface{}{
+		"models": ms[offset:end],
+		"total":  total,
+		"offset": offset,
+		"limit":  limit,
+	})
 }
 
 func handleModelStart(w http.ResponseWriter, r *http.Request) {

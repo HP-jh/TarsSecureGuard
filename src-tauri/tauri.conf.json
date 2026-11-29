@@ -11,8 +11,9 @@
       {
         "label": "loading",
         "title": "TarsSecureGuard",
-        "width": 800,
-        "height": 500,
+        "url": "loading.html",
+        "width": 460,
+        "height": 330,
         "center": true,
         "resizable": false,
         "maximizable": false,
@@ -21,18 +22,21 @@
         "decorations": false,
         "visible": true,
         "transparent": false,
-        "alwaysOnTop": true
+        "alwaysOnTop": true,
+        "shadow": true
       },
       {
         "label": "main",
         "title": "TarsSecureGuard 控制台",
         "width": 1280,
-        "height": 860,
-        "minWidth": 1080,
-        "minHeight": 720,
+        "height": 760,
+        "minWidth": 1024,
+        "minHeight": 600,
         "center": true,
         "resizable": true,
-        "visible": false
+        "visible": true,
+        "focus": false,
+        "skipTaskbar": false
       }
     ],
     "security": {
@@ -93,18 +97,6 @@
     }
   },
   "plugins": {
-    "shell": {
-      "sidecar": true,
-      "scope": [
-        {
-          "name": "binaries/tsg",
-          "sidecar": true,
-          "args": [
-            "--no-browser"
-          ]
-        }
-      ]
-    },
     "updater": {
       "active": false,
       "dialog": false,

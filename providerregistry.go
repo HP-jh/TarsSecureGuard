@@ -21,6 +21,7 @@ import (
 	"net/http"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -249,6 +250,7 @@ func handleV32Providers(w http.ResponseWriter, r *http.Request) {
 	preg.mu.RLock()
 	defer preg.mu.RUnlock()
 	states := cbStates()
+	lite := r.URL.Query().Get("lite") == "1"
 	list := make([]map[string]interface{}, 0, len(preg.order))
 	for _, id := range preg.order {
 		s := preg.specs[id]
@@ -260,6 +262,14 @@ func handleV32Providers(w http.ResponseWriter, r *http.Request) {
 		cb := ""
 		if st, ok := states[id]; ok {
 			cb = st
+		}
+		if lite {
+			list = append(list, map[string]interface{}{
+				"id": s.ID, "name": s.Name, "kind": s.Kind, "baseURL": s.BaseURL,
+				"keyEnv": s.KeyEnv, "keySet": keySet, "ready": ready,
+				"reason": reason, "applyUrl": s.ApplyURL,
+			})
+			continue
 		}
 		list = append(list, map[string]interface{}{
 			"id":           s.ID,
@@ -280,6 +290,29 @@ func handleV32Providers(w http.ResponseWriter, r *http.Request) {
 			"docs":         s.Docs,
 			"notes":        s.Notes,
 		})
+	}
+	if lite {
+		total := len(list)
+		offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if limit <= 0 || limit > 20 {
+			limit = 10
+		}
+		if offset < 0 {
+			offset = 0
+		}
+		if offset > total {
+			offset = total
+		}
+		end := offset + limit
+		if end > total {
+			end = total
+		}
+		kernel.WriteJSON(w, map[string]interface{}{
+			"version": version, "total": total, "offset": offset, "limit": limit,
+			"providers": list[offset:end],
+		})
+		return
 	}
 	kernel.WriteJSON(w, map[string]interface{}{
 		"version":   version,

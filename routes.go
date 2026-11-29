@@ -71,6 +71,8 @@ func registerChatRoutes(mux *http.ServeMux) {
 
 // registerLocalModelRoutes：本地模型管理（启停/下载/打开）与设备探测
 func registerLocalModelRoutes(mux *http.ServeMux) {
+	// v5.1：只读模型目录单独暴露，前端分页拉取（状态接口不再驮全量列表）
+	mux.HandleFunc("/api/models", handleModels)
 	mux.HandleFunc("/api/admin/models", moduleRoute("localModels", handleModels))
 	mux.HandleFunc("/api/admin/models/start", moduleRoute("localModels", handleModelStart))
 	mux.HandleFunc("/api/admin/models/stop", moduleRoute("localModels", handleModelStop))

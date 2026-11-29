@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TarsSecureGuard 正在启动</title>
+<style>
+  :root{
+    --bg:#070a13;
+    --panel:rgba(16,22,38,.78);
+    --line:rgba(120,150,255,.18);
+    --text:#e8edff;
+    --muted:#8b98b8;
+    --accent:#5b8cff;
+    --accent2:#8b5cf6;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{
+    background:
+      radial-gradient(900px 500px at 50% -10%,rgba(91,140,255,.20),transparent 62%),
+      radial-gradient(700px 420px at 100% 100%,rgba(139,92,246,.16),transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Segoe UI Variable","Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    display:flex;align-items:center;justify-content:center;
+    overflow:hidden;
+    -webkit-user-select:none;user-select:none;
+  }
+  .grain{position:fixed;inset:0;pointer-events:none;opacity:.35;
+    background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);
+    background-size:3px 3px}
+  .wrap{position:relative;z-index:2;width:min(420px,86vw);text-align:center;animation:rise .55s cubic-bezier(.2,.8,.2,1) both}
+  .mark{
+    width:74px;height:74px;margin:0 auto 22px;position:relative;
+    border-radius:20px;
+    background:linear-gradient(135deg,#5b8cff,#8b5cf6 55%,#22d3ee);
+    box-shadow:0 0 0 1px rgba(255,255,255,.12) inset,0 18px 50px rgba(91,140,255,.32);
+    display:grid;place-items:center;
+    animation:breathe 3.4s ease-in-out infinite;
+  }
+  .mark svg{width:36px;height:36px;display:block}
+  .ring{position:absolute;inset:-14px;border-radius:28px;border:1px solid rgba(91,140,255,.28);animation:pulse 2.6s ease-out infinite}
+  h1{font-size:17px;letter-spacing:.14em;font-weight:650;margin:0 0 8px}
+  .sub{font-size:12.5px;color:var(--muted);letter-spacing:.04em;margin:0 0 26px}
+  .bar{height:4px;border-radius:99px;background:rgba(255,255,255,.07);overflow:hidden;position:relative}
+  .bar::after{
+    content:"";position:absolute;inset:0;width:42%;border-radius:99px;
+    background:linear-gradient(90deg,transparent,#5b8cff,#8b5cf6,transparent);
+    animation:slide 1.35s ease-in-out infinite;
+  }
+  .steps{display:flex;justify-content:center;gap:18px;margin-top:20px;font-size:11.5px;color:#6f7c99}
+  .steps span{display:flex;align-items:center;gap:6px}
+  .dot{width:5px;height:5px;border-radius:50%;background:#3a4766;animation:dot 1.8s ease-in-out infinite}
+  .dot:nth-child(2){animation-delay:.3s}
+  .foot{position:fixed;bottom:18px;left:0;right:0;text-align:center;font-size:10.5px;color:#56617d;letter-spacing:.08em;z-index:2}
+  @keyframes breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.02)}}
+  @keyframes pulse{0%{transform:scale(.96);opacity:.6}70%{transform:scale(1.12);opacity:0}100%{opacity:0}}
+  @keyframes slide{0%{transform:translateX(-60%)}100%{transform:translateX(260%)}}
+  @keyframes dot{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
+  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<div class="grain"></div>
+<main class="wrap">
+  <div class="mark">
+    <div class="ring"></div>
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M12 2.6 20 6v5.4c0 5-3.4 8.8-8 10.4-4.6-1.6-8-5.4-8-10.4V6l8-3.4Z"
+            stroke="#fff" stroke-width="1.7" stroke-linejoin="round"/>
+      <path d="m8.7 12.2 2.2 2.2 4.4-4.6" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <h1>TARSSECUREGUARD</h1>
+  <p class="sub">正在启动本地安全引擎</p>
+  <div class="bar"></div>
+  <div class="steps">
+    <span><i class="dot"></i>加载策略</span>
+    <span><i class="dot"></i>校验密钥</span>
+    <span><i class="dot"></i>接管流量</span>
+  </div>
+</main>
+<div class="foot">LOCAL GATEWAY · 127.0.0.1</div>
+</body>
+</html>

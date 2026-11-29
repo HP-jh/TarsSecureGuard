@@ -24,6 +24,7 @@ import (
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -404,6 +405,26 @@ func handleV38Personas(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	current := currentPersona()
+	if r.URL.Query().Get("lite") == "1" {
+		out := make([]map[string]interface{}, 0, len(builtInPersonas))
+		for i := range builtInPersonas {
+			p := &builtInPersonas[i]
+			desc := p.Description
+			if len([]rune(desc)) > 90 {
+				desc = string([]rune(desc)[:90]) + "…"
+			}
+			out = append(out, map[string]interface{}{
+				"id": p.ID, "name": p.Name, "description": desc, "icon": p.Icon,
+				"ageRange": p.AgeRange, "shortTags": p.ShortTags,
+				"preferredProviders": p.ModelPrefs.PreferredProviders,
+				"requiredCaps":       p.ModelPrefs.RequiredCaps,
+				"contextWindowMin":   p.ModelPrefs.ContextWindowMin,
+				"maxConcurrent":      p.ResourceStrategy.MaxConcurrent,
+			})
+		}
+		kernel.WriteJSON(w, map[string]interface{}{"personas": out, "current": current.ID})
+		return
+	}
 	kernel.WriteJSON(w, map[string]interface{}{
 		"personas": builtInPersonas,
 		"current":  current.ID,
@@ -641,6 +662,9 @@ func handleV38ModelMatrix(w http.ResponseWriter, r *http.Request) {
 		return out[i].Model < out[j].Model
 	})
 
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 && n < len(out) {
+		out = out[:n]
+	}
 	suitableCount := 0
 	for _, o := range out {
 		if o.Suitable {

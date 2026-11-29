@@ -221,22 +221,36 @@ func (a *loopToolAdapter) Run(ctx context.Context, name string, args json.RawMes
 		b, _ := json.Marshal(res)
 		return string(b), nil
 	}
-	done := make(chan struct{})
-	var out interface{}
-	var err error
+	// v5.1 稳定性：结果走带缓冲的 channel，超时返回后 goroutine 仍可安全写回，
+	// 不再共享 out/err 变量（原实现存在数据竞争）；panic 由 executeToolAs 兜底。
+	type toolResult struct {
+		Out interface{}
+		Err error
+	}
+	done := make(chan SafeCallResult, 1)
 	go func() {
-		defer close(done)
-		out, err = executeToolAs(a.id, name, argv)
+		done <- SafeCall("tool:"+name, func() interface{} {
+			out, err := executeToolAs(a.id, name, argv)
+			return toolResult{Out: out, Err: err}
+		})
 	}()
+	var r SafeCallResult
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
-	case <-done:
+	case r = <-done:
 	}
-	if err != nil {
-		return "", err
+	if r.Err != nil {
+		return "", r.Err
 	}
-	b, _ := json.Marshal(out)
+	inner, ok := r.Result.(toolResult)
+	if !ok {
+		return "", fmt.Errorf("工具结果类型异常")
+	}
+	if inner.Err != nil {
+		return "", inner.Err
+	}
+	b, _ := json.Marshal(inner.Out)
 	return string(b), nil
 }
 

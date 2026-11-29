@@ -998,6 +998,86 @@ tbody tr:hover { background: rgba(88,166,255,.04); }
 .overflow-x-auto { overflow-x: auto; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); border: 0; }
+
+/* === v5.1 视觉打磨（只加样式，不改结构）=== */
+html { text-rendering: optimizeLegibility; font-feature-settings: "liga" 1, "kern" 1; }
+::selection { background: rgba(88,166,255,.28); color: #fff; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(88,166,255,.25), rgba(188,140,255,.25));
+  border: 2px solid transparent; background-clip: content-box; border-radius: var(--r-full);
+}
+::-webkit-scrollbar-thumb:hover { background: linear-gradient(180deg, rgba(88,166,255,.5), rgba(188,140,255,.5)); background-clip: content-box; }
+
+:focus-visible {
+  outline: 2px solid var(--c-accent-blue);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+.page-content { max-width: 1440px; margin: 0 auto; width: 100%; }
+
+/* 顶栏：滚动时也有层次，不靠 JS */
+.topbar {
+  background: linear-gradient(180deg, rgba(13,17,23,.92), rgba(13,17,23,.78));
+  box-shadow: 0 1px 0 rgba(88,166,255,.06), 0 12px 32px -24px rgba(0,0,0,.9);
+}
+.logo-mark {
+  background: linear-gradient(135deg, #1f6feb, #8957e5 60%, #39c5cf);
+  background-size: 160% 160%;
+  animation: logoShift 8s ease infinite;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.06), 0 6px 18px -6px rgba(88,166,255,.55);
+}
+@keyframes logoShift { 0%,100% { background-position: 0% 50% } 50% { background-position: 100% 50% } }
+
+/* 卡片：轻抬升 + 顶部高光，避免整页发闷 */
+.card { position: relative; }
+.card::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(88,166,255,.35), rgba(188,140,255,.25), transparent);
+  opacity: 0; transition: opacity var(--t-normal); pointer-events: none;
+}
+.card:hover { transform: translateY(-2px); }
+.card:hover::before { opacity: 1; }
+.stat-card:hover { transform: translateY(-4px) scale(1.005); }
+.stat-value, .kpi-value { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+
+/* 按钮：主按钮加一层扫光，悬停才出现，不抢注意力 */
+.btn { position: relative; overflow: hidden; }
+.btn-primary::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255,255,255,.22) 45%, transparent 70%);
+  transform: translateX(-120%); transition: transform .6s var(--t-normal); pointer-events: none;
+}
+.btn-primary:hover::after { transform: translateX(120%); }
+
+/* 输入框：聚焦时边框 + 柔光 */
+.input:focus, select.input:focus, textarea.input:focus {
+  border-color: rgba(88,166,255,.65);
+  box-shadow: 0 0 0 3px rgba(88,166,255,.14), 0 0 18px -6px rgba(88,166,255,.5);
+}
+
+/* 表格：表头粘性 + 斑马纹 + 行悬停 */
+.table-wrap { border: 1px solid var(--c-border); border-radius: var(--r-md); }
+table thead th { position: sticky; top: 0; z-index: 2; background: var(--c-bg-2); backdrop-filter: blur(8px); }
+table tbody tr:nth-child(even) { background: rgba(255,255,255,.015); }
+table tbody tr { transition: background var(--t-fast); }
+table tbody tr:hover { background: rgba(88,166,255,.06); }
+
+/* Toast：进入更轻，离开更利落 */
+.toast { box-shadow: var(--shadow-lg), 0 0 0 1px rgba(255,255,255,.03) inset; }
+
+/* 移动端密度 */
+@media (max-width: 768px) {
+  .page-content { padding: var(--s-4); }
+  .card { padding: var(--s-4); border-radius: var(--r-md); }
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
 </style>
 </head>
 <body>
@@ -1122,8 +1202,42 @@ const State = {
   _notify(key, value) { (this._listeners[key] || []).forEach(fn => fn(value)); }
 };
 
+// ===================== Desktop / API Base =====================
+// 浏览器直连网关时页面由 127.0.0.1:18889 提供，相对路径即可；
+// Tauri 客户端页面由 tauri://localhost（Win 为 http://tauri.localhost）提供，
+// 必须显式指向本机网关，否则 /api/* 会打到 WebView 自己的 origin 上。
+const IS_DESKTOP = location.protocol === 'tauri:' || location.hostname === 'tauri.localhost';
+const API_BASE = IS_DESKTOP ? 'http://127.0.0.1:18889' : '';
+
+// 桌面壳把 gateway-key.txt 里的轮换密钥通过 IPC 下发；取不到则沿用默认/本地缓存密钥。
+// 同时等本机网关 /health 就绪，避免窗口先加载、引擎后启动造成的“离线”假象。
+async function desktopBootstrap() {
+  if (!IS_DESKTOP) return;
+  try {
+    const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
+    if (invoke) {
+      const info = await invoke('desktop_bootstrap');
+      if (info && info.api_key) {
+        State.set('apiKey', info.api_key);
+        localStorage.setItem('tsg_api_key', info.api_key);
+      }
+    }
+  } catch (e) {
+    // 壳未就绪或未授权：保持现有密钥，401 时弹窗让用户输入
+  }
+  const deadline = Date.now() + 45000;
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(API_BASE + '/health', { cache: 'no-store' });
+      if (r.ok) return;
+    } catch (e) { /* 引擎还没监听，继续等 */ }
+    await new Promise(res => setTimeout(res, 400));
+  }
+}
+
 // ===================== API Layer =====================
 const API = {
+  _url(path) { return API_BASE + path; },
   _headers() {
     return {
       'Content-Type': 'application/json',
@@ -1131,13 +1245,13 @@ const API = {
     };
   },
   async get(path) {
-    const r = await fetch(path, { headers: this._headers() });
+    const r = await fetch(this._url(path), { headers: this._headers() });
     if (r.status === 401) { askGatewayKey(); throw new Error(humanErrMsg(401)); }
     if (!r.ok) { throw new Error(humanErrMsg(r.status)); }
     return r.json();
   },
   async post(path, body) {
-    const r = await fetch(path, { method: 'POST', headers: this._headers(), body: JSON.stringify(body || {}) });
+    const r = await fetch(this._url(path), { method: 'POST', headers: this._headers(), body: JSON.stringify(body || {}) });
     if (r.status === 401) { askGatewayKey(); throw new Error(humanErrMsg(401)); }
     if (!r.ok) { throw new Error(humanErrMsg(r.status)); }
     return r.json();
@@ -1280,8 +1394,6 @@ function renderPage() {
     sec360: initSec360,
     logs: initLogs,
     waf: initWAF,
-    meter: initMeter,
-    modules: initModules,
   };
   if (inits[page]) setTimeout(inits[page], 50);
 }
@@ -1376,8 +1488,9 @@ async function initDashboard() {
     document.getElementById('stat-waf').textContent = (s.wafBlockCount || 0).toLocaleString();
 
     const models = data.models || [];
-    document.getElementById('stat-models').textContent = models.length;
-    document.getElementById('stat-models-sub').textContent = models.length + ' 个可用模型';
+    const modelsTotal = (typeof data.models_total === 'number') ? data.models_total : models.length;
+    document.getElementById('stat-models').textContent = modelsTotal;
+    document.getElementById('stat-models-sub').textContent = modelsTotal + ' 个可用模型';
 
     // 系统信息
     const uptime = s.uptime || 0;
@@ -1389,7 +1502,8 @@ async function initDashboard() {
     `;
 
     // 资源信息
-    document.getElementById('res-backend').textContent = models.some(m => m.running) ? '运行中' : '待命';
+    const running = (typeof data.models_running === 'number') ? data.models_running : models.filter(m => m.running).length;
+    document.getElementById('res-backend').textContent = running > 0 ? '运行中' : '待命';
     document.getElementById('res-mem').textContent = (data.device || {}).memory || '—';
     document.getElementById('res-uptime').textContent = formatDuration(uptime);
 
@@ -1537,8 +1651,16 @@ function renderModels() {
 async function initModels() { await window._loadModels(); }
 window._loadModels = async function() {
   try {
-    const data = await API.get('/api/status');
-    const models = data.models || [];
+    // v5.1：模型目录单列分页接口，每页 15 条；小批量拉取可避免单响应过大被本机安全软件卡住
+    const models = [];
+    let offset = 0, guard = 0;
+    while (guard++ < 40) {
+      const data = await API.get('/api/models?limit=15&offset=' + offset);
+      const batch = data.models || [];
+      models.push(...batch);
+      offset += batch.length;
+      if (!batch.length || offset >= (data.total || 0)) break;
+    }
     const el = document.getElementById('models-list');
     if (!el) return;
     if (models.length === 0) {
@@ -1550,7 +1672,7 @@ window._loadModels = async function() {
       <tbody>${models.map(m => `<tr>
         <td><b>${escHtml(m.name || m.id || '—')}</b></td>
         <td><span class="tag ${m.type === 'local' ? 'tag-cyan' : 'tag-purple'}">${m.type || '—'}</span></td>
-        <td><span class="tag ${m.running ? 'tag-green' : 'tag-yellow'}">${m.running ? '运行中' : '待命'}</span></td>
+        <td><span class="tag ${m.status === 'online' ? 'tag-green' : 'tag-yellow'}">${m.status === 'online' ? '运行中' : '待命'}</span></td>
       </tr>`).join('')}</tbody>
     </table></div>`;
   } catch(e) { toast('加载模型失败: ' + e.message, 'error'); }
@@ -1765,8 +1887,60 @@ function renderSettings() {
         <label class="switch"><input type="checkbox" checked disabled><span class="switch-slider"></span></label>
       </div>
     </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>模型供应商密钥</div>
+        <button class="btn btn-ghost btn-sm" onclick="initSettings()">刷新</button></div>
+      <p class="text-xs text-muted" style="margin-bottom:var(--s-4)">这里的密钥只写入本机 config.json，不会回显明文；也可以继续用同名环境变量。保存后模型页状态会变为可用。</p>
+      <div id="provider-list" class="text-muted">正在读取供应商…</div>
+    </div>
   `;
 }
+
+async function initSettings() {
+  const box = document.getElementById('provider-list');
+  if (!box) return;
+  try {
+    let list = [], off = 0, total = 1;
+    while (off < total && off < 80) {
+      const data = await API.get('/api/admin/v32/providers?lite=1&limit=10&offset=' + off);
+      list = list.concat(data.providers || []);
+      total = typeof data.total === 'number' ? data.total : list.length;
+      off += 10;
+    }
+    if (!list.length) { box.innerHTML = '<div class="text-muted">没有注册供应商</div>'; return; }
+    box.innerHTML = list.map(pr => {
+      const ready = pr.ready ? '<span class="tag tag-green">可用</span>' : '<span class="tag" style="background:var(--c-bg-3);color:var(--c-text-2)">' + escHtml(pr.reason || '未就绪') + '</span>';
+      const key = pr.keySet ? '<span class="tag tag-blue">已配置</span>' : '<span class="tag" style="background:rgba(248,81,73,.12);color:#f85149">未配置</span>';
+      const link = pr.applyUrl ? '<a class="text-xs" href="' + escHtml(pr.applyUrl) + '" target="_blank" rel="noreferrer" style="color:var(--c-accent)">申请密钥 ↗</a>' : '';
+      return `
+        <div style="padding:var(--s-3) 0;border-top:1px solid var(--c-border)">
+          <div class="flex items-center justify-between" style="gap:var(--s-3);flex-wrap:wrap">
+            <div><b>${escHtml(pr.name)}</b> <span class="text-xs text-muted">${escHtml(pr.id)} · ${escHtml(pr.kind)}</span> ${ready}</div>
+            <div class="flex items-center gap-2">${key}${link}</div>
+          </div>
+          <div class="text-xs text-muted" style="margin:6px 0">${escHtml(pr.baseURL || '')} ${pr.keyEnv ? '· 环境变量 ' + escHtml(pr.keyEnv) : ''}</div>
+          <div class="flex gap-2" style="margin-top:6px">
+            <input class="input" type="password" id="provider-key-${escHtml(pr.id)}" placeholder="${pr.keySet ? '已配置，输入新密钥可覆盖' : '粘贴 ' + escHtml(pr.name) + ' API Key'}" style="flex:1">
+            <button class="btn btn-primary btn-sm" onclick="window._saveProviderKey('${escHtml(pr.id)}')">保存</button>
+          </div>
+        </div>`;
+    }).join('');
+  } catch (e) {
+    box.innerHTML = '<div class="text-muted">读取失败：' + escHtml(e.message) + '</div>';
+  }
+}
+
+window._saveProviderKey = async function(id) {
+  const el = document.getElementById('provider-key-' + id);
+  const val = (el && el.value || '').trim();
+  if (!val) { toast('请先填入密钥', 'error'); return; }
+  try {
+    await API.post('/api/admin/config', { ['providers.' + id + '.apiKey']: val });
+    if (el) el.value = '';
+    toast('密钥已保存', 'success');
+    initSettings();
+  } catch (e) { toast('保存失败：' + e.message, 'error'); }
+};
 
 window._saveApiKey = function() {
   const key = document.getElementById('settings-key').value.trim();
@@ -1802,7 +1976,117 @@ function renderPlaceholder() {
   const page = State.get('currentPage');
   return `<div class="card"><div class="empty-state"><div class="empty-icon">🚧</div><p><b>${page}</b> 页面正在建设中</p></div></div>`;
 }
-function renderPersona() { return renderPlaceholder(); }
+function renderPersona() {
+  return `
+    <div class="card">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>当前职业</div>
+        <button class="btn btn-ghost btn-sm" onclick="initPersona()">刷新</button></div>
+      <div id="persona-hero" class="text-muted">正在读取职业配置…</div>
+    </div>
+    <div id="persona-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:var(--s-4);margin:var(--s-4) 0"></div>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>调用链与资源策略</div></div>
+      <div id="persona-strategy" class="text-muted">加载中…</div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>模型匹配</div>
+        <span class="text-xs text-muted">按当前职业的必需能力与上下文窗口筛选</span></div>
+      <div id="persona-matrix" class="text-muted">加载中…</div>
+    </div>
+  `;
+}
+
+async function initPersona() {
+  const grid = document.getElementById('persona-grid');
+  if (!grid) return;
+  try {
+    const [pl, ch, mm, ml] = await Promise.all([
+      API.get('/api/admin/v38/personas?lite=1'),
+      API.get('/api/admin/v38/chainopt/status'),
+      API.get('/api/admin/v38/model-matrix?limit=8'),
+      API.get('/api/models?limit=8&offset=0'),
+    ]);
+    const personas = pl.personas || [];
+    const curId = pl.current || 'general';
+    const cur = personas.find(p => p.id === curId) || {};
+    document.getElementById('persona-hero').innerHTML = `
+      <div class="flex items-center gap-4" style="flex-wrap:wrap">
+        <div style="font-size:42px;line-height:1">${escHtml(cur.icon || '🎭')}</div>
+        <div style="flex:1;min-width:220px">
+          <div class="flex items-center gap-2"><b style="font-size:18px">${escHtml(cur.name || '未设置')}</b>
+            <span class="tag tag-green">生效中</span><span class="text-xs text-muted">id: ${escHtml(curId)}</span></div>
+          <div class="text-sm text-muted" style="margin-top:4px">${escHtml(cur.description || '')}</div>
+        </div>
+      </div>`;
+    grid.innerHTML = personas.map(p => {
+      const active = p.id === curId;
+      const tags = (p.shortTags || []).map(t => `<span class="tag" style="background:var(--c-bg-3);color:var(--c-text-2)">${escHtml(t)}</span>`).join(' ');
+      const pref = (p.preferredProviders || []).map(escHtml).join(' → ') || '—';
+      const caps = (p.requiredCaps || []).map(c => `<span class="tag tag-blue">${escHtml(c)}</span>`).join(' ');
+      return `
+        <div class="card" style="padding:var(--s-4);border-color:${active ? 'var(--c-accent)' : 'var(--c-border)'};box-shadow:${active ? '0 0 0 1px var(--c-accent) inset' : 'none'}">
+          <div class="flex items-start gap-3">
+            <div style="font-size:32px;line-height:1">${escHtml(p.icon || '🎭')}</div>
+            <div style="flex:1">
+              <div class="flex items-center justify-between" style="gap:var(--s-2)">
+                <b>${escHtml(p.name)}</b>${active ? '<span class="tag tag-green">当前</span>' : ''}
+              </div>
+              <div class="text-xs text-muted">${escHtml(p.ageRange || '')}</div>
+            </div>
+          </div>
+          <p class="text-sm" style="margin:var(--s-3) 0;color:var(--c-text-2);min-height:42px">${escHtml(p.description || '')}</p>
+          <div class="flex gap-1" style="flex-wrap:wrap;margin-bottom:var(--s-3)">${tags}</div>
+          <div class="text-xs text-muted">偏好模型：${pref}</div>
+          <div class="flex gap-1" style="flex-wrap:wrap;margin:6px 0">${caps}</div>
+          <div class="text-xs text-muted">并发 ${escHtml(String(p.maxConcurrent || '—'))} · 上下文 ≥ ${escHtml(String(p.contextWindowMin || '—'))}</div>
+          <button class="btn ${active ? 'btn-ghost' : 'btn-primary'} btn-sm" style="margin-top:var(--s-3);width:100%" onclick="window._selectPersona('${escHtml(p.id)}')" ${active ? 'disabled' : ''}>${active ? '正在使用' : '切换到此职业'}</button>
+        </div>`;
+    }).join('');
+    const rs = ch.resource || {};
+    const hints = ch.hints || {};
+    document.getElementById('persona-strategy').innerHTML = `
+      <div class="flex gap-2" style="flex-wrap:wrap;margin-bottom:var(--s-3)">
+        <span class="tag tag-blue">最大并发 ${escHtml(String(rs.maxConcurrent || '—'))}</span>
+        <span class="tag ${hints.cacheFirst ? 'tag-green' : 'tag-blue'}">缓存优先 ${hints.cacheFirst ? '开' : '关'}</span>
+        <span class="tag ${hints.stabilityFirst ? 'tag-green' : 'tag-blue'}">稳定优先 ${hints.stabilityFirst ? '开' : '关'}</span>
+        <span class="tag ${ch.throttle ? 'tag-red' : 'tag-green'}">${ch.throttle ? '已降载' : '未降载'}</span>
+        <span class="tag" style="background:var(--c-bg-3);color:var(--c-text-2)">失败计数 ${escHtml(String(ch.failCount || 0))}</span>
+      </div>
+      <div class="text-sm text-muted">超时加成 ${escHtml(String(Math.round((hints.timeoutBoost || 0) / 1e6)))} ms · 工具链偏好 ${escHtml(hints.toolChainPref || '—')} · 重试策略 ${escHtml(hints.retryPolicy || '—')} · 文本生成优化 ${hints.optimizeText ? '开' : '关'}</div>`;
+    let matrix = mm.matrix || [];
+    const styles = (mm.summary || {});
+    if (!matrix.length && ml && ml.models) {
+      matrix = (ml.models || []).map(m => ({
+        model: m.name || m.id || '', provider: m.provider || 'local', caps: m.caps || [],
+        contextLen: m.contextLen || 0, suitable: m.status === 'online',
+      }));
+    }
+    const totalModels = (ml && ml.total) || styles.total || matrix.length;
+    const top = matrix.slice(0, 8);
+    document.getElementById('persona-matrix').innerHTML = `
+      <div class="text-xs text-muted" style="margin-bottom:var(--s-2)">共 ${escHtml(String(totalModels))} 个模型，符合当前职业 ${escHtml(String(styles.suitable || 0))} 个；必需能力 ${escHtml((styles.required || []).join(', ') || '无')}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
+        ${top.length ? top.map(m => `<div style="padding:10px 12px;border:1px solid var(--c-border);border-radius:8px;background:var(--c-bg-2)">
+          <div class="flex items-center justify-between"><b class="text-sm">${escHtml(m.model)}</b>${m.suitable ? '<span class="tag tag-green">可用</span>' : '<span class="tag" style="background:var(--c-bg-3);color:var(--c-text-2)">未就绪</span>'}</div>
+          <div class="text-xs text-muted">${escHtml(m.provider)} · 上下文 ${escHtml(String(m.contextLen || 0))}</div>
+          <div class="text-xs text-muted">${escHtml((m.caps || []).join(' / ') || '能力待评估')}</div>
+        </div>`).join('') : '<div class="text-muted">暂无可展示模型</div>'}
+      </div>`;
+  } catch (e) {
+    const g = document.getElementById('persona-grid');
+    if (g) g.innerHTML = `<div class="card"><div class="text-muted">职业系统读取失败：${escHtml(e.message)}</div></div>`;
+  }
+}
+
+window._selectPersona = async function(id) {
+  try {
+    const r = await API.post('/api/admin/v38/persona/select', { id });
+    toast((r && r.message) || '职业已切换', 'success');
+    await initPersona();
+    API.get('/api/status').then(d => State.set('status', d)).catch(() => {});
+  } catch (e) { toast('切换失败：' + e.message, 'error'); }
+};
+
 function renderMeter() { return renderPlaceholder(); }
 function renderFallback() { return renderPlaceholder(); }
 function renderSearch() { return renderPlaceholder(); }
@@ -2019,7 +2303,10 @@ function promptApiKey() {
 }
 
 // ===================== Initialize =====================
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', async function() {
+  // 桌面模式：先从 Tauri 壳取网关密钥与基址，再发起任何 API 请求
+  await desktopBootstrap();
+
   // 检测首次运行
   if (document.body.getAttribute('data-first-run') === '1') {
     State.set('firstRun', true);

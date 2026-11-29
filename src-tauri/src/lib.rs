@@ -42,6 +42,7 @@ fn gateway_health_with_first_run() -> (bool, bool) {
 
 fn show_window(app: &tauri::AppHandle, label: &str) {
     if let Some(win) = app.get_webview_window(label) {
+        let _ = win.unminimize();
         let _ = win.show();
         let _ = win.set_focus();
     }
@@ -107,12 +108,54 @@ fn set_tray_error(app: tauri::AppHandle, error: bool) {
     }
 }
 
+// 读取 sidecar 落盘的轮换密钥（gateway-key.txt 中的 KEY= 行）。
+// 全新安装时默认密钥可用，读不到就回落到默认值，不阻塞界面。
+fn read_gateway_key(dir: &std::path::Path) -> Option<String> {
+    let text = std::fs::read_to_string(dir.join("gateway-key.txt")).ok()?;
+    for line in text.lines() {
+        if let Some(v) = line.strip_prefix("KEY=") {
+            let t = v.trim();
+            if !t.is_empty() {
+                return Some(t.to_string());
+            }
+        }
+    }
+    None
+}
+
+// 桌面 UI 启动引导：WebView 里的页面由 tauri://localhost 提供，
+// 必须拿到网关真实基址与密钥，否则相对 /api/* 会打空。
+#[tauri::command]
+fn desktop_bootstrap(app: tauri::AppHandle) -> serde_json::Value {
+    let dir = app.path().app_data_dir().unwrap_or_default();
+    let key = read_gateway_key(&dir).unwrap_or_else(|| "tars-gateway-key".to_string());
+    serde_json::json!({
+        "api_base": format!("http://127.0.0.1:{GATEWAY_PORT}"),
+        "api_key": key,
+        "data_dir": dir.to_string_lossy(),
+        "version": env!("CARGO_PKG_VERSION"),
+    })
+}
+
+// 托盘“暂停/恢复防护”走管理 API：必须带鉴权头，否则会被 401 拒绝。
+fn post_admin_config(app: &tauri::AppHandle, path: &str, value: &str) {
+    let dir = app.path().app_data_dir().unwrap_or_default();
+    let token = read_gateway_key(&dir).unwrap_or_else(|| "tars-gateway-key".to_string());
+    let body = serde_json::json!({ path: value }).to_string();
+    let url = format!("http://127.0.0.1:{GATEWAY_PORT}/api/admin/config");
+    let _ = ureq::post(&url)
+        .set("Content-Type", "application/json")
+        .set("Authorization", &format!("Bearer {token}"))
+        .timeout(Duration::from_secs(5))
+        .send_string(&body);
+}
+
 #[tauri::command]
 async fn check_update(_app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
     let result = tauri::async_runtime::spawn_blocking(move || {
         let resp = ureq::get("https://api.github.com/repos/HP-jh/TarsSecureGuard/releases/latest")
             .set("Accept", "application/vnd.github+json")
-            .set("User-Agent", "TarsSecureGuard-Desktop/4.11.0")
+            .set("User-Agent", "TarsSecureGuard-Desktop/5.0.0")
             .call()
             .map_err(|e| e.to_string())?;
         let json: serde_json::Value = resp.into_json().map_err(|e| e.to_string())?;
@@ -155,13 +198,23 @@ async fn check_update(_app: tauri::AppHandle) -> Result<Option<serde_json::Value
 }
 
 pub fn run() {
+    // 启动期 panic 只会让 GUI 进程静默退出（panic=abort），先把现场落到临时目录便于定位。
+    std::panic::set_hook(Box::new(|info| {
+        use std::io::Write;
+        let path = std::env::temp_dir().join("tsg-desktop-panic.log");
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(f, "=== panic ===\n{info}\n{}", std::backtrace::Backtrace::force_capture());
+        }
+    }));
+
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(TrayState { alert_until: Mutex::new(None) })
         .invoke_handler(tauri::generate_handler![
             set_tray_alert,
             set_tray_error,
-            check_update
+            check_update,
+            desktop_bootstrap
         ])
         .setup(|app| {
             #[cfg(desktop)]
@@ -188,20 +241,14 @@ pub fn run() {
                         move |app, event| match event.id.as_ref() {
                             "show" => focus_main_window(app),
                             "pause" => {
-                                std::thread::spawn(move || {
-                                    let _ = ureq::post("http://127.0.0.1:18889/api/admin/config")
-                                        .set("Content-Type", "application/json")
-                                        .send_string(r#"{"security.mode":"strict"}"#);
-                                });
+                                let h = app_h2.clone();
+                                std::thread::spawn(move || post_admin_config(&h, "security.mode", "strict"));
                                 let _ = app_h2.tray_by_id("main")
                                     .and_then(|t| t.set_tooltip(Some("TarsSecureGuard — 已暂停")).ok());
                             }
                             "resume" => {
-                                std::thread::spawn(move || {
-                                    let _ = ureq::post("http://127.0.0.1:18889/api/admin/config")
-                                        .set("Content-Type", "application/json")
-                                        .send_string(r#"{"security.mode":"normal"}"#);
-                                });
+                                let h = app_h2.clone();
+                                std::thread::spawn(move || post_admin_config(&h, "security.mode", "normal"));
                                 let _ = app_h2.tray_by_id("main")
                                     .and_then(|t| t.set_tooltip(Some("TarsSecureGuard 桌面客户端")).ok());
                             }
@@ -312,7 +359,7 @@ pub fn run() {
     app.run(|_app, event| {
         match event {
             RunEvent::Exit => {
-                if let Some(mut child) = SIDECAR_CHILD.lock().unwrap().take() {
+                if let Some(child) = SIDECAR_CHILD.lock().unwrap().take() {
                     let _ = child.kill();
                 }
             }

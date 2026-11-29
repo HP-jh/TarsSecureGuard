@@ -31,3 +31,12 @@ config.json
 # Python 缓存
 __pycache__/
 *.pyc
+
+# 桌面客户端构建产物
+/src-tauri/target/
+node_modules/
+/src-tauri/binaries/tsg-*
+
+# 运行时数据与本地备份（不入库）
+/knowledge/
+config.json.bak*
