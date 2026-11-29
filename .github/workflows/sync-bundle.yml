@@ -16,16 +16,8 @@ jobs:
       - name: Apply bundle
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          parts=(.sync/tsg.bundle.b64.*)
-          if [ ${#parts[@]} -gt 0 ]; then
-            cat "${parts[@]}" | base64 -d > /tmp/tsg.bundle
-          elif [ -f .sync/tsg.bundle.b64 ]; then
-            base64 -d .sync/tsg.bundle.b64 > /tmp/tsg.bundle
-          else
-            url="$(cat .sync/url.txt)"
-            curl --connect-timeout 10 --max-time 60 -fsSL "$url" -o /tmp/tsg.bundle
-          fi
-          git fetch /tmp/tsg.bundle refs/heads/main:refs/remotes/bundle/main
+          url="$(cat .sync/url.txt)"
+          curl --connect-timeout 10 --max-time 60 -fsSL "$url" -o /tmp/tsg.bundle
+          git fetch /tmp/tsg.bundle HEAD:refs/remotes/bundle/main
           git reset --hard refs/remotes/bundle/main
           git push --force origin HEAD:main
