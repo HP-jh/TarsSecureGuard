@@ -2204,11 +2204,11 @@ function renderNetwork() {
     </div>
     <div class="hub-grid">
       ${hubCard('network', 'network', '成员发现', 'SWIM 心跳、种子锚与故障检测。', 'Rust sidecar · 规划中', true)}
-      ${hubCard('network', 'network', '能力卡', 'CPU/GPU/模型/带宽与信任级声明。', '协议已定义', true)}
-      ${hubCard('network', 'network', '任务信封', '六层本地闸门后再出网，默认不 P2P。', '待施工', true)}
-      ${hubCard('network', 'policy', 'DRF 调度', '批采样 + 晚绑定，避免中心调度单点。', '待施工', true)}
+      ${hubCard('network', 'network', '能力卡', '节点/智能体身份、等级与能力声明。', '已实现 · internal/mesh', true)}
+      ${hubCard('network', 'network', '任务信封', '签名、内容哈希、截止时间与重放防护。', '已实现 · internal/mesh', true)}
+      ${hubCard('network', 'policy', 'DRF 调度', '满足等级/能力/容量后，选主导资源占比最小的节点。', '单机内核已实现 · 跨机待接', true)}
     </div>
-    <div class="card" style="margin-top:14px"><p class="text-xs text-muted">当前只有单机进程内调度；跨机 Mesh 不会在 v5.4 里假装可用。先出协议与骨架，再谈灰度。</p></div>`;
+    <div class="card" style="margin-top:14px"><p class="text-xs text-muted">v5.4 已交付单机可验证的 DRF 调度内核；跨机传输与 Rust sidecar 仍按规划推进，不在 UI 里假装可用。</p></div>`;
 }
 
 function renderSecurityHub() {
