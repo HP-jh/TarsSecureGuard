@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 )
 
 type i18nSSEHub struct {
@@ -46,7 +48,9 @@ func handleI18nSSE(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	// i18n 更新通知是非敏感只读流；公共路由不等于允许任意站点读取，
+	// 去掉通配 CORS，让跨源 EventSource 在浏览器层被拒绝。
+	w.Header().Del("Access-Control-Allow-Origin")
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -60,6 +64,13 @@ func handleI18nSSE(w http.ResponseWriter, r *http.Request) {
 
 	ch := make(chan i18nSSEEvent, 4)
 	globalSSEHub.mu.Lock()
+	if len(globalSSEHub.clients) >= maxSSEClients {
+		globalSSEHub.mu.Unlock()
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{
+			"error": "too many SSE clients", "max": maxSSEClients,
+		})
+		return
+	}
 	globalSSEHub.clients[ch] = true
 	globalSSEHub.mu.Unlock()
 

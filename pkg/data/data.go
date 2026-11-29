@@ -193,6 +193,9 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	_ = os.MkdirAll(filepath.Dir(dst), 0755)
-	return os.WriteFile(dst, b, 0644)
+	_ = os.MkdirAll(filepath.Dir(dst), 0700)
+	if err := os.WriteFile(dst, b, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(dst, 0o600)
 }

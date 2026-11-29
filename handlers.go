@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -98,18 +99,63 @@ func handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 // ===================== v4.27.0 首次启动引导 =====================
-var onboardingCompleted bool
+//
+// 安全边界：引导写接口只在“首次启动 + 本机回环”两个条件同时成立时开放。
+// 旧实现把 /api/onboarding/ 整个前缀列为公共路由，且不检查是否首次启动，
+// 任何本机/局域网进程都能 POST /api/onboarding/apikey 把管理密钥改成自己的值，
+// 然后以 global_admin 身份进入管理面——这是完整的鉴权绕过。
+var (
+	onboardingMu        sync.Mutex
+	onboardingCompleted bool
+)
+
+func onboardingFromLoopback(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return false
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func onboardingOpen(r *http.Request) bool {
+	if !onboardingFromLoopback(r) || !isFirstRun() {
+		return false
+	}
+	onboardingMu.Lock()
+	defer onboardingMu.Unlock()
+	return !onboardingCompleted
+}
+
+func validOnboardingKey(k string) bool {
+	if len(k) < 32 || len(k) > 256 {
+		return false
+	}
+	for _, c := range k {
+		if c <= 0x20 || c == 0x7f {
+			return false
+		}
+	}
+	return k != apiKeyDefault && k != "CHANGE-ME-GENERATE-UUID"
+}
 
 func handleOnboardingStatus(w http.ResponseWriter, r *http.Request) {
+	onboardingMu.Lock()
+	done := onboardingCompleted
+	onboardingMu.Unlock()
 	kernel.WriteJSON(w, map[string]interface{}{
 		"firstRun":  isFirstRun(),
-		"completed": onboardingCompleted,
+		"completed": done,
 		"version":   version,
 	})
 }
 
 func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodPost) {
+		return
+	}
+	if !onboardingOpen(r) {
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "onboarding 已关闭或非本机请求"})
 		return
 	}
 	var body struct {
@@ -119,21 +165,24 @@ func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
 		return
 	}
-	if body.Key == "" {
-		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key required"})
+	if !validOnboardingKey(body.Key) {
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key 需 32-256 字符、不含空白/控制字符、且不能是默认占位值"})
 		return
 	}
 	cfgMu.Lock()
 	cfg.Security.APIKey = body.Key
-	cfg.Cloud.OpenAI.APIKey = body.Key
-	cfg.Cloud.DeepSeek.APIKey = body.Key
 	cfgMu.Unlock()
 	saveConfig()
+	auditLog("ONBOARDING_KEY_SET", "system", "首次启动设置管理密钥（仅本机回环开放）")
 	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 
 func handleOnboardingDemo(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodPost) {
+		return
+	}
+	if !onboardingOpen(r) {
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "onboarding 已关闭或非本机请求"})
 		return
 	}
 	// 一键 Demo：开启必要模块 + 触发一次模型发现
@@ -156,7 +205,13 @@ func handleOnboardingComplete(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
+	if !onboardingOpen(r) {
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "onboarding 已关闭或非本机请求"})
+		return
+	}
+	onboardingMu.Lock()
 	onboardingCompleted = true
+	onboardingMu.Unlock()
 	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 func handleFallback(w http.ResponseWriter, r *http.Request) {

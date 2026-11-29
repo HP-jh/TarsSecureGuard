@@ -176,6 +176,11 @@ func routeClass(path string) string {
 		path == "/api/admin/v32/auto-discovery/scan",
 		path == "/api/admin/v32/providers/probe":
 		return "admin.write"
+	// Obsidian 连接器接收任意本地路径并递归读取 .md：这是主机文件读取面，
+	// 不能给普通 user/readonly/租户角色；只允许 global_admin。
+	case strings.HasPrefix(path, "/api/obsidian"),
+		strings.HasPrefix(path, "/api/v1/interop"):
+		return "admin.write"
 	case strings.HasPrefix(path, "/api/admin"):
 		return "admin.read"
 	case strings.HasPrefix(path, "/api/chat"), strings.HasPrefix(path, "/api/urgent"),
@@ -768,6 +773,11 @@ func auditLogT(action, tenant, group, user, detail string) {
 	if group == "" {
 		group = "-"
 	}
+	action = kernel.SanitizeField(action)
+	user = kernel.SanitizeField(user)
+	tenant = kernel.SanitizeField(tenant)
+	group = kernel.SanitizeField(group)
+	detail = scrubSecretValues(kernel.SanitizeField(detail))
 	line := fmt.Sprintf("[%s] ACTION=%s USER=%s TENANT=%s GROUP=%s IP=%s DETAIL=%s",
 		time.Now().Format("2006-01-02 15:04:05"), action, user, tenant, group, "-", detail)
 	fileLog("audit", line)

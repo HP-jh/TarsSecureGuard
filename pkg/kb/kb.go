@@ -82,11 +82,10 @@ func (k *KB) Query(q string, topK int) QueryResult {
 		topK = 5
 	}
 
+	// scores 与 chunks 必须在同一读锁内遍历：旧实现释放 k.mu 后再读
+	// k.chunks，和并发 Ingest/DeleteDoc 形成数据竞争（可能拿到被替换的切片）。
 	k.mu.RLock()
 	scores := k.index.Search(q)
-	k.mu.RUnlock()
-
-	// 按分数排序
 	type pair struct {
 		chunk Chunk
 		score float64
@@ -100,6 +99,8 @@ func (k *KB) Query(q string, topK int) QueryResult {
 			}
 		}
 	}
+	k.mu.RUnlock()
+
 	sort.Slice(pairs, func(i, j int) bool {
 		return pairs[i].score > pairs[j].score
 	})

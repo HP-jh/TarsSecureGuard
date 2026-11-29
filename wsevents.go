@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sync"
 	"time"
@@ -10,6 +11,8 @@ import (
 
 // v4.11.0 SSE 实时事件流：供桌面客户端订阅拦截/审计事件
 // 采用标准 HTTP SSE（text/event-stream），零外部依赖，浏览器原生 EventSource 支持
+
+const maxSSEClients = 64
 
 var (
 	sseClients   = make(map[chan sseEvent]bool)
@@ -32,10 +35,17 @@ type sseEvent struct {
 
 // handleWSEvents SSE 端点：/ws/events（保留路径名，实际协议为 SSE）
 func handleWSEvents(w http.ResponseWriter, r *http.Request) {
+	// 事件流包含拦截事件、来源 IP、命中路由，不能公开，也不能跨域通配。
+	// 需要全局视角：仅 global_admin / global_auditor 可订阅；租户用户看不到其他租户的流量。
+	id, ok := identityFromRequest(r)
+	if !ok || !id.Global {
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "事件流仅全局管理员/审计员可订阅"})
+		return
+	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
-	w.Header().Set("Access-Control-Allow-Origin", "*")
+	// 不设置 Access-Control-Allow-Origin：同源管理面可直接用，跨源浏览器读不到。
 
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -45,6 +55,11 @@ func handleWSEvents(w http.ResponseWriter, r *http.Request) {
 
 	ch := make(chan sseEvent, 64)
 	sseClientsMu.Lock()
+	if len(sseClients) >= maxSSEClients {
+		sseClientsMu.Unlock()
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{"error": "事件流连接数已达上限"})
+		return
+	}
 	sseClients[ch] = true
 	sseClientsMu.Unlock()
 
@@ -52,7 +67,9 @@ func handleWSEvents(w http.ResponseWriter, r *http.Request) {
 		sseClientsMu.Lock()
 		delete(sseClients, ch)
 		sseClientsMu.Unlock()
-		close(ch)
+		// 不要 close(ch)：sseBroadcast 先在 RLock 下拷贝通道、释放锁后再发送，
+		// 这里 close 与发送之间存在窗口，会触发 send on closed channel panic。
+		// 从 map 摘除后通道自然不可达，缓冲事件由 GC 回收。
 	}()
 
 	// 发送就绪事件

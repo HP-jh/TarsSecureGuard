@@ -251,5 +251,10 @@ func (m *Manager) writeConfig(name string, cfg mcpConfig) error {
 	dir := filepath.Join(m.data.Sub("config"), "mcp")
 	_ = os.MkdirAll(dir, 0755)
 	b, _ := json.MarshalIndent(cfg, "", "  ")
-	return os.WriteFile(filepath.Join(dir, name+".json"), b, 0644)
+	path := filepath.Join(dir, name+".json")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return err
+	}
+	// 配置里可能有 apiKey；文件已存在时 WriteFile 不会改权限，显式收紧。
+	return os.Chmod(path, 0o600)
 }

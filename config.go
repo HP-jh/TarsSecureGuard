@@ -388,16 +388,54 @@ func saveConfig() {
 	if err != nil {
 		return
 	}
-	os.WriteFile(configPath, data, 0o600) // R3：含密钥，仅属主可读
+	if err := writeConfigAtomic(data); err != nil {
+		logMsg("[CONFIG] 保存失败: " + err.Error())
+	}
 }
 
 // saveConfigChecked v3.3.0：带错误返回的保存（能力覆盖层写入用）
 func saveConfigChecked() error {
+	defer invalidateSecretCache()
 	data, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(configPath, data, 0o600)
+	return writeConfigAtomic(data)
+}
+
+// writeConfigAtomic 先写同目录临时文件、fsync、再 rename，避免进程崩溃/断电
+// 把 config.json 截成半截；落盘后强制 0600，修复“文件已存在时 WriteFile
+// 不改变原权限”导致含密钥配置可能保持 0644 的问题。
+func writeConfigAtomic(data []byte) error {
+	dir := filepath.Dir(configPath)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".tsg-config-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	_ = tmp.Chmod(0o600)
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, configPath); err != nil {
+		// Windows 某些文件系统不允许 rename 覆盖目标：退回直接写，仍强制 0600。
+		if werr := os.WriteFile(configPath, data, 0o600); werr != nil {
+			return werr
+		}
+	}
+	return os.Chmod(configPath, 0o600)
 }
 
 // ===================== 路径解析（开源化：默认以 exe 所在目录为基准） =====================

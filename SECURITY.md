@@ -25,6 +25,10 @@
 - 用户主动把密钥贴进聊天/工具参数，DLP 只能拦截已知形状，不能保证全部阻断。
 - 语义引擎本身被攻破时，判定可能被绕过；fail-close 只保证“引擎不可用时不放行”，不保证“引擎说谎时能识别”。
 - `config.json` 与完整性文件同盘同权限，不能防御同时能写两者的攻击者。
+- 首次启动引导只接受本机回环。部署在反向代理/容器端口映射后，`RemoteAddr` 可能表现为回环，需要部署侧自行保证代理不把外部来源伪装成回环。
+- `/ws/events` 只接受 `Authorization`/`X-API-Key`，浏览器原生 `EventSource` 不能设置 header；当前前端没有消费者，未来浏览器订阅需另设同源 ticket。
+- Obsidian 连接器只允许 `global_admin`，但 `global_admin` 仍可读任意本地路径；包内没有 allowed roots 校验。
+- MCP 市场下载 release 资产尚未校验资产摘要/签名；只有社区 MCP 包走 Ed25519 验签。
 
 ## 安全默认
 

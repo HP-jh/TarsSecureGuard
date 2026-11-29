@@ -26,9 +26,10 @@ func applyUpdateSigPolicy(u *update.Updater) {
 	}
 	cfgMu.RUnlock()
 	if u.Sig.RequireSignature && len(u.Sig.TrustedKeys) == 0 {
-		// 要求签名却没给锚 = 一定验不过，属于配置错误，直接纠正为"不强制"并留审计
-		u.Sig.RequireSignature = false
-		auditLog("UPDATE_SIG_MISCONFIG", "system", "update.requireSignature=true 但 trustedKeys 为空，已退回兼容模式")
+		// 要求签名却没给锚是配置错误。旧实现把它静默降级为“不强制”，
+		// 等于用户以为开了签名校验、实际任何未签名包都能装。这里保持 fail-close：
+		// 策略不回退，Apply 阶段会因为缺清单/缺签名直接拒装，并留下审计。
+		auditLog("UPDATE_SIG_MISCONFIG", "system", "update.requireSignature=true 但 trustedKeys 为空；保持 fail-close，更新将被拒绝")
 	}
 }
 

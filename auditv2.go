@@ -143,6 +143,13 @@ func auditV2Write(action, tenant, group, user, ip, detail, trace string) {
 		auditV2File, auditV2Day = f, day
 		auditV2SweepLocked()
 	}
+	// 审计是跨租户/跨角色的持久层：在这里统一清洗，调用方不需要记得。
+	action = kernel.SanitizeField(action)
+	tenant = kernel.SanitizeField(tenant)
+	group = kernel.SanitizeField(group)
+	user = kernel.SanitizeField(user)
+	ip = kernel.SanitizeField(ip)
+	detail = scrubSecretValues(kernel.SanitizeField(detail))
 	if tenant == "" {
 		tenant = "*"
 	}

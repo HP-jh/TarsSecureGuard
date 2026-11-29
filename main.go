@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -334,8 +335,14 @@ func isFirstRun() bool {
 	}
 	cfgMu.RLock()
 	defer cfgMu.RUnlock()
-	noKey := cfg.Cloud.OpenAI.APIKey == "" && cfg.Cloud.DeepSeek.APIKey == ""
-	return noKey
+	// 首次启动 = 网关管理密钥仍是空/占位，且云端 provider 尚未配置。
+	// 只看 provider key 会漏掉“只配了管理密钥、没配模型”的半初始化状态，
+	// 导致 onboarding 写接口在重启后再次开放。
+	adminKeyMissing := cfg.Security.APIKey == "" ||
+		cfg.Security.APIKey == apiKeyDefault ||
+		cfg.Security.APIKey == "CHANGE-ME-GENERATE-UUID"
+	noCloudKey := cfg.Cloud.OpenAI.APIKey == "" && cfg.Cloud.DeepSeek.APIKey == ""
+	return adminKeyMissing && noCloudKey
 }
 
 func gatewayMiddleware(next http.Handler) http.Handler {
@@ -345,7 +352,8 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		reqStart := time.Now()
 		defer func() {
 			if slowSampler != nil {
-				slowSampler.Observe("http:"+r.URL.Path, reqStart, r.Method+" "+r.URL.RawQuery)
+				// 查询串里可能有 ?key= / ?code= / ?token=，绝不原样进观测存储。
+				slowSampler.Observe("http:"+r.URL.Path, reqStart, r.Method+" "+redactedQuery(r.URL.RawQuery))
 			}
 		}()
 		// v3.0.0 E 线：panic recovery 全覆盖（handler panic 不再拖垮进程）
@@ -480,6 +488,28 @@ func recordResponseTime(start time.Time, serve func()) {
 	respSamples++
 	mu.Unlock()
 }
+
+// redactedQuery 保留参数名、丢掉参数值，用于日志/观测标签。
+func redactedQuery(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	v, err := url.ParseQuery(raw)
+	if err != nil {
+		return "<unparsed-query>"
+	}
+	keys := make([]string, 0, len(v))
+	for k := range v {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, k+"=<redacted>")
+	}
+	return strings.Join(out, "&")
+}
+
 func isPublicRoute(p string) bool {
 	// /health 为健康检查端点（新增），与前端页面一样免鉴权
 	// v3.2.2：OAuth 登录回调为浏览器跳转入口，登录前必然没有凭据——
@@ -491,7 +521,15 @@ func isPublicRoute(p string) bool {
 	if strings.HasPrefix(p, "/api/onboarding/") {
 		return true
 	}
-	return p == "/" || p == "/index.html" || p == "/admin" || p == "/health" || p == "/ws/events"
+	if p == "/i18n.js" {
+		return true
+	}
+	// i18n 只读资源：翻译包/语言列表/更新通知，不含租户或密钥。
+	if p == "/api/i18n/bundle" || p == "/api/i18n/languages" || p == "/api/i18n/stream" {
+		return true
+	}
+	// /ws/events 不是公共路由：它推送拦截事件、IP、路由，必须鉴权。
+	return p == "/" || p == "/index.html" || p == "/admin" || p == "/health"
 }
 func setSecurityHeaders(w http.ResponseWriter, r *http.Request) {
 	// CORS：只对受信任同源回显，绝不使用 *
@@ -779,6 +817,8 @@ func auditLog(action, user, detail string) {
 	sseEmitAudit(action, kernel.SanitizeField(user), scrubSecretValues(kernel.SanitizeField(detail)))
 }
 func logMsg(s string) {
+	// 日志行不能被请求路径/工具参数里的换行伪造：统一转义再落内存与文件。
+	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r", "\\r"), "\n", "\\n")
 	line := fmt.Sprintf("[%s] %s", time.Now().Format("15:04:05"), s)
 	mu.Lock()
 	logs = append(logs, line)
@@ -846,6 +886,10 @@ func isPathAllowed(path string, write bool) bool {
 	if err != nil {
 		return false
 	}
+	// 先解析符号链接/ junction 再比对根目录：纯 filepath.Abs 是词法路径，
+	// 允许根里一个 link -> /etc 就能把 isPathAllowed("/root/link/passwd") 骗过。
+	// 对尚不存在的写目标，解析最近的已存在父目录，再把剩余文件名拼回去。
+	abs = canonicalPath(abs)
 	// v4.6.3：先过 denylist——模型可控文件工具禁止读写网关安全资产
 	if isSensitiveGatewayPath(abs) {
 		auditLog("POLICY_VIOLATION", "system(path-guard)",
@@ -858,6 +902,7 @@ func isPathAllowed(path string, write bool) bool {
 		if err != nil {
 			continue
 		}
+		r = canonicalPath(r)
 		rl := strings.ToLower(r)
 		// 边界安全：必须是「等于根目录」或「根目录 + 路径分隔符」开头，
 		// 避免 D:\TarsSecureGuard 误匹配 D:\TarsSecureGuardEvil
@@ -866,6 +911,29 @@ func isPathAllowed(path string, write bool) bool {
 		}
 	}
 	return false
+}
+
+// canonicalPath 解析路径中已存在部分的符号链接，返回真实路径。
+// 不存在的尾部（新建文件/目录）保持原样拼回，避免写目标尚未创建时直接失败。
+func canonicalPath(abs string) string {
+	cur := abs
+	var tail []string
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			if len(tail) == 0 {
+				return resolved
+			}
+			parts := append([]string{resolved}, tail...)
+			return filepath.Join(parts...)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return abs
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+	}
 }
 
 // handleKingdomStatus v4.9.0：返回动物分类学架构状态
