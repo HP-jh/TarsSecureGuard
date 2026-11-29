@@ -1,0 +1,23 @@
+name: sync-bundle
+on:
+  push:
+    paths:
+      - '.sync/url.txt'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply bundle
+        run: |
+          set -euo pipefail
+          url="$(cat .sync/url.txt)"
+          curl -fsSL "$url" -o /tmp/tsg.bundle
+          git fetch /tmp/tsg.bundle refs/heads/main:refs/remotes/bundle/main
+          git reset --hard refs/remotes/bundle/main
+          git push --force origin HEAD:main
