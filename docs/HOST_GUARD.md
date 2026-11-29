@@ -1,0 +1,78 @@
+# 宿主防护：从"配了防火墙"到"能证明它在生效"
+
+## 为什么做这个
+
+攻击模拟暴露的问题不是"网关挡不住"，而是"网关拦了却证明不了"。同一类缝在主机层也成立：
+
+- Windows 防火墙默认 **出站全放行**，规则按程序路径匹配，用户可写目录里的同名程序可继承放行；WFP 分层仲裁 + callout 使"枚举过滤器"无法证明"某进程所有出站都被阻断"（微软自己的 Q&A 只承诺时点策略结论）。
+- Linux 很多发行版没有宿主防火墙；nftables/iptables 规则常常重启即失；按 UID 的规则在"agent 与用户同 UID"时失效；`HTTPS_PROXY` 这类环境变量代理可被子进程 `env={}` 清掉，QUIC/UDP/DNS 直连也不认代理。
+- 本地 AI 运行时（Ollama/vLLM/MCP server）默认无认证，一旦绑到 `0.0.0.0` 就是"裸 API 挂公网"；Ollama 0.17.1 之前还有 GGUF 越界读可泄漏 env/API key 的 CVE-2026-7482。
+
+所以补两件事：**只圈 agent 进程树的出站默认拒绝**，以及**可离线验证的宿主姿态证据**。
+
+## 交付物
+
+| 组件 | 作用 |
+|---|---|
+| `internal/hostguard` | 姿态采集（默认策略/规则量/监听面/发现项）、Ed25519 分离签名、canary 主动探测 |
+| `cmd/tsg-hostguard` | `posture` / `verify` / `canary` / `plan` 四个子命令 |
+| `scripts/hostguard-linux.sh` | 按 UID 的出站 drop（nftables）+ systemd 持久化 + 一键回滚 |
+| `scripts/hostguard-windows.ps1` | 姿态查看 + 对 agent 本体的临时出站阻断（子进程不覆盖，明确标注） |
+
+## 证据链怎么闭合
+
+1. `posture` 采集 → JSON → 用 Ed25519 私钥签名，产出 `report.json` + `report.json.sig`；
+2. 任意一台机器 `verify -file -pub` 离线验签，不需要连回采集机；
+3. `canary` 用真实连接结果补"策略文本证明不了"的那一段：连 `169.254.169.254:80` 期望失败、连本地服务期望成功；
+4. 三者放在一起，才构成"策略声明 + 内容未改 + 行为实测"的完整证据。
+
+签名口径与审计链一致（Ed25519），密钥可以复用 `tsg-sign keygen` 生成的那对。
+
+## 平台口径
+
+**Linux（已可执行）**
+
+```bash
+# 1. 建 agent 专用低权用户（不要用登录用户，更不能用 root）
+sudo useradd -r -s /usr/sbin/nologin tsg-agent
+# 2. 先看现状
+sudo bash scripts/hostguard-linux.sh --uid $(id -u tsg-agent) --status
+# 3. 应用：只对 tsg-agent 的出站 drop，放行回环/DNS/代理端口
+sudo bash scripts/hostguard-linux.sh --uid $(id -u tsg-agent) --allow-port 3128 --apply
+# 4. 回滚
+sudo bash scripts/hostguard-linux.sh --rollback
+```
+
+规则形态：`meta skuid <uid> drop`，不动整机 `output` 链的 policy。子进程继承 UID，`curl`/`nc`/子 shell 全部命中；清环境变量绕不过内核匹配。
+
+**Windows（本批只到"可验证 + 本体阻断"）**
+
+```powershell
+powershell -NoProfile -File scripts/hostguard-windows.ps1 -Mode Status
+powershell -NoProfile -File scripts/hostguard-windows.ps1 -Mode Apply -AgentPath "C:\...\tsg.exe"
+powershell -NoProfile -File scripts/hostguard-windows.ps1 -Mode Undo
+```
+
+必须诚实标注：`-Program` 规则只挡 agent 本体，挡不住它拉起的 `curl.exe`/`pwsh.exe`。要做到进程树级，必须用 AppContainer/LPAC 令牌启动 agent（无 `internetClient` 能力即无网络，子进程继承容器），这需要 Win32 API 调用，列为 P2；在此之前不要把"加了规则"当成"进程树已隔离"。
+
+## 实测记录（2026-11-29）
+
+- Windows 11 本机：`framework=wfp enabled=true inbound=deny outbound=allow`，采集到 24 个非回环监听端口，结论命中"出站默认放行（high）"与"公开监听面（medium）"——和微软文档一致，不是猜的。
+- 期间踩了一个坑：PowerShell 在重定向时会把错误/进度流以 CLIXML 写到 stderr，若与 stdout 混接，`#< CLIXML` 会把 JSON 解析毁掉，表面现象是"权限不足/采集不到"。现在 stdout/stderr 分开接，并用 `-EncodedCommand` 传脚本。
+- Linux 云主机（非 root、无 nftables）：`known=false` + `FW_UNKNOWN`，没有把"读不到"说成"已关闭"；canary 连 `169.254.169.254:80` 超时判 PASS，连本地监听判 PASS。
+- 签名链：`posture -key` → `verify -pub` 判 INTACT；改一个字段后判 TAMPERED。私钥同时兼容标准 PKCS#8 与仓库 `tsg-sign` 的"PEM 外壳 + 裸 64 字节"写法。
+
+## 已知边界
+
+- canary 失败可能是"防火墙拦了"，也可能是"目标不可路由"——报告里的解释文字不把它说成后者已证。
+- 姿态采集在非 root/非管理员时只能给 `known=false`，不会把"读不到"当成"已关闭"。
+- Linux 规则只覆盖本机命名空间；容器 `--network host` 或 Docker 自带 iptables 链可能绕过，容器场景要配 netns/NetworkPolicy。
+- Windows 的规则变更会被组策略/EDR 覆盖，采集到的是 ActiveStore 时点快照。
+
+## 研究依据（择要）
+
+- Microsoft Learn：Windows Firewall 默认"阻止入站、允许出站"；WFP 枚举无法证明全阻断的官方 Q&A。
+- PipeLab：`HTTPS_PROXY` 的三种绕过（子进程清环境、QUIC/UDP、ICMP/DNS 直连）与内核级修法。
+- gctl.io / Cosmonic / Claude Code 安全部署：Landlock ABI4+、seccomp 白名单、gVisor、microVM 分层。
+- OWASP MCP Top 10：MCP03 Tool Poisoning、MCP06 Intent Flow Subversion。
+- Ollama 文档与 CVE-2026-7482；nftables CVE-2024-26809 / 2025-38201 / 2025-38678。

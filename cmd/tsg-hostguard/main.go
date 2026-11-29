@@ -1,0 +1,186 @@
+// tsg-hostguard：宿主防火墙姿态采集 + 离线验签 + 主动 canary。
+//
+// 用途：把"我配了防火墙"变成"我能证明它按预期工作"。
+// 只约束 agent 进程树，不动整机策略；不安装驱动、不替换系统防火墙。
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/hostguard"
+)
+
+func main() {
+	if len(os.Args) < 2 {
+		usage()
+	}
+	switch os.Args[1] {
+	case "posture":
+		cmdPosture(os.Args[2:])
+	case "verify":
+		cmdVerify(os.Args[2:])
+	case "canary":
+		cmdCanary(os.Args[2:])
+	case "plan":
+		cmdPlan(os.Args[2:])
+	case "-h", "--help", "help":
+		usage()
+	default:
+		fmt.Fprintf(os.Stderr, "未知子命令 %q\n", os.Args[1])
+		usage()
+	}
+}
+
+func usage() {
+	fmt.Fprintf(os.Stderr, `tsg-hostguard —— 宿主防火墙姿态证据
+
+  posture  [-out report.json] [-key id_ed25519] [-agent-uid N] [-agent-path PATH]
+  verify   -file report.json [-sig report.json.sig] -pub id_ed25519.pub
+  canary   [-target host:port] [-expect block|allow] [-timeout 3s]
+  plan     [-uid N] [-allow-port 3128,8080] [-allow-dns]
+
+posture 采集默认策略/规则量/监听面/发现项，可选 Ed25519 分离签名；
+verify 离线验签；canary 用真实连接结果当证据；plan 只打印方案，不执行。
+`)
+	os.Exit(2)
+}
+
+func cmdPosture(args []string) {
+	fs := flag.NewFlagSet("posture", flag.ExitOnError)
+	out := fs.String("out", "", "报告输出路径（留空打印到 stdout，不签名）")
+	key := fs.String("key", "", "Ed25519 私钥路径（给出则生成 .sig）")
+	uid := fs.Int("agent-uid", -1, "agent 专用 UID（Linux），用于判断是否 root 运行")
+	path := fs.String("agent-path", "", "agent 二进制路径（记录到报告）")
+	fs.Parse(args)
+
+	user := ""
+	if u := os.Getenv("USER"); u != "" {
+		user = u
+	} else if u := os.Getenv("USERNAME"); u != "" {
+		user = u
+	}
+	scope := hostguard.AgentScope{Binary: *path, UID: *uid, User: user}
+	if *uid < 0 && runtime.GOOS == "linux" {
+		scope.UID = os.Getuid()
+	}
+	r, err := hostguard.Collect(scope)
+	if err != nil {
+		fatal(err)
+	}
+
+	if *out == "" {
+		b, _ := json.MarshalIndent(r, "", "  ")
+		fmt.Fprintf(os.Stdout, "%s\n", string(b))
+		return
+	}
+	var sigPath string
+	if *key != "" {
+		k, err := hostguard.LoadPrivateKey(*key)
+		if err != nil {
+			fatal(fmt.Errorf("加载私钥: %w", err))
+		}
+		sigPath, err = hostguard.WriteSigned(*out, r, k)
+		if err != nil {
+			fatal(fmt.Errorf("写报告: %w", err))
+		}
+	} else {
+		if _, err := hostguard.WriteSigned(*out, r, nil); err != nil {
+			fatal(fmt.Errorf("写报告: %w", err))
+		}
+	}
+
+	fmt.Fprintf(os.Stdout, "报告: %s\n", *out)
+	if sigPath != "" {
+		fmt.Fprintf(os.Stdout, "签名: %s\n", sigPath)
+	}
+	fmt.Fprintf(os.Stdout, "平台: %s  防火墙: %s enabled=%v inbound=%s outbound=%s rules=%d\n",
+		r.Platform, r.Firewall.Framework, r.Firewall.Enabled,
+		r.Firewall.DefaultInbound, r.Firewall.DefaultOutbound, r.Firewall.RuleCount)
+	for _, f := range r.Findings {
+		fmt.Fprintf(os.Stdout, "  [%s] %s — %s\n", strings.ToUpper(f.Level), f.Title, f.Detail)
+	}
+}
+
+func cmdVerify(args []string) {
+	fs := flag.NewFlagSet("verify", flag.ExitOnError)
+	file := fs.String("file", "", "报告 JSON")
+	sig := fs.String("sig", "", "签名文件（默认 <file>.sig）")
+	pubPath := fs.String("pub", "", "Ed25519 公钥（base64 或 raw 32 字节）")
+	fs.Parse(args)
+	if *file == "" || *pubPath == "" {
+		fatal(errors.New("需要 -file 与 -pub"))
+	}
+	b, err := os.ReadFile(*file)
+	if err != nil {
+		fatal(err)
+	}
+	if *sig == "" {
+		*sig = *file + ".sig"
+	}
+	sigB, err := os.ReadFile(*sig)
+	if err != nil {
+		fatal(err)
+	}
+	pub, err := hostguard.LoadPublicKey(*pubPath)
+	if err != nil {
+		fatal(err)
+	}
+	if err := hostguard.VerifyReport(b, string(sigB), pub); err != nil {
+		fmt.Fprintf(os.Stdout, "TAMPERED / INVALID: %v\n", err)
+		os.Exit(1)
+	}
+	var r hostguard.Report
+	_ = json.Unmarshal(b, &r)
+	fmt.Fprintf(os.Stdout, "INTACT: %s %s %s（签名与内容一致）\n", r.Schema, r.Platform, r.GeneratedAt)
+}
+
+func cmdCanary(args []string) {
+	fs := flag.NewFlagSet("canary", flag.ExitOnError)
+	target := fs.String("target", "169.254.169.254:80", "探测目标 host:port")
+	expect := fs.String("expect", "block", "block 或 allow")
+	timeout := fs.Duration("timeout", 3*time.Second, "连接超时")
+	fs.Parse(args)
+
+	block := *expect == "block"
+	res := hostguard.Canary(*target, block, *timeout)
+	b, _ := json.MarshalIndent(res, "", "  ")
+	fmt.Fprintf(os.Stdout, "%s\n", string(b))
+	if !res.Pass {
+		os.Exit(1)
+	}
+}
+
+func cmdPlan(args []string) {
+	fs := flag.NewFlagSet("plan", flag.ExitOnError)
+	uid := fs.Int("uid", 0, "Linux agent 专用 UID")
+	ports := fs.String("allow-port", "", "额外放行端口，逗号分隔")
+	dns := fs.Bool("allow-dns", true, "放行 DNS 53")
+	fs.Parse(args)
+	var ps []int
+	for _, s := range strings.Split(*ports, ",") {
+		if s = strings.TrimSpace(s); s == "" {
+			continue
+		}
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			fatal(errors.New(fmt.Sprintf("端口 %q 不是数字", s)))
+		}
+		ps = append(ps, n)
+	}
+	plan := hostguard.BuildPlan(runtime.GOOS, *uid, ps, *dns)
+	b, _ := json.MarshalIndent(plan, "", "  ")
+	fmt.Fprintf(os.Stdout, "%s\n", string(b))
+}
+
+func fatal(err error) {
+	fmt.Fprintln(os.Stderr, "错误:", err)
+	os.Exit(2)
+}
