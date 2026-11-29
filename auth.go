@@ -1,0 +1,113 @@
+package main
+
+import (
+	"crypto/subtle"
+	"fmt"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+)
+
+func isFirstRun() bool {
+	if _, err := os.Stat(configPath); err != nil {
+		return true
+	}
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	// 首次启动 = 网关管理密钥仍是空/占位，且云端 provider 尚未配置。
+	// 只看 provider key 会漏掉“只配了管理密钥、没配模型”的半初始化状态，
+	// 导致 onboarding 写接口在重启后再次开放。
+	adminKeyMissing := cfg.Security.APIKey == "" ||
+		cfg.Security.APIKey == apiKeyDefault ||
+		cfg.Security.APIKey == "CHANGE-ME-GENERATE-UUID"
+	noCloudKey := cfg.Cloud.OpenAI.APIKey == "" && cfg.Cloud.DeepSeek.APIKey == ""
+	return adminKeyMissing && noCloudKey
+}
+
+func isPublicRoute(p string) bool {
+	// /health 为健康检查端点（新增），与前端页面一样免鉴权
+	// v3.2.2：OAuth 登录回调为浏览器跳转入口，登录前必然没有凭据——
+	// 免鉴权但不过 WAF 之外的任何豁免（state 一次性 + PKCE 防 CSRF/劫持）
+	if p == "/oauth/login" || p == "/oauth/callback" {
+		return true
+	}
+	// v4.27.0 首次启动引导 API 免鉴权（新用户还没有密钥）
+	if strings.HasPrefix(p, "/api/onboarding/") {
+		return true
+	}
+	if p == "/i18n.js" {
+		return true
+	}
+	// i18n 只读资源：翻译包/语言列表/更新通知，不含租户或密钥。
+	if p == "/api/i18n/bundle" || p == "/api/i18n/languages" || p == "/api/i18n/stream" {
+		return true
+	}
+	// /ws/events 不是公共路由：它推送拦截事件、IP、路由，必须鉴权。
+	return p == "/" || p == "/index.html" || p == "/admin" || p == "/health"
+}
+
+func gatewayAPIKey() string {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	if cfg.Security.APIKey == "" {
+		return apiKeyDefault
+	}
+	return cfg.Security.APIKey
+}
+
+func userFromRequest(r *http.Request) (name string, role string, ok bool) {
+	key := extractAPIKey(r)
+	if key == "" {
+		return "", "", false
+	}
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	// 多用户模式
+	for _, u := range cfg.Users {
+		if u.Enabled && subtle.ConstantTimeCompare([]byte(key), []byte(u.APIKey)) == 1 {
+			return u.Name, u.Role, true
+		}
+	}
+	// 回退单管理员模式
+	want := gatewayAPIKey()
+	if want != "" && subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1 {
+		return "admin", "admin", true
+	}
+	return "", "", false
+}
+
+// extractAPIKey 从请求头提取 API Key（与 validKey 逻辑一致，但返回 key 本身）
+func extractAPIKey(r *http.Request) string {
+	key := r.Header.Get("X-API-Key")
+	if key == "" {
+		if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
+			key = strings.TrimPrefix(h, "Bearer ")
+		}
+	}
+	return key
+}
+
+// requireRole 中间件：拒绝无所需角色的请求
+func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		name, role, ok := userFromRequest(r)
+		if !ok {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="TarsSecureGuard"`)
+			// v4.7.4 小白化：401 走 i18n + hint 字段，告诉用户怎么填密钥
+			i18nErrorJSONWithHint(w, r, http.StatusUnauthorized, "err.unauthorized", "err.unauthorized.hint")
+			return
+		}
+		for _, allowed := range roles {
+			if role == allowed {
+				next(w, r)
+				return
+			}
+		}
+		auditLog("ACCESS_DENIED", name, fmt.Sprintf("路径 %s 需要角色 %v，当前 %s", r.URL.Path, roles, role))
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: 需要 " + strings.Join(roles, "/")})
+	}
+}
+
+// auditLog 写入审计日志：audit-YYYY-MM-DD.log + 内存日志

@@ -14,12 +14,12 @@ func TestV472VersionBumped(t *testing.T) {
 	}
 }
 
-// TestV472ReadHeaderTimeoutConfigured main.go 中必须显式设置
+// TestV472ReadHeaderTimeoutConfigured server.go 中必须显式设置
 // http.Server.ReadHeaderTimeout，防止 Slowloris 慢连接攻击消耗资源
 func TestV472ReadHeaderTimeoutConfigured(t *testing.T) {
-	src, err := os.ReadFile("main.go")
+	src, err := os.ReadFile("server.go")
 	if err != nil {
-		t.Fatalf("读取 main.go 失败: %v", err)
+		t.Fatalf("读取 server.go 失败: %v", err)
 	}
 	s := string(src)
 	if !strings.Contains(s, "ReadHeaderTimeout:") {
