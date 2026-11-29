@@ -89,6 +89,7 @@ func registerLocalModelRoutes(mux *http.ServeMux) {
 func registerSecurityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/security/status", handleSecurity360Summary)
 	mux.HandleFunc("/api/admin/security/waf-logs", handleWAFLogs)
+	mux.HandleFunc("/api/admin/security/decisions", handleGuardEvents) // v5.2：防护决策短账本
 	mux.HandleFunc("/api/admin/security/scan", handleSecurity360Scan)
 	mux.HandleFunc("/api/admin/security/threats", handleSecurity360Threats)
 	mux.HandleFunc("/api/admin/security/resolve", handleSecurity360ResolveThreat)

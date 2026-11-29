@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -115,6 +116,12 @@ func handleSecurity360Threats(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		filtered = append(filtered, t)
+	}
+	// v5.2：按发现时间倒序，支持 limit，避免一次性把全部威胁倒给前端。
+	sort.Slice(filtered, func(i, j int) bool { return filtered[i].FoundAt.After(filtered[j].FoundAt) })
+	limit := atoiClamp(r.URL.Query().Get("limit"), 1, 200)
+	if len(filtered) > limit {
+		filtered = filtered[:limit]
 	}
 
 	kernel.WriteJSON(w, map[string]interface{}{"threats": filtered, "total": len(filtered)})
@@ -733,8 +740,24 @@ func handleSecurity360Summary(w http.ResponseWriter, r *http.Request) {
 	cfgMu.RUnlock()
 
 	score := 0
+	var categories interface{}
+	var threats interface{}
+	var duration int64
 	if result != nil {
 		score = result.Score
+		// v5.2：categories 固定很小（~0.8KB），随状态一起回；threats 可能很大，
+		// 默认不带，前端用 ?threats=1&limit=N 单独拉。这样 /status 在 P 机
+		// HIPS 的 ~3.3KB 截断线下，不会把安全中心拖成空白。
+		categories = result.Categories
+		if r.URL.Query().Get("threats") == "1" {
+			n := atoiClamp(r.URL.Query().Get("limit"), 1, 20)
+			if len(result.Threats) > n {
+				threats = result.Threats[:n]
+			} else {
+				threats = result.Threats
+			}
+		}
+		duration = result.DurationMs
 	}
 
 	kernel.WriteJSON(w, map[string]interface{}{
@@ -749,6 +772,12 @@ func handleSecurity360Summary(w http.ResponseWriter, r *http.Request) {
 		"wafEnabled":            wafOn,
 		"firewall":              firewallStatus(),
 		"scanned":               result != nil,
+		// v5.2：categories 固定很小（~0.8KB），随状态一起回；threats 可能很大，
+		// 默认不带，前端用 ?threats=1&limit=N 单独拉。这样 /status 在 P 机
+		// HIPS 的 ~3.3KB 截断线下，不会把安全中心拖成空白。
+		"categories": categories,
+		"threats":    threats,
+		"durationMs": duration,
 		"scanTime": func() interface{} {
 			if result != nil {
 				return result.ScanTime

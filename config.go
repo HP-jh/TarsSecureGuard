@@ -60,6 +60,7 @@ type Config struct {
 		DefaultKeyAllowed *bool       `json:"defaultKeyAllowed"` // v3.0.4 零信任：默认密钥通道显式 enable（nil=false，见 whitelist.go [ZT_DEFAULT_DENY]）
 		PIIMaskEnabled    bool        `json:"piimaskEnabled"`    // v4.31.0：响应流出 PII 自动脱敏开关
 		PIIMaskLevel      string      `json:"piimaskLevel"`      // v4.31.0：脱敏强度 full | partial | hash（默认 full）
+		DLPEnabled        *bool       `json:"dlpEnabled"`        // v5.2：工具出站参数 DLP（nil=默认开启）
 		CSP               CSPConfig   `json:"csp"`               // v4.34.0：CSP 策略自动生成与 report-only 模式
 	} `json:"security"`
 	Users   []User     `json:"users"`   // 多用户 RBAC（空则回退单管理员模式）

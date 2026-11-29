@@ -348,10 +348,22 @@ func executeToolAs(id Identity, name string, args map[string]interface{}) (out i
 	args["_tsgIdentity"] = id
 	defer delete(args, "_tsgIdentity")
 
+	// v5.2：出站参数 DLP。放在守门人之前，因为"把密钥塞进 URL"不是策略偏好，
+	// 而是确定的数据外泄；即使守门人处于 observe 模式也不放行。
+	if dlpEnabled() {
+		if dlp := dlpInspectArgs(name, args); dlp.Blocked {
+			auditLogT("DLP_EXFIL_BLOCK", id.Tenant, "", id.Name,
+				fmt.Sprintf("tool=%s label=%s %s", name, dlp.Label, dlp.Reason))
+			recordGuardEvent("dlp", "deny", name, id.Name, dlp.Reason, dlp.Label)
+			return nil, fmt.Errorf("DLP 出站拦截: %s", dlp.Reason)
+		}
+	}
+
 	enabled := gatekeeperEnabled()
 	v, why := gkDecide(name, args)
 	if v == gkDeny {
 		auditLogT("GATEKEEPER_DENY", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s %s", name, why))
+		recordGuardEvent("gatekeeper", "deny", name, id.Name, why, "")
 		if enabled {
 			return nil, fmt.Errorf("守门人拒绝: %s", why)
 		}
@@ -363,26 +375,32 @@ func executeToolAs(id Identity, name string, args map[string]interface{}) (out i
 		if tok, _ := args["confirm_token"].(string); tok != "" {
 			if err := gkConsumeConfirm(tok, id.Name, name, argsHash); err != nil {
 				auditLogT("GATEKEEPER_DENY", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s confirm 消费失败: %v", name, err))
+				recordGuardEvent("gatekeeper", "deny", name, id.Name, "确认令牌无效: "+err.Error(), "")
 				return nil, fmt.Errorf("守门人: %v", err)
 			}
 			auditLogT("GATEKEEPER_CONFIRMED", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s 二次确认通过", name))
+			recordGuardEvent("gatekeeper", "allow", name, id.Name, "二次确认通过: "+why, "")
 			return scrubToolResult(executeTool(name, args))
 		}
 		// 签发确认令牌
 		if gkRateExceeded(id.Name) {
 			auditLogT("GATEKEEPER_DENY", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s confirm 频率超限（%d/min）", name, gkMaxConfirmPerMin))
+			recordGuardEvent("gatekeeper", "deny", name, id.Name, "确认请求频率超限", "")
 			return nil, fmt.Errorf("守门人: 确认请求频率超限，请稍后再试")
 		}
 		if gkPendingCount(id.Name) >= gkMaxPending {
 			auditLogT("GATEKEEPER_DENY", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s pending 确认超上限 %d", name, gkMaxPending))
+			recordGuardEvent("gatekeeper", "deny", name, id.Name, "待确认请求过多", "")
 			return nil, fmt.Errorf("守门人: 待确认请求过多（上限 %d），请先完成或等待过期", gkMaxPending)
 		}
 		tok, exp, _ := gkIssueConfirm(id.Name, name, argsHash)
 		auditLogT("GATEKEEPER_CONFIRM_REQUIRED", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s %s", name, why))
+		recordGuardEvent("gatekeeper", "confirm", name, id.Name, why, "")
 		return nil, &gkConfirmationRequired{Tool: name, Reason: why, Token: tok, ExpiresAt: exp}
 	}
 	if v == gkConfirm && !enabled {
 		auditLogT("GATEKEEPER_CONFIRM_REQUIRED", id.Tenant, "", id.Name, fmt.Sprintf("tool=%s %s（observe 模式，已放行）", name, why))
+		recordGuardEvent("gatekeeper", "confirm", name, id.Name, why+"（observe 模式，已放行）", "")
 	}
 	return scrubToolResult(executeTool(name, args))
 }

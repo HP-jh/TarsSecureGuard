@@ -8,6 +8,11 @@
 
 ## [Unreleased]
 
+### Added
+- v5.2 工具出站参数 DLP：在守门人之前扫描 fetch/search/MCP/连接器/自定义 HTTP 工具参数，真实密钥值或高危秘密形状直接拒绝（`DLP_EXFIL_BLOCK`）。
+- v5.2 防护决策账本：256 条内存环形缓冲 + `GET /api/admin/security/decisions`，提供拒绝/待确认/DLP 命中的运行时视图。
+- 管理台新增「防护决策」页；安全中心「一键扫描」改为 POST 启动 + 状态轮询，并拆分威胁列表响应以适配小响应环境。
+
 ### Planned
 - 仓库结构整理（VERSIONING.md / CHANGELOG.md / RELEASE_TEMPLATE.md / 文档归档）
 - 顶层 `.go` 文件归位分析（`internal/<domain>/` 模式评估）
