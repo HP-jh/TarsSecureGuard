@@ -3,7 +3,8 @@
 - **main.go 拆分**：977 行降到 37 行，`main()` 只做子命令分发与启动；装配拆到 `boot.go`、`server.go`、`auth.go`、`middleware_http.go`、`path_guard.go`、`configview.go`、`audit_log.go`、`rate_limit_global.go`、`runtime_globals.go` 等 14 个同包文件。
 - **UI 信息架构**：一级导航 20 项收敛为 7 项（总览/对话/连接/策略/网络/安全与审计/设置）；安全四页合并为单页四标签；未实现页面不再平铺。
 - **视觉**：一个品牌蓝强调色、三档阴影、20px 线性 SVG 图标；浅色/深色/跟随系统三态，首次打开默认跟随系统。
-- **调度内核**：`internal/mesh/scheduler.go` 新增单机 DRF 放置（等级/能力/容量过滤、主导资源占比、优先级/截止/平局规则）并带测试；跨机传输与 Rust sidecar 不在本版伪装可用。
+- **调度内核**：`internal/mesh/scheduler.go` 新增单机 DRF 放置（等级/能力/容量过滤、主导资源占比、优先级/截止/平局规则）并带测试。
+- **Rust Mesh sidecar**：新增独立 crate `mesh/tsg-meshd`，与 Go 同口径 DRF；QUIC 成员 ping/pong 用 `quinn 0.11.12 + rustls + ALPN tsg-mesh/1` 跨进程验证通过，`cargo test` 4 项通过。Go 经 `internal/mesh/rust.go` 以独立进程调用，新增 `/api/mesh/status`、`/api/mesh/schedule`，不可用时显式回退 `engine=go`。SWIM 失败检测、种子发现、跨机任务下发仍未实现。
 - **版本口径**：代码四源、版本锁定测试与 README 徽章统一到 `5.4.0`；不升 v6.0.0。
 - **文档收口**：六份历史架构稿移入 `docs/archive/architecture/`，`docs/spec/01-architecture.md` 与 `VERSIONING.md` 以 v5.4 为准。
 

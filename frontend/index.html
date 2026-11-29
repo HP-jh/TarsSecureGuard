@@ -1452,6 +1452,7 @@ function renderPage() {
   // 页面加载后初始化
   const inits = {
     dashboard: initDashboard,
+    network: initNetwork,
     security_hub: initSecurityHub,
     chat: initChat,
     models: initModels,
@@ -2199,16 +2200,61 @@ function renderNetwork() {
   return `
     <div class="card" style="margin-bottom:14px">
       <div class="card-header"><div class="card-title"><span class="dot"></span>Mesh 组网与资源调度</div>
-        <span class="tag tag-blue">设计就绪 · 代码未接</span></div>
-      <p class="text-sm text-muted">按 <code>docs/MESH_DESIGN.md</code> 的 SWIM 成员层 + 能力卡 + 批采样 + 晚绑定 + DRF 落地；数据面由独立 Rust sidecar 承担，主 Go 二进制保持零第三方依赖。</p>
+        <span class="tag tag-blue" id="mesh-status-tag">检测 sidecar…</span></div>
+      <p class="text-sm text-muted" id="mesh-status-text">数据面由独立 Rust <code>tsg-meshd</code> sidecar 承担；不在位时自动回退 Go 单机 DRF，主 Go 二进制保持零第三方依赖。</p>
     </div>
     <div class="hub-grid">
-      ${hubCard('network', 'network', '成员发现', 'SWIM 心跳、种子锚与故障检测。', 'Rust sidecar · 规划中', true)}
+      ${hubCard('network', 'network', '成员发现', 'QUIC 成员 ping/pong 已可跨进程验证；SWIM 失败检测与种子发现待接。', 'QUIC 已实现 · SWIM 待接', true)}
       ${hubCard('network', 'network', '能力卡', '节点/智能体身份、等级与能力声明。', '已实现 · internal/mesh', true)}
       ${hubCard('network', 'network', '任务信封', '签名、内容哈希、截止时间与重放防护。', '已实现 · internal/mesh', true)}
-      ${hubCard('network', 'policy', 'DRF 调度', '满足等级/能力/容量后，选主导资源占比最小的节点。', '单机内核已实现 · 跨机待接', true)}
+      ${hubCard('network', 'policy', 'DRF 调度', '满足等级/能力/容量后，选主导资源占比最小的节点。', 'Rust/Go 双引擎 · 单机可验证', true)}
     </div>
-    <div class="card" style="margin-top:14px"><p class="text-xs text-muted">v5.4 已交付单机可验证的 DRF 调度内核；跨机传输与 Rust sidecar 仍按规划推进，不在 UI 里假装可用。</p></div>`;
+    <div class="card" style="margin-top:14px">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>跑一次放置</div>
+        <button class="btn btn-sm" id="mesh-run-btn">运行 DRF 示例</button></div>
+      <pre id="mesh-schedule-result" class="text-xs text-muted" style="white-space:pre-wrap;margin:0">点击按钮，向 /api/mesh/schedule 提交一个任务与一个节点，查看 engine 与放置结果。</pre>
+    </div>
+    <div class="card" style="margin-top:14px"><p class="text-xs text-muted">v5.4 已交付单机可验证的 DRF 调度内核与 Rust QUIC 成员探测；跨机任务下发、SWIM 反熵与 mTLS 轮换仍未实现，不在 UI 里假装可用。</p></div>`;
+}
+
+async function initNetwork() {
+  const runBtn = document.getElementById('mesh-run-btn');
+  if (runBtn) runBtn.addEventListener('click', runMeshSchedule);
+  const tag = document.getElementById('mesh-status-tag');
+  const text = document.getElementById('mesh-status-text');
+  if (!tag || !text) return;
+  try {
+    const s = await API.get('/api/mesh/status');
+    if (s.available) {
+      tag.textContent = 'Rust sidecar 可用';
+      tag.className = 'tag tag-green';
+      text.innerHTML = `<code>${s.path || 'tsg-meshd'}</code> 可执行（${s.version || 'unknown'}）；调度请求将优先交给 Rust，进程边界不经过 cgo。`;
+    } else {
+      tag.textContent = 'Go 回退可用';
+      tag.className = 'tag tag-yellow';
+      text.textContent = '未检测到 tsg-meshd 可执行文件；DRF 调度回退到 Go 单机内核，响应 engine=go。';
+    }
+  } catch (e) {
+    tag.textContent = '状态不可读';
+    tag.className = 'tag tag-yellow';
+    text.textContent = '无法读取 /api/mesh/status：' + (e.message || e);
+  }
+}
+
+async function runMeshSchedule() {
+  const out = document.getElementById('mesh-schedule-result');
+  if (out) out.textContent = '运行中…';
+  const req = {
+    nowMs: 0,
+    jobs: [{ id: 'demo-job', demand: { cpu: 1, memoryMB: 64, gpu: 0 }, minLevel: 1, priority: 0, deadlineMs: 0 }],
+    offers: [{ nodeId: 'demo-node', agentId: 'demo-agent', level: 2, capacity: { cpu: 8, memoryMB: 1024, gpu: 0 }, used: { cpu: 0, memoryMB: 0, gpu: 0 } }],
+  };
+  try {
+    const res = await API.post('/api/mesh/schedule', req);
+    if (out) out.textContent = 'engine: ' + res.engine + '\n' + JSON.stringify(res, null, 2);
+  } catch (e) {
+    if (out) out.textContent = '失败：' + (e.message || e);
+  }
 }
 
 function renderSecurityHub() {
