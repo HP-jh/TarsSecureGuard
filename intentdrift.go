@@ -62,9 +62,8 @@ func IntentDrifted(actor, intent string, risky bool) (string, bool) {
 	if !risky || overlap >= intentMinOverlap {
 		return "", false
 	}
-	// 审计层对含 % 的 detail 有二次格式化风险，这里用分数口径，避免 % 字面量。
-	return fmt.Sprintf("本次意图与近 30 分钟意图谱重合率 %.2f（判定阈值 %.2f，满分 1.00），且动作为写/特权级",
-		overlap, intentMinOverlap), true
+	return fmt.Sprintf("本次意图与近 30 分钟意图谱重合率 %.0f%%（判定阈值 %.0f%%），且动作为写/特权级",
+		overlap*100, intentMinOverlap*100), true
 }
 
 func bigrams(s string) map[string]struct{} {

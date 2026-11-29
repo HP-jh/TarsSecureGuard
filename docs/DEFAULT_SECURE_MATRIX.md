@@ -76,6 +76,7 @@
 - **链式越权告警**：`security.chainRiskWarn`（nil=开）——10 分钟内"读敏感源 → 外写"落 `CHAIN_RISK`，不阻断。
 - **行为漂移告警**：特权命令首用/突发（3 次/5 分钟）落 `SHELL_DRIFT_*`，不阻断。
 - **意图漂移告警**：30 分钟意图谱重合率 <0.20 且动作为写/特权级时落 `INTENT_DRIFT`，不阻断。
+- **Rust 守卫影子（默认关）**：`security.rustGuardShadow`，开启只对拍不改判定；sidecar 不可达时回退 Go。
 - **误报率基线（≤1%）**：`tests/attacks/benign-220.txt` 220 条良性语料（含代码/SQL/命令行等"像攻击"的合法文本），
   `fp_baseline_test.go` 随 `go test ./...` 执行：chat 深扫 1/220 = 0.45%，search 字段扫描 1/220 = 0.45%。
   唯一误报是纯 `INSERT INTO ...` 语句被判 SQL 注入——量级在门槛内，留作后续规则精修样本。

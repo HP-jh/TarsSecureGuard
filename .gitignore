@@ -40,3 +40,4 @@ node_modules/
 # 运行时数据与本地备份（不入库）
 /knowledge/
 config.json.bak*
+guard/tsg-guardd/target/

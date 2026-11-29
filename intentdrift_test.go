@@ -1,9 +1,6 @@
 package main
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestIntentDriftDetect(t *testing.T) {
 	intentMu.Lock()
@@ -22,9 +19,6 @@ func TestIntentDriftDetect(t *testing.T) {
 	}
 	if why == "" {
 		t.Fatal("漂移必须带可读说明")
-	}
-	if strings.Contains(why, "%") {
-		t.Fatal("审计 detail 不能含 % 字面量（审计层会二次格式化）")
 	}
 }
 

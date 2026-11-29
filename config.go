@@ -70,6 +70,7 @@ type Config struct {
 		ShadowFields *bool `json:"shadowFields,omitempty"`
 		// v5.5 L3-2：链式越权告警（读敏感源 → 外写，nil=开启）。只告警不阻断。
 		ChainRiskWarn    *bool             `json:"chainRiskWarn,omitempty"`
+		RustGuardShadow  *bool             `json:"rustGuardShadow,omitempty"` // v5.5 P2-R1：Rust 守卫 sidecar 影子对拍（nil=关）
 		Profile          string            `json:"profile,omitempty"`
 		ProfileOverrides map[string]string `json:"profileOverrides,omitempty"`
 	} `json:"security"`
