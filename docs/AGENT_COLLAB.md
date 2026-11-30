@@ -79,6 +79,7 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 | 协作成环 / 无限跳转 | 已挡 | `path` 记录 + 目标重复即拒 + 深度上限 8 |
 | 审计被事后改 | 已挡 | 哈希链逐条 `prev/hash` 重算，返回首个断点 |
 | 跨 agent 浏览器串会话 | 已挡 | 每会话独立 profile + 独立下载目录；启动参数钉死 user-data-dir |
+| agent 把浏览器当外带通道 / 撑爆磁盘 | 已挡（v5.5.3） | 每会话下载配额：文件数（默认 200）+ 字节（默认 64MB）；超限后 `Navigate` 直接拒，只有 `Navigate` 成功才允许下一次导航；会话过期时下载目录清空（profile 保留取证） |
 | 页面被重定向到一个没校验过的新域名 | 已挡（v5.5.2） | 解析锁：只认本会话 Navigate 校验并钉住的 host，其余 `MAP * ~NOTFOUND`（Chromium `ERR_NAME_NOT_RESOLVED`）；在解析层而不是 HTTP 层收口，所以 `302` 换域名同样打不开 |
 | 浏览器被指去内网/元数据服务 | 已挡（v5.5.1） | 域名白名单 + **DNS 解析后逐个 IP 复判**（私网/回环/链路本地/组播/未指定/IPv4-mapped）+ 解析失败按拒绝；命中后把域名钉到已校验 IP（`--host-resolver-rules`），堵住"校验完再换地址"的 TOCTOU |
 | 提示注入跨 agent 传播 | 部分 | 票据限 target/skill；正文不进网关；但"B 是否把 A 的话当指令"仍要 B 侧做内容分级（下一轮接 semanticguard） |
@@ -98,7 +99,8 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 - **v5.5.1**：跨客户端——把 A2A 风格任务信封接到 `internal/mesh` 的签名信封上，跨机走已有的 Ed25519 + 防重放，不新增协议。
 - **v5.5.1（本次）**：浏览器 DNS 解析后私网复判 + 域名→IP 钉住（`--host-resolver-rules`）+ 静态钉住表（`pins`）。
 - **v5.5.2（本次）**：解析层默认拒绝（`lockResolve`，未钉住即 `~NOTFOUND`），把重定向缺口从 HTTP 层降到 DNS 层收口；配置矛盾在启动期报错。
-- **v5.5.3**：驱动侧逐跳钩子（`onBeforeRequest`）+ 域名白名单热更新 + 每 agent 下载配额。
+- **v5.5.3（本次）**：每会话下载配额（文件数 + 字节数）+ 过期即清下载目录 + 符号链接不计入。
+- **v5.5.4**：驱动侧钩子（`onBeforeRequest` / `will-download`）实现逐跳与实时掐断；域名白名单热更新。
 - **v5.6.x**：协作内容的"不可信输入"分级（agent 间消息默认按 untrusted 处理，进 semanticguard）；按技能绑定 MCP 工具；协作审计并入 `tsg-audit-verify` 的日链。
 
 ## 八、运维（默认关闭，怎么开）
@@ -109,7 +111,7 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 {"enabled": true, "allowDomains": ["example.com", "*.docs.example.com"],
  "allowPrivate": false, "maxSessions": 2, "maxPages": 32, "sessionTTLMinutes": 30,
  "pins": {"example.com": "93.184.216.34"},
- "lockResolve": true}
+ "lockResolve": true, "maxDownloadFiles": 200, "maxDownloadMB": 64}
 ```
 
 开启顺序：写策略文件 → 重启网关 → `POST /api/collab/enroll` 钉 agent 公钥 → agent 用自己私钥签 Agent Card 并 `POST /api/collab/register` → `POST /api/collab/token` 取票 → `POST /api/collab/delegate`。
@@ -121,5 +123,6 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 - 单网关内协作已通；跨客户端还是"计划"，没接 mesh。
 - 浏览器只做"策略与分配"，没有内建 Chromium；没装驱动的机器上 open 成功但导航不会真的发生——这是设计（控制面与执行面分离），但文档必须说清。
 - v5.5.2 用解析锁（`MAP * ~NOTFOUND`）在 DNS 层挡住"重定向到未校验域名"，但**已钉住的 host 内部再跳到它自己的子路径/兄弟域名仍不可逐跳看内容**；精细到"哪一跳、什么方法、带什么 body"仍需驱动侧 `onBeforeRequest` 或本地反代。DoH/自定义解析器还没接。
+- 下载配额靠"导航前核算目录"实现：**驱动在某次导航期间连续下载、直到导航完才被发现超限**，这一跳的字节已经落盘；要真正实时掐断需要驱动侧 `onDownloadWillBegin` / `will-download` 钩子。核算只数普通文件、不跟随符号链接，且到达上限即停止累加（防止"几百万小文件"把核算本身变成攻击点）。
 - 解析锁要求驱动在 `Navigate` 之后按 `Session.Args()` 启动（args 里带着当时钉住的 IP）；换一个 host 需要重启驱动。白名单只能是字面域名，带 `*` 的条目会在 `NewBroker` 阶段直接报错。
 - 票据吊销只有"过期"和"JTI 一次性"，没有主动吊销列表；泄露票据的最坏窗口 = TTL（≤5 分钟）。

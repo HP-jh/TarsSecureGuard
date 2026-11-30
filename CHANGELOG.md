@@ -8,6 +8,27 @@
 
 ## [Unreleased]
 
+## [v5.5.3] - 2026-11-30
+
+### Security
+- **每会话下载配额**：此前浏览器会话唯一会写盘的地方（`downloads/`）完全不设上限，被提示注入的 agent 既能把它当"稳定的外带通道"，也能把主机磁盘写满（CWE-770 典型形态：为某个 actor 分配资源却不设上限）。现在 `Navigate` 前核算文件数与总字节，超限直接拒绝继续导航。
+- **过期即清**：会话 TTL 到期被回收时清空下载目录，`profile/` 保留供取证；避免"会话早过期、临时文件长期占盘"这类 CVE 常见根因（如 Fastify multipart 的未回收临时文件）。
+
+### Added
+- `Policy.MaxDownloadFiles`（默认 200）、`Policy.MaxDownloadBytes`（默认 64 MiB）；`Broker.DownloadUsage(sessionID)` 供审计面查用量。
+- `state/collab-policy.json` 新增 `maxDownloadFiles` / `maxDownloadMB`。
+
+### Hardening
+- 核算只数**普通文件**、不跟随符号链接（避免借 symlink 把统计指向任意路径），且文件数或字节数一到上限即停止累加——否则"几百万小文件"会让核算本身成为 DoS 点。
+
+### Tests
+- 新增 `TestBrowserDownloadQuota`：空目录放行；3 个文件超 2 文件配额被拒；8KB 文件超 4KB 配额被拒；指向 `/etc/hostname` 的符号链接不计入配额；过期回收后下载目录清空、profile 保留。
+- `bash scripts/check.sh` 全 PASS；spec 四项指标不增。
+
+### Research
+- CWE-770：缓解要求"按用户限制资源、由管理员定义上限"，并在需求阶段就明确"资源到上限时系统该做什么"。https://cwe.mitre.org/data/definitions/770
+- CWE-400：要求"对协议设定明确的规模上限"、"所有资源分配失败都要让系统落在安全姿态"。https://cwe.mitre.org/data/definitions/400.html
+
 ## [v5.5.2] - 2026-11-30
 
 ### Security

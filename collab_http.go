@@ -45,6 +45,9 @@ type collabPolicyFile struct {
 	MaxSessions       int      `json:"maxSessions"`
 	MaxPages          int      `json:"maxPages"`
 	SessionTTLMinutes int      `json:"sessionTTLMinutes"`
+	// 每会话下载配额（避免 agent 把下载目录当成外带通道或撑爆磁盘）。
+	MaxDownloadFiles int `json:"maxDownloadFiles"`
+	MaxDownloadMB    int `json:"maxDownloadMB"`
 	// Pins 是静态 host→IP 钉住（空气隔离/已知站点用），不参与密钥存储。
 	Pins map[string]string `json:"pins,omitempty"`
 	// LockResolve 是解析层默认拒绝：不给就是 true（未钉住的 host 一律
@@ -114,14 +117,16 @@ func getBrowserBroker() (*agentbrowser.Broker, error) {
 		locked = *p.LockResolve
 	}
 	b, err := agentbrowser.NewBroker(agentbrowser.Policy{
-		Root:         filepath.Join(appDir(), "state", "browser"),
-		LockResolve:  locked,
-		AllowDomains: p.AllowDomains,
-		AllowPrivate: p.AllowPrivate,
-		MaxSessions:  p.MaxSessions,
-		MaxPages:     p.MaxPages,
-		SessionTTL:   ttl,
-		Resolver:     resolver,
+		Root:             filepath.Join(appDir(), "state", "browser"),
+		LockResolve:      locked,
+		AllowDomains:     p.AllowDomains,
+		AllowPrivate:     p.AllowPrivate,
+		MaxSessions:      p.MaxSessions,
+		MaxPages:         p.MaxPages,
+		MaxDownloadFiles: p.MaxDownloadFiles,
+		MaxDownloadBytes: int64(p.MaxDownloadMB) << 20,
+		SessionTTL:       ttl,
+		Resolver:         resolver,
 	})
 	if err != nil {
 		return nil, err

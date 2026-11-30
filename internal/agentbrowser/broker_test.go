@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -241,5 +242,74 @@ func TestBrowserResolverLockedByDefaultDeny(t *testing.T) {
 		if _, err := NewBroker(bad); err == nil {
 			t.Fatalf("非法配置应被拒: %+v", bad)
 		}
+	}
+}
+
+func TestBrowserDownloadQuota(t *testing.T) {
+	now := time.Now()
+	b := tempBroker(t, Policy{AllowDomains: []string{"example.com"}, Resolver: publicResolver,
+		MaxDownloadFiles: 2, MaxDownloadBytes: 4096, Now: func() time.Time { return now }})
+	s, err := b.Open("home:agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Navigate(s.ID, "https://example.com/a"); err != nil {
+		t.Fatalf("空下载目录应放行: %v", err)
+	}
+
+	// 文件数超配额：下载目录是 agent 自己写的地方，不设上限等于把磁盘交出去。
+	for _, n := range []string{"1.pdf", "2.pdf", "3.pdf"} {
+		if err := os.WriteFile(filepath.Join(s.DownloadDir, n), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err = b.Navigate(s.ID, "https://example.com/b")
+	if err == nil || !strings.Contains(err.Error(), "文件数超配额") {
+		t.Fatalf("文件数超限必须拒绝继续导航: %v", err)
+	}
+
+	// 字节数超配额（先清空文件数问题）
+	for _, n := range []string{"1.pdf", "2.pdf"} {
+		if err := os.Remove(filepath.Join(s.DownloadDir, n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(s.DownloadDir, "big.bin"), make([]byte, 8192), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = b.Navigate(s.ID, "https://example.com/c")
+	if err == nil || !strings.Contains(err.Error(), "字节超配额") {
+		t.Fatalf("字节超限必须拒绝: %v", err)
+	}
+
+	// 符号链接不计入：不跟随，避免借链接把统计指向任意路径。
+	if err := os.WriteFile(filepath.Join(s.DownloadDir, "big.bin"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc/hostname", filepath.Join(s.DownloadDir, "link")); err != nil {
+		t.Skip("不支持创建符号链接")
+	}
+	if _, _, err := b.DownloadUsage(s.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Navigate(s.ID, "https://example.com/d"); err != nil {
+		t.Fatalf("符号链接不应计入配额: %v", err)
+	}
+
+	// 过期回收时下载目录清空，profile 保留给取证。
+	later := now.Add(31 * time.Minute)
+	b.p.Now = func() time.Time { return later }
+	if n := b.GC(); n != 1 {
+		t.Fatalf("应回收 1 个过期会话，实得 %d", n)
+	}
+	left, err := os.ReadDir(s.DownloadDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 0 {
+		t.Fatalf("过期会话的下载目录必须清空，剩 %d 个条目", len(left))
+	}
+	if _, err := os.Stat(s.ProfileDir); err != nil {
+		t.Fatalf("profile 应保留供取证: %v", err)
 	}
 }

@@ -38,10 +38,14 @@ type Policy struct {
 	// 缺口在解析层堵住。代价：驱动必须在 Navigate 之后按 Session.Args() 启动，
 	// 且白名单只能是字面域名（通配无法枚举，见 Open 的校验）。
 	LockResolve bool
-	MaxSessions int           // 每 agent 同时会话上限
-	MaxPages    int           // 每会话页面上限
-	SessionTTL  time.Duration // 会话有效期
-	Now         func() time.Time
+	MaxSessions int // 每 agent 同时会话上限
+	MaxPages    int // 每会话页面上限
+	// 下载配额：会话下载目录里的文件数与字节数上限。不设上限等于把磁盘
+	// 交给被提示注入的 agent（CWE-400/770），也等于给它一个稳定的外带通道。
+	MaxDownloadFiles int
+	MaxDownloadBytes int64
+	SessionTTL       time.Duration // 会话有效期
+	Now              func() time.Time
 	// Resolver 把主机名解析成 IP（默认走系统 DNS，3 秒超时）。
 	// 可注入是为了单测不打真网络，也是为了将来接"DoH/固定解析器"。
 	Resolver func(host string) ([]net.IP, error)
@@ -59,6 +63,8 @@ type Session struct {
 	Pages       []string          `json:"pages"`
 	Pins        map[string]string `json:"pins,omitempty"` // host → 已校验 IP（用于 Chromium host-resolver-rules 钉住）
 	LockResolve bool              `json:"lockResolve"`    // 解析层默认拒绝：未钉住的 host 一律 ~NOTFOUND
+	Downloads   int               `json:"downloads"`      // 最近一次核算的文件数
+	DownBytes   int64             `json:"downloadBytes"`  // 最近一次核算的总字节
 	Closed      bool              `json:"closed"`
 }
 
@@ -83,6 +89,12 @@ func NewBroker(p Policy) (*Broker, error) {
 	}
 	if p.SessionTTL <= 0 {
 		p.SessionTTL = 30 * time.Minute
+	}
+	if p.MaxDownloadFiles <= 0 {
+		p.MaxDownloadFiles = 200
+	}
+	if p.MaxDownloadBytes <= 0 {
+		p.MaxDownloadBytes = 64 << 20
 	}
 	if p.Now == nil {
 		p.Now = time.Now
@@ -199,6 +211,18 @@ func (b *Broker) Navigate(sessionID, raw string) error {
 	if len(s.Pages) >= b.p.MaxPages {
 		return errors.New("会话页面配额已用尽（" + strconv.Itoa(b.p.MaxPages) + "）")
 	}
+	// 每次导航前核算下载目录：一次超限就拒绝继续导航，避免"边下边撑爆磁盘"。
+	files, bytes, err := scanDownloads(s.DownloadDir, b.p.MaxDownloadFiles, b.p.MaxDownloadBytes)
+	if err != nil {
+		return err
+	}
+	s.Downloads, s.DownBytes = files, bytes
+	if files > b.p.MaxDownloadFiles {
+		return errors.New("下载文件数超配额（" + strconv.Itoa(files) + " > " + strconv.Itoa(b.p.MaxDownloadFiles) + "）")
+	}
+	if bytes > b.p.MaxDownloadBytes {
+		return errors.New("下载字节超配额（" + strconv.FormatInt(bytes, 10) + " > " + strconv.FormatInt(b.p.MaxDownloadBytes, 10) + "）")
+	}
 	u, _ := url.Parse(raw)
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
 	ips, err := checkAndResolve(b.p, raw)
@@ -234,6 +258,9 @@ func (b *Broker) GC() int {
 	for _, s := range b.sess {
 		if !s.Closed && b.p.Now().After(s.Expires) {
 			b.closeLocked(s)
+			// 过期会话的下载目录直接清掉：临时文件不留在盘上等审计，
+			// 但也别把磁盘当仓库（profile 仍保留给取证）。
+			_ = purgeDownloads(s.DownloadDir)
 			n++
 		}
 	}
@@ -266,8 +293,64 @@ func (b *Broker) gcLocked(now time.Time) {
 	for _, s := range b.sess {
 		if !s.Closed && now.After(s.Expires) {
 			b.closeLocked(s)
+			_ = purgeDownloads(s.DownloadDir)
 		}
 	}
+}
+
+// scanDownloads 统计下载目录里的常规文件数与字节数。
+// 只数普通文件：符号链接一律跳过（不跟随，避免借符号链接把统计指向任意路径），
+// 并在达到上限后停止累加，防止一个"几百万小文件"的目录把核算本身变成攻击点。
+func scanDownloads(dir string, maxFiles int, maxBytes int64) (int, int64, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, 0, nil
+		}
+		return 0, 0, errors.New("读取下载目录失败")
+	}
+	files, bytes := 0, int64(0)
+	for _, e := range entries {
+		if e.Type()&os.ModeSymlink != 0 || !e.Type().IsRegular() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		files++
+		bytes += info.Size()
+		if files > maxFiles || bytes > maxBytes {
+			break
+		}
+	}
+	return files, bytes, nil
+}
+
+// DownloadUsage 供审计面查看"这个 agent 下到了多少"，返回最近核算值。
+func (b *Broker) DownloadUsage(sessionID string) (int, int64, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	s, ok := b.sess[sessionID]
+	if !ok {
+		return 0, 0, errors.New("会话不存在")
+	}
+	files, bytes, err := scanDownloads(s.DownloadDir, b.p.MaxDownloadFiles, b.p.MaxDownloadBytes)
+	if err != nil {
+		return 0, 0, err
+	}
+	s.Downloads, s.DownBytes = files, bytes
+	return files, bytes, nil
+}
+
+func purgeDownloads(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	return os.MkdirAll(dir, 0o700)
 }
 
 // CheckURL 是纯函数版导航策略，便于单测与复用（MCP 工具、shell 包装）。
