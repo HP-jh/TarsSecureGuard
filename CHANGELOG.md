@@ -8,6 +8,20 @@
 
 ## [Unreleased]
 
+## [v5.5.9] - 2026-11-30
+
+### Security
+- **URL 层归一化**：WAF 的 body 层早就有多轮解码（`perturbDecode`），URL 层却只解一轮——同一个 payload 从 query 走就漏。现在 `normalizeScanURL` 对 path/query 做有界归一化：最多 3 轮百分号解码 + 全角折叠 + 零宽/双向控制字符剔除，长度钉 8KB、解码膨胀超 4 倍即停。实测 `q=1%2520UNION%2520SELECT`、全角 `ＵＮＩＯＮ　ＳＥＬＥＣＴ`、`UNION\u200b SELECT` 全部命中，正常查询（`hello%20world`、`SELECT 语法怎么写`）不误伤。
+- 依据：AdvSQLi（arXiv:2401.02615）与 ModSec-AdvLearn（arXiv:2308.04964）都指出能绕过 WAF 的是"功能等价的变体"，归一化必须做在规则之前。
+- 本轮文献清单（32 篇，含结论与落地映射）：`docs/SECURITY_LITERATURE_2026-11-30.md`。
+
+### Tests
+- `TestWafURLNormalizationBypass`：双层/三层编码空格、全角关键字、零宽插入 4 组绕过样本必须命中；4 组正常输入必须放行。
+- `TestNormalizeScanURLBounded`：嵌套 `%25` 炸弹不得几何膨胀。
+
+### Research
+- 30+ 篇按主题读完，值得动手的结论就一条是"现在就能改"的（URL 归一化），其余落点要么已在仓里（Host 校验/SSRF IP 钉扎/MCP pinning/影子打分），要么是下一轮（能力标签随数据走、审计前向安全 + 外锚）。清单与映射见 `docs/SECURITY_LITERATURE_2026-11-30.md`。
+
 ## [v5.5.8] - 2026-11-30
 
 ### Security

@@ -122,8 +122,63 @@ var wafURLMerged = func() *regexp.Regexp {
 	return regexp.MustCompile(strings.Join(parts, "|"))
 }()
 
+// normalizeScanURL：URL 层归一化（v5.5.9）。
+//
+// AdvSQLi 那类工作说明白了：WAF 挡不住的是"功能等价的变体"，不是"更强的攻击"。
+// 攻击者最省事的两招是多层百分号编码（UNION%2520SELECT → 解码一次还剩 %20）
+// 和全角/零宽字符（ＵＮＩＯＮ 看起来很"中文"）。旧实现里 body 走 perturbDecode
+// 多轮解码，URL 层却只解一轮，同一个 payload 换个位置就漏。
+// 这里做有界归一化：最多 3 轮解码 + 全角折叠 + 零宽剔除，长度钉在 8KB。
+func normalizeScanURL(s string) string {
+	if s == "" {
+		return s
+	}
+	if len(s) > 8192 {
+		s = s[:8192]
+	}
+	for i := 0; i < 3; i++ {
+		dec, err := url.QueryUnescape(s)
+		if err != nil || dec == s {
+			break
+		}
+		if len(dec) > len(s)*4+64 {
+			break // 解码膨胀异常（嵌套炸弹），停在这一轮
+		}
+		s = dec
+	}
+	s = foldFullWidth(s)
+	s = stripZeroWidth(s)
+	return s
+}
+
+// stripZeroWidth 剔除零宽/双向控制字符：它们只出现在对抗样本里，正常 URL 不会有。
+func stripZeroWidth(s string) string {
+	if s == "" {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	changed := false
+	for _, r := range s {
+		switch {
+		case r == 0x00AD, r == 0xFEFF,
+			r >= 0x200B && r <= 0x200F,
+			r >= 0x202A && r <= 0x202E,
+			r >= 0x2060 && r <= 0x2064:
+			changed = true
+		default:
+			b.WriteRune(r)
+		}
+	}
+	if !changed {
+		return s
+	}
+	return b.String()
+}
+
 // wafMatchURL 匹配 path/query：只跑确定性攻击规则。
 func wafMatchURL(s string) string {
+	s = normalizeScanURL(s)
 	if unescaped := html.UnescapeString(s); unescaped != s {
 		s = unescaped
 	}
