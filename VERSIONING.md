@@ -139,7 +139,7 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 
 ## v5.x 当前状态
 
-> 2026-11-30：现行对外版本 **v5.5.1**（PATCH，小版本），不是 v6.0.0。
+> 2026-11-30：现行对外版本 **v5.5.2**（PATCH，小版本），不是 v6.0.0。
 > 代码四处版本源已统一：`runtime_globals.go`、`crownext/security/engine.go`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。
 
 | 版本 | 状态 | 内容 |
@@ -152,7 +152,8 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 | v5.4.3 | 已提交 | `posture -envscan`：扫描结果并入已签名报告，新增 `env_scan` 字段与 `ENV_SECRET_EXPOSED` 结论 |
 | v5.4.4 | 已提交 | 变量名脱敏 `类别#哈希`：报告可贴进交付文档而不泄露平台内部命名 |
 | v5.5.0 | 已提交 | 智能体协作面（短票+衰减+身份登记+审计链）与每智能体独立浏览器会话，默认关闭 |
-| **v5.5.1** | **当前** | 浏览器导航做 DNS 解析后私网复判 + 域名钉 IP（host-resolver-rules）+ 静态 pins |
+| v5.5.1 | 已提交 | 浏览器导航做 DNS 解析后私网复判 + 域名钉 IP（host-resolver-rules）+ 静态 pins |
+| **v5.5.2** | **当前** | 解析层默认拒绝（未钉住 host 一律 `~NOTFOUND`），把重定向缺口在 DNS 层收口 |
 
 v5.4 的施工原则：
 

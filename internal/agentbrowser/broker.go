@@ -30,12 +30,18 @@ import (
 // Policy 是浏览器面的硬策略。AllowDomains 为空表示"不允许任何导航"——默认拒绝。
 type Policy struct {
 	Root         string
-	AllowDomains []string      // 例：example.com、*.example.com
-	AllowPrivate bool          // 是否允许私网/回环（默认 false）
-	MaxSessions  int           // 每 agent 同时会话上限
-	MaxPages     int           // 每会话页面上限
-	SessionTTL   time.Duration // 会话有效期
-	Now          func() time.Time
+	AllowDomains []string // 例：example.com、*.example.com
+	AllowPrivate bool     // 是否允许私网/回环（默认 false）
+	// LockResolve 打开后，Chromium 的解析器只认本会话钉住的 host，其余一律
+	// ~NOTFOUND（ERR_NAME_NOT_RESOLVED）。这样即使页面被重定向到一个没经过
+	// Navigate 校验的新域名，浏览器也解析不出来 —— 把"重定向链不过网关"的
+	// 缺口在解析层堵住。代价：驱动必须在 Navigate 之后按 Session.Args() 启动，
+	// 且白名单只能是字面域名（通配无法枚举，见 Open 的校验）。
+	LockResolve bool
+	MaxSessions int           // 每 agent 同时会话上限
+	MaxPages    int           // 每会话页面上限
+	SessionTTL  time.Duration // 会话有效期
+	Now         func() time.Time
 	// Resolver 把主机名解析成 IP（默认走系统 DNS，3 秒超时）。
 	// 可注入是为了单测不打真网络，也是为了将来接"DoH/固定解析器"。
 	Resolver func(host string) ([]net.IP, error)
@@ -52,6 +58,7 @@ type Session struct {
 	Expires     time.Time         `json:"expires"`
 	Pages       []string          `json:"pages"`
 	Pins        map[string]string `json:"pins,omitempty"` // host → 已校验 IP（用于 Chromium host-resolver-rules 钉住）
+	LockResolve bool              `json:"lockResolve"`    // 解析层默认拒绝：未钉住的 host 一律 ~NOTFOUND
 	Closed      bool              `json:"closed"`
 }
 
@@ -82,6 +89,18 @@ func NewBroker(p Policy) (*Broker, error) {
 	}
 	if p.Resolver == nil {
 		p.Resolver = defaultResolver
+	}
+	if p.LockResolve {
+		// 打开解析锁前先拒绝自相矛盾的配置，避免"白名单写着却全站打不开"。
+		for _, d := range p.AllowDomains {
+			if strings.Contains(d, "*") {
+				return nil, errors.New("LockResolve 需要字面域名白名单，通配条目无法钉住: " + d)
+			}
+		}
+		// 一个钉都没有就等于全站拒绝，这种配置要么是错，要么该直接不开浏览器。
+		if len(p.AllowDomains) == 0 {
+			return nil, errors.New("LockResolve 已开但白名单为空：会拒绝所有域名")
+		}
 	}
 	if err := os.MkdirAll(p.Root, 0o700); err != nil {
 		return nil, fmt.Errorf("创建浏览器根目录: %w", err)
@@ -120,7 +139,7 @@ func (b *Broker) Open(agent string) (*Session, error) {
 	s := &Session{
 		ID: id, Agent: key, ProfileDir: prof, DownloadDir: dl,
 		Driver: "cdp-external", CreatedAt: now, Expires: now.Add(b.p.SessionTTL),
-		Pins: map[string]string{},
+		Pins: map[string]string{}, LockResolve: b.p.LockResolve,
 	}
 	b.sess[id] = s
 	b.perAA[key]++
@@ -140,15 +159,21 @@ func (s *Session) Args() []string {
 	}
 	// 把解析并校验过的 IP 钉给浏览器：只校验域名、不钉 IP 的话，
 	// 从"校验"到"连接"之间还能被换掉（DNS rebinding / TOCTOU）。
-	if len(s.Pins) > 0 {
+	if len(s.Pins) > 0 || s.LockResolve {
 		hosts := make([]string, 0, len(s.Pins))
 		for h := range s.Pins {
 			hosts = append(hosts, h)
 		}
 		sort.Strings(hosts)
-		rules := make([]string, 0, len(hosts))
+		rules := make([]string, 0, len(hosts)+1)
 		for _, h := range hosts {
 			rules = append(rules, "MAP "+h+" "+s.Pins[h])
+		}
+		// 顺序很重要：具体 MAP 先写，catch-all 最后。Chromium 的
+		// HostMappingRules 按加入顺序取第一条命中，所以钉住的仍走钉住，
+		// 没钉住的一律 ERR_NAME_NOT_RESOLVED。
+		if s.LockResolve {
+			rules = append(rules, "MAP * ~NOTFOUND")
 		}
 		args = append(args, "--host-resolver-rules="+strings.Join(rules, ", "))
 	}

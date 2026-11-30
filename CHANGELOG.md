@@ -8,6 +8,26 @@
 
 ## [Unreleased]
 
+## [v5.5.2] - 2026-11-30
+
+### Security
+- **解析层默认拒绝**：v5.5.1 只钉住了"经过 Navigate 校验的 host"，页面被 `302` 到一个没校验过的新域名时浏览器仍会自己解析、自己连——重定向链不过网关，这是上一轮自己写进"已知边界"的缺口。现在 `Policy.LockResolve` 打开后，`Session.Args()` 在具体 `MAP host ip` 之后追加 `MAP * ~NOTFOUND`，Chromium 对所有未钉住的 host 直接 `ERR_NAME_NOT_RESOLVED`。收口从 HTTP 层降到 DNS 层，302 换域名一样打不开。
+- 规则顺序有意为之：Chromium `HostMappingRules` 按加入顺序取第一条命中，具体 MAP 先、catch-all 最后，钉住的照常走钉住。
+
+### Changed
+- `state/collab-policy.json` 新增 `lockResolve`，**缺省即 true**（安全侧默认），显式 `false` 才退回"只钉白名单、其余走系统解析"。
+
+### Fixed
+- 配置自相矛盾在启动期就报错，而不是等页面全打不开才发现：解析锁 + 通配白名单（`*.example.com` 无法枚举钉住）直接拒绝；解析锁 + 空白名单（等于全站拒绝）也拒绝。
+
+### Tests
+- 新增 `TestBrowserResolverLockedByDefaultDeny`：锁打开后 catch-all 存在且排在具体 MAP 之后；未导航过的白名单域名不被钉住（命中 catch-all）；锁关闭时不注入 catch-all（不破坏老部署的静态资源域名）；两种非法配置在 `NewBroker` 阶段被拒。
+- `bash scripts/check.sh` 全 PASS；spec 四项指标不增。
+
+### Research
+- Chromium `net/dns/mapped_host_resolver.h`：规则第三段可为 `~NOTFOUND`，"all matched hostnames will fail to be resolved with ERR_NAME_NOT_RESOLVED"。https://chromium.googlesource.com/chromium/src.git/+/f6f197c3b90dc9ce56f21d084d381f549ec4bf88/net/dns/mapped_host_resolver.h
+- Chromium SOCKS 设计文档：`--host-resolver-rules="MAP * ~NOTFOUND"` 是"catch-all to prevent Chrome from sending any DNS requests over the network"，`EXCLUDE` 用于放行代理自身。https://www.chromium.org/developers/design-documents/network-stack/socks-proxy/
+
 ## [v5.5.1] - 2026-11-30
 
 ### Fixed

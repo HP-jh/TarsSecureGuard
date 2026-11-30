@@ -47,6 +47,9 @@ type collabPolicyFile struct {
 	SessionTTLMinutes int      `json:"sessionTTLMinutes"`
 	// Pins 是静态 host→IP 钉住（空气隔离/已知站点用），不参与密钥存储。
 	Pins map[string]string `json:"pins,omitempty"`
+	// LockResolve 是解析层默认拒绝：不给就是 true（未钉住的 host 一律
+	// ERR_NAME_NOT_RESOLVED），显式写 false 才退回"只钉白名单、其余走系统解析"。
+	LockResolve *bool `json:"lockResolve,omitempty"`
 }
 
 var (
@@ -105,8 +108,14 @@ func getBrowserBroker() (*agentbrowser.Broker, error) {
 		}
 		return agentbrowser.SystemResolver(host)
 	}
+	// 没配置就当安全侧默认：解析锁开着，重定向到未校验的新域名会在 DNS 层失败。
+	locked := true
+	if p.LockResolve != nil {
+		locked = *p.LockResolve
+	}
 	b, err := agentbrowser.NewBroker(agentbrowser.Policy{
 		Root:         filepath.Join(appDir(), "state", "browser"),
+		LockResolve:  locked,
 		AllowDomains: p.AllowDomains,
 		AllowPrivate: p.AllowPrivate,
 		MaxSessions:  p.MaxSessions,

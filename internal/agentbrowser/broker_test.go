@@ -187,3 +187,59 @@ func TestBrowserDNSResolutionChecked(t *testing.T) {
 		t.Fatalf("浏览器参数应钉死域名→IP: %s", args)
 	}
 }
+
+func TestBrowserResolverLockedByDefaultDeny(t *testing.T) {
+	now := time.Now()
+	pin := func(string) ([]net.IP, error) { return []net.IP{net.ParseIP("93.184.216.34")}, nil }
+
+	// 打开解析锁后，未经过 Navigate 的域名在浏览器里必须解析不出来。
+	b := tempBroker(t, Policy{AllowDomains: []string{"example.com", "docs.example.com"},
+		LockResolve: true, Resolver: pin, Now: func() time.Time { return now }})
+	sess, err := b.Open("home:agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sess.LockResolve {
+		t.Fatal("会话应继承解析锁")
+	}
+	if err := b.Navigate(sess.ID, "https://example.com/a"); err != nil {
+		t.Fatal(err)
+	}
+	args := strings.Join(sess.Args(), " ")
+	if !strings.Contains(args, "MAP example.com 93.184.216.34") {
+		t.Fatalf("钉住的域名要先于 catch-all 生效: %s", args)
+	}
+	if !strings.Contains(args, "MAP * ~NOTFOUND") {
+		t.Fatalf("解析锁打开时必须有 catch-all 拒绝: %s", args)
+	}
+	// 白名单里但没导航过的域名不在规则里，命中 catch-all -> 拒绝（默认拒绝）。
+	if strings.Contains(args, "MAP docs.example.com") {
+		t.Fatalf("未校验的域名不应被钉住: %s", args)
+	}
+
+	// 关闭时保持旧行为：只有 MAP 规则，不引入 catch-all（否则老部署的
+	// 静态资源域名会被一起挡掉）。
+	plain := tempBroker(t, Policy{AllowDomains: []string{"example.com"}, Resolver: pin,
+		Now: func() time.Time { return now }})
+	s2, err := plain.Open("home:agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plain.Navigate(s2.ID, "https://example.com/a"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.Join(s2.Args(), " "), "~NOTFOUND") {
+		t.Fatal("未开解析锁时不应注入 catch-all")
+	}
+
+	// 配置自相矛盾要当场拒，不能等页面全打不开才发现。
+	for _, bad := range []Policy{
+		{AllowDomains: []string{"*.example.com"}, LockResolve: true},
+		{AllowDomains: nil, LockResolve: true},
+	} {
+		bad.Root = t.TempDir()
+		if _, err := NewBroker(bad); err == nil {
+			t.Fatalf("非法配置应被拒: %+v", bad)
+		}
+	}
+}
