@@ -8,6 +8,29 @@
 
 ## [Unreleased]
 
+## [v5.5.13] - 2026-12-01
+
+### Fixed
+- **独立验签器把好日志判成篡改（v5.5.6 遗留回归）**：`cmd/tsg-audit-verify` 的条目结构停在 v5.5.6 之前，少了 `alg` 字段，规范形少了 `,"alg":"hmac-sha256"`，于是网关自验 `intact=true` 的同一条链，CLI 逐行报"非规范形 + hash 不匹配"。`tests/attacks/suite.sh` 的独立验签用例因此 `PASS=44 FAIL=1`，而标准门禁里这步是 SKIP，潜伏了 7 个版本。
+- CLI 补齐 `alg` 字段并按算法分派：缺省走 SHA-256 旧链（历史归档照旧可验），`hmac-sha256` 走 HMAC-SHA256。
+- 新增 `-key <state/audit-hmac.key>`：没有密钥时报**退出码 2「无法判定」**，绝不再伪装成"被篡改"——把验不了当成篡改，是指控性错误。
+- 新增 `-anchor <state/audit-anchor.jsonl>`：把日志末条与链外锚点对齐，补上纯哈希链看不见的两件事——**尾部截断**（锚点 seq > 日志条数）、**整链重算**（root 与末条 hash 不符）；锚点行本身的 `mac`/`prev` 也校验。
+- 规范形比对改为"整行重新序列化后逐字节比较"，不再靠字符串拼接 hash 字段。
+- `tests/attacks/suite.sh` 调用验签 CLI 时传 `-key` 与 `-anchor`，恢复"独立验签器结论必须与网关自验一致"这条断言。
+
+### Docs
+- `docs/AUDIT_CHAIN_SPEC.md` 升到 **v1.1**：补第 12 字段 `alg`、"按 alg 分派两种哈希"、锚点文件格式与四种判定、`-key`/`-anchor` 用法、退出码 2 的语义。
+- 单文件离线页 `tools/audit-verify/audit-verify.html` 同步 `alg`：遇到 HMAC 条目只做结构校验并标「需密钥」，不替哈希下结论（避免第二个验签器也说谎）。
+
+### Tests
+- 新增 `cmd/tsg-audit-verify/main_test.go`（11 条）：HMAC 链给密钥必须 INTACT（钉住"缺 alg → 误报"这个根因）、旧链仍可验、缺密钥只标 NeedKey 不判篡改、拿错密钥必报 hash、改 detail/塞额外字段必检出、锚点一致 ok、尾部截断 anchor-tail、锚点 mac 被改 anchor-mac、锚点落后 pending、锚点 MAC 公式与网关逐字节一致。
+- 真机复验：`TSG_APP_DIR` 起实例写入 40 条 HMAC 审计 → CLI `INTACT` 与网关自验一致；`head -n -2` 截尾后 CLI 报 `anchor-tail（锚点 seq=41，日志 40）`。
+
+### Research
+- RFC 2104《HMAC: Keyed-Hashing for Message Authentication》：为什么"纯 SHA-256 链"无法抵抗有写权限者重算，密钥必须与日志分离存放 https://www.rfc-editor.org/rfc/rfc2104
+- CWE-345 / CWE-354（Insufficient Verification of Data Authenticity / Improper Validation of Integrity Check Value）：验签器只校验结构不校验内容、或校验失败即宣布篡改，都是完整性校验类缺陷的典型形态 https://cwe.mitre.org/data/definitions/345.html
+
+
 ## [v5.5.12] - 2026-12-01
 
 ### Security

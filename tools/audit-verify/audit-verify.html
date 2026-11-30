@@ -20,6 +20,7 @@
   .tag { font-size:12px; padding:2px 8px; border-radius:999px; font-weight:600; }
   .ok { background:#0f2f22; color:#5ee1a3; }
   .bad { background:#33161a; color:#ff8f9c; }
+  .warn { background:#33290f; color:#ffd479; }
   .name { font-weight:600; }
   .meta { color:#7f8d9f; font-size:12px; margin-left:auto; font-family:ui-monospace,monospace; }
   .rows { border-top:1px solid #1b2330; }
@@ -44,6 +45,8 @@
   当日首条 <code>prevHash</code> 为 64 个 0，<code>seq</code> 从 1 递增；规范 JSON 要求字段顺序固定、
   空的可选字段省略、<code>hash</code> 置空参与计算、<code>&lt; &gt; &amp;</code> 与 U+2028/U+2029 按 Go 习惯转义。
   任何多出的字段、键顺序变化、空白差异都会判为「非规范形」。
+  <b>v5.5.6 起</b>网关条目可能带 <code>"alg":"hmac-sha256"</code>（HMAC 链）：本页没有密钥，
+  这类文件只做结构校验并标「需密钥」，哈希结论请用 <code>tsg-audit-verify -key</code>。
 </div>
 
 <!-- ======== 核心算法（不含 DOM，可单独移植 / 测试） ======== -->
@@ -125,8 +128,9 @@ function canonEntry(e, withHash) {
   s += ',"detail":' + goQuote(e.detail || '');
   if (e.trace)  s += ',"trace":' + goQuote(e.trace);
   s += ',"prevHash":' + goQuote(e.prevHash || '');
-  s += ',"hash":' + (withHash ? goQuote(e.hash || '') : '""') + '}';
-  return s;
+  s += ',"hash":' + (withHash ? goQuote(e.hash || '') : '""');
+  if (e.alg) s += ',"alg":' + goQuote(e.alg);   // v5.5.6 起的第 12 个字段
+  return s + '}';
 }
 
 function entryHash(e) { return sha256Hex((e.prevHash || '') + canonEntry(e, false)); }
@@ -135,7 +139,7 @@ const GENESIS = '0'.repeat(64);
 
 /* ---------- 单文件校验，返回 {ok, entries, headHash, findings[]} ---------- */
 function verifyText(text, name) {
-  const out = { name: name || '', ok: true, entries: 0, headHash: GENESIS, findings: [] };
+  const out = { name: name || '', ok: true, entries: 0, headHash: GENESIS, findings: [], needsKey: false };
   const bad = (line, seq, kind, detail) => { out.ok = false; out.findings.push({line, seq, kind, detail}); };
   let prev = GENESIS, prevSeq = 0, lineNo = 0;
   for (const raw of text.split('\n')) {
@@ -150,7 +154,11 @@ function verifyText(text, name) {
     if (canonEntry(e, true) !== line) bad(lineNo, e.seq, 'canonical', '行不是规范形（存在额外字段/键顺序/空白差异）');
     if (e.seq !== prevSeq + 1)      bad(lineNo, e.seq, 'seq', '序号不连续：期望 ' + (prevSeq + 1) + '，实际 ' + e.seq);
     if (e.prevHash !== prev)        bad(lineNo, e.seq, 'prevHash', 'prevHash 断链：期望 ' + prev.slice(0,8) + '… 实际 ' + String(e.prevHash).slice(0,8) + '…');
-    if (entryHash(e) !== e.hash)    bad(lineNo, e.seq, 'hash', 'hash 不匹配（内容被篡改或损坏）');
+    // v5.5.6 起网关条目可能是 hmac-sha256 链：没有密钥就无法复算，本页只做结构校验，
+    // 明确标"需密钥"而不是把好日志判成 TAMPERED（会用 -key 的 CLI 才能下哈希结论）。
+    if (e.alg === 'hmac-sha256') out.needsKey = true;
+    else if (e.alg) bad(lineNo, e.seq, 'alg', '未知链算法: ' + e.alg);
+    else if (entryHash(e) !== e.hash) bad(lineNo, e.seq, 'hash', 'hash 不匹配（内容被篡改或损坏）');
     prev = e.hash; prevSeq = e.seq;
   }
   if (out.entries === 0) bad(0, 0, 'empty', '文件内没有审计条目');
@@ -169,8 +177,8 @@ function render(results) {
   results.forEach(r => {
     const box = document.createElement('div');
     box.className = 'file';
-    const cls = r.ok ? 'ok' : 'bad';
-    const label = r.ok ? 'INTACT' : 'TAMPERED';
+    const cls = r.ok ? (r.needsKey ? 'warn' : 'ok') : 'bad';
+    const label = r.ok ? (r.needsKey ? '需密钥' : 'INTACT') : 'TAMPERED';
     let head = '<div class="fh"><span class="tag ' + cls + '">' + label + '</span>'
              + '<span class="name">' + r.name + '</span>'
              + '<span class="meta">entries=' + r.entries + ' head=' + String(r.headHash).slice(0,8) + '</span></div>';
@@ -178,7 +186,9 @@ function render(results) {
     const rows = document.createElement('div');
     rows.className = 'rows';
     if (r.findings.length === 0) {
-      rows.innerHTML = '<div class="empty">全链校验通过：序号连续、prevHash 与 hash 全部匹配、每行均为规范形。</div>';
+      rows.innerHTML = r.needsKey
+        ? '<div class="empty">结构校验通过：序号连续、prevHash 与规范形一致。本页无法复算 hmac-sha256（需密钥），请用 tsg-audit-verify -key 下哈希结论。</div>'
+        : '<div class="empty">全链校验通过：序号连续、prevHash 与 hash 全部匹配、每行均为规范形。</div>';
     } else {
       r.findings.forEach(f => {
         const div = document.createElement('div');

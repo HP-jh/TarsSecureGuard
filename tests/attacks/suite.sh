@@ -241,8 +241,12 @@ else
   fail "审计链接口 → $c：$(head -c 160 "$BODY")"
 fi
 
-# 独立验签器必须与网关自验结论一致
-if "$TMP/tsg-audit-verify" -dir "$APP/audit" >"$TMP/verify.out" 2>&1; then
+# 独立验签器必须与网关自验结论一致。
+# v5.5.6 起链路是 HMAC-SHA256：不给 -key 就复算不了，必须把密钥和锚点一起传，
+# 否则验签器只能报"无法判定"（这正是 v5.5.13 之前它误报 TAMPERED 的原因）。
+if "$TMP/tsg-audit-verify" -dir "$APP/audit" \
+     -key "$APP/state/audit-hmac.key" \
+     -anchor "$APP/state/audit-anchor.jsonl" >"$TMP/verify.out" 2>&1; then
   pass '独立验签 CLI：INTACT（与网关自验一致）'
 else
   fail '独立验签 CLI 报篡改：'; sed -n 1,8p "$TMP/verify.out"

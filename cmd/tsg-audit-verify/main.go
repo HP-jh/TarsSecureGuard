@@ -19,9 +19,11 @@ package main
 
 import (
 	"bufio"
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -35,6 +37,10 @@ const genesis = "000000000000000000000000000000000000000000000000000000000000000
 
 // entry 必须与网关 AuditV2Entry 的字段顺序和 JSON 标签完全一致，
 // 否则规范化序列化会不同、哈希对不上。
+//
+// v5.5.6 给网关条目加了第 12 个字段 alg（HMAC 链标记）。本验签器当时漏加，
+// 导致规范形少了 `,"alg":"hmac-sha256"`，每行都与重算值对不上、整份日志被误报
+// 篡改。结构体字段必须与网关逐字对齐，改动此结构时同步 docs/AUDIT_CHAIN_SPEC.md。
 type entry struct {
 	Seq      int    `json:"seq"`
 	Ts       string `json:"ts"`
@@ -47,6 +53,7 @@ type entry struct {
 	Trace    string `json:"trace,omitempty"`
 	PrevHash string `json:"prevHash"`
 	Hash     string `json:"hash"`
+	Alg      string `json:"alg,omitempty"` // 空 = v5.5.6 之前的 SHA-256 旧链；hmac-sha256 = 带密钥链
 }
 
 // canonical 返回参与哈希计算的规范 JSON：Hash 置空后按结构体字段顺序序列化。
@@ -57,11 +64,41 @@ func canonical(e entry) []byte {
 	return b
 }
 
-func entryHash(e entry) string {
+// fullLine 返回"带真实 hash 的规范形整行"，用于逐字节比对原始行。
+func fullLine(e entry) string {
+	b, _ := json.Marshal(e)
+	return string(b)
+}
+
+// hashLegacy 旧链：SHA-256(prevHash || canonical)。
+func hashLegacy(e entry) string {
 	h := sha256.New()
 	h.Write([]byte(e.PrevHash))
 	h.Write(canonical(e))
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// hashHMAC 新链：HMAC-SHA256(key, prevHash || canonical)，与网关 auditV3HashEntry 一致。
+func hashHMAC(e entry, key []byte) string {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(e.PrevHash))
+	m.Write(canonical(e))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// loadKey 读取 32 字节 HMAC 密钥（网关 state/audit-hmac.key）。
+func loadKey(path string) ([]byte, error) {
+	if path == "" {
+		return nil, nil
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if len(b) != 32 {
+		return nil, errors.New(fmt.Sprint("密钥长度 ", len(b), " 字节，期望 32"))
+	}
+	return b, nil
 }
 
 // finding 一处校验问题。Seq 为 0 表示行级问题（不是合法 JSON 等）。
@@ -78,11 +115,15 @@ type dayResult struct {
 	Entries  int       `json:"entries"`
 	HeadHash string    `json:"headHash,omitempty"`
 	OK       bool      `json:"ok"`
+	NeedKey  bool      `json:"needKey,omitempty"` // 有 HMAC 条目但没给 -key：无法判定，不算篡改
+	Anchor   string    `json:"anchor,omitempty"`  // "" 未提供锚点；ok / tail-cut / root / mac
 	Findings []finding `json:"findings,omitempty"`
 }
 
 // verifyFile 校验单日文件。返回条目数、链头哈希、问题列表。
-func verifyFile(path, day string) dayResult {
+// key 为 nil 表示没给密钥（HMAC 条目只能记 needKey，不能判篡改）；
+// anchorPath 为空表示不做锚点比对。
+func verifyFile(path, day, anchorPath string, key []byte) dayResult {
 	res := dayResult{Day: day, File: path, OK: true, HeadHash: genesis}
 
 	f, err := os.Open(path)
@@ -121,8 +162,7 @@ func verifyFile(path, day string) dayResult {
 
 		// 1) 规范形检查：原始行必须与重新序列化的结果逐字节一致。
 		//    多一个字段、改一个键顺序、加空格，都会在这里被抓住。
-		canon := string(canonical(e))
-		if want := strings.TrimSuffix(canon, `,"hash":""}`) + `,"hash":"` + e.Hash + `"}`; want != line {
+		if want := fullLine(e); want != line {
 			res.OK = false
 			res.Findings = append(res.Findings, finding{
 				Line: lineNo, Seq: e.Seq, Kind: "canonical",
@@ -149,12 +189,32 @@ func verifyFile(path, day string) dayResult {
 			})
 		}
 
-		// 4) 内容哈希。
-		if got := entryHash(e); got != e.Hash {
+		// 4) 内容哈希：按条目自带的 alg 分派。空 = v5.5.6 之前旧链（SHA-256）；
+		//    hmac-sha256 = 带密钥链，没有密钥就只能报"无法判定"，绝不猜。
+		switch e.Alg {
+		case "":
+			if got := hashLegacy(e); got != e.Hash {
+				res.OK = false
+				res.Findings = append(res.Findings, finding{
+					Line: lineNo, Seq: e.Seq, Kind: "hash",
+					Detail: "hash 不匹配（内容被篡改或损坏）",
+				})
+			}
+		case "hmac-sha256":
+			if key == nil {
+				res.NeedKey = true
+			} else if got := hashHMAC(e, key); got != e.Hash {
+				res.OK = false
+				res.Findings = append(res.Findings, finding{
+					Line: lineNo, Seq: e.Seq, Kind: "hash",
+					Detail: "HMAC 不匹配（内容被篡改，或用了另一把密钥）",
+				})
+			}
+		default:
 			res.OK = false
 			res.Findings = append(res.Findings, finding{
-				Line: lineNo, Seq: e.Seq, Kind: "hash",
-				Detail: "hash 不匹配（内容被篡改或损坏）",
+				Line: lineNo, Seq: e.Seq, Kind: "alg",
+				Detail: "未知链算法: " + e.Alg,
 			})
 		}
 
@@ -169,7 +229,105 @@ func verifyFile(path, day string) dayResult {
 		res.OK = false
 		res.Findings = append(res.Findings, finding{Kind: "empty", Detail: "文件内没有审计条目"})
 	}
+	if anchorPath != "" {
+		applyAnchor(&res, day, anchorPath, key)
+	}
 	return res
+}
+
+// anchorLine 与网关 state/audit-anchor.jsonl 的行结构一致（auditv3.go）。
+type anchorLine struct {
+	Day  string `json:"day"`
+	Seq  int    `json:"seq"`
+	Root string `json:"root"`
+	At   string `json:"at"`
+	Prev string `json:"prev"`
+	Mac  string `json:"mac"`
+}
+
+func anchorMac(key []byte, l anchorLine) string {
+	m := hmac.New(sha256.New, key)
+	m.Write([]byte(l.Day + "|" + fmt.Sprint(l.Seq) + "|" + l.Root + "|" + l.At + "|" + l.Prev))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// applyAnchor 拿链外锚点核对"这一天到底写到过第几条"，补足链本身无法证明
+// "尾部有没有被删"的盲区。密钥可用时顺带校验锚点链自身的 MAC 与串联。
+func applyAnchor(res *dayResult, day, path string, key []byte) {
+	f, err := os.Open(path)
+	if err != nil {
+		res.Anchor = "absent"
+		return
+	}
+	defer f.Close()
+
+	var last anchorLine
+	var prevMac string
+	found := false
+	lineNo := 0
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		lineNo++
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var l anchorLine
+		if json.Unmarshal([]byte(line), &l) != nil {
+			res.OK = false
+			res.Findings = append(res.Findings, finding{
+				Line: lineNo, Kind: "anchor-json", Detail: "锚点行不是合法 JSON",
+			})
+			continue
+		}
+		if key != nil {
+			if l.Prev != prevMac {
+				res.OK = false
+				res.Findings = append(res.Findings, finding{
+					Line: lineNo, Kind: "anchor-chain",
+					Detail: "锚点 prev 与上一条 mac 不连续（锚点文件被插入/删除）",
+				})
+			}
+			if anchorMac(key, l) != l.Mac {
+				res.OK = false
+				res.Findings = append(res.Findings, finding{
+					Line: lineNo, Kind: "anchor-mac", Detail: "锚点 mac 不匹配（锚点被改写）",
+				})
+			}
+			prevMac = l.Mac
+		}
+		if l.Day == day {
+			last, found = l, true
+		}
+	}
+	if !found {
+		res.Anchor = "absent"
+		return
+	}
+	res.Anchor = "ok"
+	switch {
+	case last.Seq > res.Entries:
+		res.OK = false
+		msg := fmt.Sprintf("尾部被截断：锚点记录到 seq=%d，日志只到 %d（少 %d 条）",
+			last.Seq, res.Entries, last.Seq-res.Entries)
+		if key == nil {
+			msg += "；锚点未验 MAC（未提供 -key）"
+		}
+		res.Anchor = "tail-cut"
+		res.Findings = append(res.Findings, finding{Kind: "anchor-tail", Detail: msg})
+	case last.Seq == res.Entries && last.Root != res.HeadHash:
+		res.OK = false
+		res.Anchor = "root"
+		res.Findings = append(res.Findings, finding{
+			Kind: "anchor-root",
+			Detail: fmt.Sprintf("末日锚点 root 与日志末条 hash 不符（seq=%d）：内容被整链重算过",
+				res.Entries),
+		})
+	case last.Seq < res.Entries:
+		// 锚点落后（进程在两次检查点之间被杀）：正常窗口，不判篡改
+		res.Anchor = "pending"
+	}
 }
 
 var stdout = bufio.NewWriter(os.Stdout)
@@ -198,15 +356,23 @@ func dayFromName(name string) string {
 
 func main() {
 	var (
-		file   = flag.String("file", "", "单个审计文件（audit-YYYY-MM-DD.jsonl）")
-		dir    = flag.String("dir", "", "审计目录（校验其中全部日期）")
-		asJSON = flag.Bool("json", false, "输出 JSON")
-		heads  = flag.Bool("heads", false, "只输出每日链头（day/entries/headHash），供外部锚定")
+		file       = flag.String("file", "", "单个审计文件（audit-YYYY-MM-DD.jsonl）")
+		dir        = flag.String("dir", "", "审计目录（校验其中全部日期）")
+		asJSON     = flag.Bool("json", false, "输出 JSON")
+		heads      = flag.Bool("heads", false, "只输出每日链头（day/entries/headHash），供外部锚定")
+		keyPath    = flag.String("key", "", "HMAC 密钥文件（网关 state/audit-hmac.key，32 字节）")
+		anchorPath = flag.String("anchor", "", "链外锚点文件（网关 state/audit-anchor.jsonl），可选")
 	)
 	flag.Parse()
 
 	if *file == "" && *dir == "" {
-		fmt.Fprintln(os.Stderr, "用法: tsg-audit-verify -file <jsonl> | -dir <audit目录> [-json] [-heads]")
+		fmt.Fprintln(os.Stderr, "用法: tsg-audit-verify -file <jsonl> | -dir <audit目录> [-json] [-heads] [-key <keyfile>] [-anchor <anchors.jsonl>]")
+		os.Exit(2)
+	}
+
+	key, err := loadKey(*keyPath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "读取密钥失败:", err)
 		os.Exit(2)
 	}
 
@@ -235,13 +401,23 @@ func main() {
 	}
 
 	results := make([]dayResult, 0, len(targets))
-	bad := 0
+	bad, needKey := 0, 0
 	for _, t := range targets {
-		r := verifyFile(t.path, t.day)
+		r := verifyFile(t.path, t.day, *anchorPath, key)
 		results = append(results, r)
+		if r.NeedKey {
+			needKey++
+		}
 		if !r.OK {
 			bad++
 		}
+	}
+	if needKey > 0 {
+		// 有带密钥的条目却没给密钥：这是"验不了"，不是"被篡了"，必须分开报。
+		fmt.Fprintln(os.Stderr, fmt.Sprint(needKey, " 个文件含 hmac-sha256 条目，未提供 -key，无法复算哈希。"))
+		fmt.Fprintln(os.Stderr, "请用 -key <网关 state/audit-hmac.key> 重跑；把无法验证当成篡改会制造假警报。")
+		_ = stdout.Flush()
+		os.Exit(2)
 	}
 
 	if *heads {

@@ -1,6 +1,6 @@
 package main
 
-// waf_header_test.go —— v5.5.12 请求头内容检测的行为契约。
+// waf_header_test.go —— v5.5.13 请求头内容检测的行为契约。
 //
 // 抓三条线：
 //  1. 路径覆盖头（X-Original-URL / X-Rewrite-URL 等）出现即拒（OWASP WSTG 里

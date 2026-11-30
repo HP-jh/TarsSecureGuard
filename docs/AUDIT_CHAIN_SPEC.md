@@ -1,6 +1,6 @@
-# TSG 审计哈希链规范（v1）
+# TSG 审计哈希链规范（v1.1）
 
-> 状态：v1 定稿（v5.5 P0 批次）
+> 状态：v1.1（v5.5.13 把 v5.5.6 的 HMAC 链与锚点补进规范；v1 只描述纯 SHA-256 链）
 > 适用范围：`audit/audit-YYYY-MM-DD.jsonl` 的生成、验签、锚定
 > 目标：**让第三方在没装 TSG、没有网络、没有源码的前提下，独立判断审计日志是否被篡改。**
 > 参考实现：`cmd/tsg-audit-verify`（Go CLI）、`tools/audit-verify/audit-verify.html`（单文件离线页）
@@ -35,14 +35,25 @@
 | 9 | `trace` | string | 否 | 空则省略 | 观测 trace id |
 | 10 | `prevHash` | string | 是 | — | 前一条 `hash`；当日首条为 64 个 `0` |
 | 11 | `hash` | string | 是 | — | 见第 4 节 |
+| 12 | `alg` | string | 否 | 空则省略 | v5.5.6 起：`hmac-sha256`；缺省 = v5.5.6 之前的 SHA-256 旧链 |
 
 字段值在写入前统一清洗：`\n`/`\r`/`\t` → 空格、首尾去空白、`detail` 再过密钥值脱敏。因此规范形里不应出现裸控制字符。
 
+> **第 12 个字段是 v5.5.6 加的**。规范 v1 的 11 字段表漏了它，直接导致独立验签器把正常的 HMAC 链逐行判成"非规范形 + hash 不匹配"。验签器实现必须按本表 1→12 的顺序序列化；`alg` 为空时 `omitempty` 整字段省略。
+
 ## 4. 哈希算法
 
+按条目自带的 `alg` 分派，两种算法二选一：
+
 ```
-hash = SHA-256( prevHash || canonicalJSON(entry with hash = "") )
+alg 缺省（v5.5.6 之前）：
+  hash = SHA-256( prevHash || canonicalJSON(entry with hash = "") )
+
+alg = "hmac-sha256"（v5.5.6 起）：
+  hash = HMAC-SHA256( key, prevHash || canonicalJSON(entry with hash = "") )
 ```
+
+`key` 是 32 字节随机密钥，落在 `<appDir>/state/audit-hmac.key`（0600，**不在 `audit/` 目录里**）。验签方必须同时拿到日志与密钥才能复算 HMAC；只有日志时只能判定结构（序号/prevHash/规范形），**不能**判定哈希，更**不能**因此宣布篡改。
 
 - **genesis**：`"0000…0000"`（64 个 0）。
 - `canonicalJSON` 是"把 `hash` 置为空串后，按第 3 节字段顺序序列化得到的 JSON 字节串"。
@@ -83,7 +94,7 @@ hash = SHA-256( prevHash || canonicalJSON(entry with hash = "") )
 
 若某日文件末行不是合法 JSON 或缺少 `hash`，网关续链时不静默重算（那会掩盖篡改），而是把链头指向 `SHA-256("corrupted-tail:" + 原始末行文本)`，`seq` 归 0 重起。验签器会在该行报 `json` 或 `hash` 错误，并在后续条目报 `seq`/`prevHash` 断链——**宁可吵闹，不静默修复**。
 
-## 7. 锚定（补足"整日删除"的盲区）
+## 7. 锚定（补足"整日删除"与"尾部截断"的盲区）
 
 链只能自证"文件内部一致"，不能证明"这一天真的存在过"。补法是每日链头外锚：
 
@@ -99,23 +110,49 @@ tsg-audit-verify -dir audit/ -heads
 
 锚定只解决"存在性"，链仍负责"内容一致性"，两者不可互相替代。
 
+### 7.1 网关内置锚点文件（v5.5.6 起）
+
+网关每写一条审计就往 `<appDir>/state/audit-anchor.jsonl` 追一行检查点：
+
+```json
+{"day":"2026-12-01","seq":41,"root":"<该条 hash>","at":"<RFC3339Nano>","prev":"<上一条锚点的 mac>","mac":"<HMAC>"}
+```
+
+`mac = HMAC-SHA256(key, day|seq|root|at|prev)`，同一条链上 `prev` 串联上一条 `mac`。
+验签时：
+
+| 情形 | 判定 |
+|---|---|
+| 锚点 `seq` > 日志条数 | **尾部被截断**（锚点记到第几条，日志却没那么多） |
+| 锚点 `seq` == 日志条数，`root` != 末条 `hash` | **整链重算过** |
+| 锚点 `seq` < 日志条数 | 正常窗口（进程在两次检查点之间被杀），不判篡改 |
+| 锚点行 `mac` 不对 / `prev` 不串联 | 锚点本身被改写 |
+
+残余风险（必须说清）：密钥、日志、锚点都在同一台机器、同一用户下；拿到同权限的攻击者可以把三份一起改。真正的"不可抵赖"要把根哈希送出本机（远端 syslog / 另一节点），这一段仍未做。
+
 ## 8. 验签流程（给第三方的最小操作）
 
 ```bash
-# 1) 拿到审计目录（原样拷贝，不要经过会重写 JSON 的工具）
+# 1) 拿到审计目录与密钥、锚点（原样拷贝，不要经过会重写 JSON 的工具）
 scp -r user@host:/path/audit ./audit
+scp user@host:/path/state/audit-hmac.key ./audit-hmac.key
+scp user@host:/path/state/audit-anchor.jsonl ./audit-anchor.jsonl
 
 # 2) 单文件
 tsg-audit-verify -file ./audit/audit-2026-11-29.jsonl
 
-# 3) 整个目录（推荐）
-tsg-audit-verify -dir ./audit -json
+# 3) 整个目录（推荐）——HMAC 链必须给 -key，锚点一起给才是完整判定
+tsg-audit-verify -dir ./audit -key ./audit-hmac.key -anchor ./audit-anchor.jsonl -json
 
 # 4) 不装任何东西：浏览器打开单文件页，把 jsonl 拖进去
 open tools/audit-verify/audit-verify.html
 ```
 
-退出码：`0` 全部通过；`1` 发现篡改/断链；`2` 用法错误。
+退出码：`0` 全部通过；`1` 发现篡改/断链；`2` 用法错误**或"验不了"**（遇到 `hmac-sha256`
+条目却没给 `-key` 时归 2，避免把"无法复算"误报成"被篡改"）。
+
+单文件离线页 `tools/audit-verify/audit-verify.html` 没有密钥环境，只对旧链做完整验签；
+遇到 `alg` 条目时它做结构校验并标「需密钥」，不会替哈希下结论。
 
 ## 9. 版本与演进
 
@@ -134,3 +171,14 @@ open tools/audit-verify/audit-verify.html
 | 删除中间一行 | 检出 `seq` + `prevHash` |
 | 含 `<>&`、U+2028、emoji 的构造样本 | 双端均 INTACT（转义规则一致） |
 | SHA-256 实现（0/1/54/55/56/63/64/119/120/200 字节边界） | 与 OpenSSL 逐字节一致 |
+
+### v1.1 新增已验证事实（v5.5.13）
+
+| 验证项 | 结果 |
+|---|---|
+| CLI 校验网关真实 HMAC 日志（40 条） | INTACT，head 与网关自验一致 |
+| 同一条链不给 `-key` | 退出码 2 + "无法复算"，不再报 TAMPERED |
+| 拿错密钥 | 每条报 `hash`（HMAC 不匹配） |
+| `head -n -2` 截尾 + 锚点 | 检出 `anchor-tail`：锚点 seq=41、日志 40 |
+| 锚点行改一个字节 | 检出 `anchor-mac` |
+| 锚点落后于日志 | `pending`，不判篡改 |
