@@ -8,6 +8,23 @@
 
 ## [Unreleased]
 
+## [v5.5.12] - 2026-12-01
+
+### Security
+- **请求头的内容一直没人扫**：v4.7.5 起只查了头里的 CRLF/NUL（防二次渲染被利用），头值本身没进规则。但 `Referer` / `Origin` / `X-Forwarded-*` 都是攻击者可控、又会被下游记录/拼串/做来源判断的值；`X-Original-URL` / `X-Rewrite-URL` 更是直接改写"后端处理哪个路径"，是绕过前置访问控制的经典手法。
+- 新增 `wafScanHeaders`，wafCheck 里作为 4.56 步接入（在 CRLF 检查之后、走私检查之前）：
+  - **路径覆盖头**（`X-Original-URL` / `X-Rewrite-URL` / `X-Original-Host` / `X-HTTP-Host-Override`）出现即拒，含空值——本网关下游不依赖这些头，正常客户端不会发；
+  - **受关注头**（`Referer` / `Origin` / `Forwarded` / `X-Forwarded-Host|Server|Prefix|For`）走与 URL 侧同一套窗口化规则（复用 `wafMatchURL`，天然带多轮解码/全角/零宽归一）；
+  - 预算有界：单值 >16KB 直接拒（不截断后扫描），合计 >64KB 拒；空值头跳过。
+- 误伤面评估：浏览器 Referer、CORS Origin、反代写入的 IP 列表都不含攻击结构，实测放行。
+
+### Tests
+- `waf_header_test.go`：四类路径覆盖头逐一必拒（含空值）；Referer SQLi / X-Forwarded-Host XSS / X-Forwarded-Prefix 路径穿越 / Forwarded SQLi 必须命中且回带头名；5 组正常头零误判；20KB Referer 回 `请求头超长`、五个 15KB 头拼过 64KB 回 `请求头超量`；端到端再经 `wafCheck` 复验接线。
+
+### Research
+- OWASP WSTG《Testing for Bypassing Authorization Schema》"Special Request Header Handling"：`X-Original-URL` / `X-Rewrite-URL` 改写目标路径以绕过前置访问控制：https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/05-Authorization_Testing/02-Testing_for_Bypassing_Authorization_Schema.html
+- PortSwigger《Access control》：同一手法 + `Referer` 被用作访问控制依据时的伪造风险：https://portswigger.net/web-security/access-control
+
 ## [v5.5.11] - 2026-12-01
 
 ### Security

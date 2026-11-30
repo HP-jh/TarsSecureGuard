@@ -176,7 +176,7 @@ func stripZeroWidth(s string) string {
 	return b.String()
 }
 
-// URL 层扫描预算（v5.5.11）。
+// URL 层扫描预算（v5.5.12）。
 //
 // v5.5.9 的 normalizeScanURL 把待扫串硬截到 8KB——攻击者只要在 payload 前面垫
 // 8KB 填充，payload 就落进被丢掉的那半截，规则一条都不会命中。这是"归一化带来
@@ -360,7 +360,7 @@ var wafSuspiciousKey = map[string]bool{
 }
 
 const (
-	wafFieldMaxValue      = 8192      // 单个字段值扫描窗口（v5.5.11 起不再截断整值）
+	wafFieldMaxValue      = 8192      // 单个字段值扫描窗口（v5.5.12 起不再截断整值）
 	wafFieldWindowOverlap = 1024      // 相邻窗口重叠字节，覆盖跨窗边界的攻击串
 	wafFieldMaxCount      = 64        // 单请求最多扫多少个可疑字段
 	wafFieldBodyMax       = 256 << 10 // body 超过 256KB 不做字段解析（避免大 JSON 解析开销）
@@ -368,7 +368,7 @@ const (
 
 // wafMatchFieldValue 匹配单个字段值：窗口化覆盖全值 + 全角归一 + HTML 实体反转义 + 确定性规则。
 //
-// v5.5.11 修了 URL 侧的 8KB 截断盲区，字段值侧还留着同一处：旧实现 `v = v[:8192]`
+// v5.5.12 修了 URL 侧的 8KB 截断盲区，字段值侧还留着同一处：旧实现 `v = v[:8192]`
 // 只扫头部，攻击者在可疑键的值前面垫 8KB 填充、payload 放尾部就整条漏掉。这里改成
 // 分窗扫描（窗口 8KB、相邻重叠 1KB），扫描量仍受 body 上限 256KB 约束，成本同阶。
 func wafMatchFieldValue(v string) string {
@@ -614,6 +614,57 @@ func wafStrict() bool {
 
 // wafCheckURL 请求级 URL 扫描：先解码查询串，再按总预算做 fail-closed 闸门。
 // 超预算不"截断后扫描"——截断等于把 payload 那一截丢掉，正是 v5.5.9 的盲区。
+// 请求头扫描（v5.5.12）。
+//
+// 之前头里只查了 CRLF/NUL（防在响应里二次渲染被利用），内容本身没人扫。可攻击面
+// 有三类：① X-Original-URL / X-Rewrite-URL 直接改写"后端实际处理哪个路径"，是绕过
+// 前置访问控制的经典手法（OWASP WSTG、PortSwigger 都单独列了这一节）；② Referer /
+// Origin 会被下游记录、做来源判断甚至拼进 SQL/模板；③ X-Forwarded-Host 等由反代写入，
+// 值可被攻击者伪造。三类都按"出现即审"处理，预算有界：
+//   - 路径覆盖头：本网关下游不依赖它们，正常客户端不会发，直接拒绝；
+//   - 其余头：单值 ≤16KB 才扫（超了 fail-closed），合计 ≤64KB，扫不动就拒。
+const (
+	scanHeaderValueMax = 16384 // 单个头值上限（超出直接拒，不截断后扫描）
+	scanHeaderBudget   = 65536 // 一次请求所有受关注头的合计扫描预算
+)
+
+var wafPathOverrideHeaders = []string{
+	"X-Original-URL", "X-Rewrite-URL", "X-Original-Host", "X-HTTP-Host-Override",
+}
+
+var wafScannedHeaders = []string{
+	"Referer", "Origin", "Forwarded",
+	"X-Forwarded-Host", "X-Forwarded-Server", "X-Forwarded-Prefix", "X-Forwarded-For",
+}
+
+// wafScanHeaders 扫描受关注请求头的内容；返回命中原因或空串。
+func wafScanHeaders(r *http.Request) string {
+	for _, h := range wafPathOverrideHeaders {
+		if len(r.Header.Values(h)) > 0 {
+			return "路径覆盖头: " + h
+		}
+	}
+	total := 0
+	for _, h := range wafScannedHeaders {
+		for _, v := range r.Header.Values(h) {
+			if v == "" {
+				continue
+			}
+			if len(v) > scanHeaderValueMax {
+				return "请求头超长: " + h
+			}
+			total += len(v)
+			if total > scanHeaderBudget {
+				return "请求头超量: " + h
+			}
+			if hit := wafMatchURL(v); hit != "" {
+				return "请求头 " + h + ": " + hit
+			}
+		}
+	}
+	return ""
+}
+
 func wafCheckURL(r *http.Request) string {
 	scanQuery := r.URL.RawQuery
 	if decoded, err := url.QueryUnescape(scanQuery); err == nil {
@@ -666,6 +717,13 @@ func wafCheck(r *http.Request) string {
 				return "请求头 CRLF/NULL 注入: " + k
 			}
 		}
+	}
+	// 4.56) 受关注请求头的内容检测（v5.5.12）：CRLF 检查只看控制字符，
+	// 头里的攻击载荷一直没人扫。Referer / Origin / X-Forwarded-* 是攻击者
+	// 可控且会被下游记录/拼接/路由的头，X-Original-URL / X-Rewrite-URL 更是
+	// 直接改写请求目标路径（OWASP WSTG：绕过前置访问控制的经典手法）。
+	if reason := wafScanHeaders(r); reason != "" {
+		return reason
 	}
 	// 4.6) HTTP 请求走私检测（v4.7.1）：同时存在 Content-Length 与
 	// Transfer-Encoding 头是经典走私攻击向量，前端可能按一个长度解析、
