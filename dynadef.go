@@ -32,6 +32,9 @@ type DynadefConfig struct {
 	DecodePerturb  DecodePerturbCfg `json:"decode_perturb"`
 	HoneypotRoutes []string         `json:"honeypot_routes"`
 	HoneypotDelay  time.Duration    `json:"honeypot_delay"`
+	// v5.5.8：风险分到阈值时是否真的拦。默认 false（只观察），因为影子规则
+	// 是新规则，上线先攒数据；打开后 → challenge，分数再高 → 封禁。
+	AnomalyBlock bool `json:"anomaly_block"`
 }
 
 // ShadowRule 影子规则（只记录不阻断）

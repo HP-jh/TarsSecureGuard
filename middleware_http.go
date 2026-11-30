@@ -42,6 +42,34 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			for _, h := range hits {
 				auditLog("SHADOW_HIT", h.ClientIP, fmt.Sprintf("%s:%s", h.RuleID, h.Path))
 			}
+			// v5.5.8：把散落的命中累计成风险分。单条只加分，堆到阈值才升级处置；
+			// 默认只观察（AnomalyBlock=false），打开后 challenge → ban 才真的拦。
+			if len(hits) > 0 {
+				ip := kernel.ClientIP(r)
+				level := ""
+				for _, h := range hits {
+					if lv := anomaly.observe(ip, h.RuleID); anomalyRank(lv) > anomalyRank(level) {
+						level = lv
+					}
+				}
+				if level != "" {
+					auditLog("ANOMALY_SCORE", ip, fmt.Sprintf("level=%s rules=%d path=%s", level, len(hits), r.URL.Path))
+					if dyna.cfg.AnomalyBlock {
+						if level == "ban" {
+							ipRepPenalty(ip, 50, "anomaly", r.URL.Path)
+							markIPBanned(ip)
+							firewallBanIP(ip)
+							sseEmitIntercept("block", "风险分封禁", "累计风险分超过封禁阈值", ip, r.URL.Path)
+							blockRequest(w, r, "累计风险分超过封禁阈值（动态防护）")
+							return
+						}
+						if tok := challengeIssue(ip, r.URL.Path, "累计风险分超过确认阈值"); tok != "" {
+							writeChallenge(w, "累计风险分超过确认阈值（动态防护）", tok)
+							return
+						}
+					}
+				}
+			}
 		}
 		// v7 蜜令牌检测（接线补全）：请求携带了页面埋下的蜜令牌 → 爬虫回传，
 		// 拦截并联动 IP 信誉（checkHoneyToken 内部已审计 DYNADEF_HONEY_TOKEN）
