@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.5.11] - 2026-12-01
+
+### Security
+- **字段值侧的同类盲区**：`wafMatchFieldValue` 里还留着 `v = v[:8192]`，只扫可疑键值的前 8KB。攻击者写 `{"q":"<8KB 填充> UNION SELECT ..."}`，payload 落在被丢掉的那半截，字段级扫描（balanced 下 `/api/search` 等端点）整条漏掉。URL 侧 v5.5.10 已修，值侧这次补齐。
+- 改法：`wafMatchFieldValue` 拆成 `wafFieldWindows`（8KB 窗口、相邻 1KB 重叠、无缝推进到末字节）+ `wafMatchFieldWindow`（每窗内跑 URL 规则、命令注入、模板注入、base64/rot13 夹带）。重叠是为了让跨 8KB 边界的攻击串完整落在某个窗口里；扫描量仍受 body 255KB 上限约束，不做无界放大。
+- 顺带修掉一个副作用：旧实现只在值 ≤4096 字节时才做 base64/rot13 探测，长值尾部等于完全不看；现在按窗口判定，长值末尾的 base64 夹带也能抓。
+- 保持既有设计边界不变：非可疑键不扫、body >256KB 不解析、`wafFieldMaxCount=64` 上限照旧。
+
+### Tests
+- `waf_field_window_test.go`：9KB/30KB/60KB 填充 + 尾部 SQLi/XSS/命令注入必须命中；payload 恰好跨 8KB 边界必须命中；窗口覆盖属性测试（1/8192/8193/16383/24576 字节逐一校验无空洞）；54KB 良性长文不误判；尾部 base64 夹带命中 `编码绕过(base64)/SQL 注入`。另钉根因断言：截断到 8KB 后必须看不到尾部 payload。
+
+### Research
+- Quarkslab《In WAF we (should not) trust》列出主流 WAF body 检查上限（Cloudflare 128KB、AWS WAF 8–64KB、Akamai 8–32KB 等）并给出"前置填充把 payload 推出检查边界"的具体手法：https://blog.quarkslab.com/in-waf-we-should-not-trust.html
+- SamWaf 真实 CVE-2026-129869：body ≥2048 字节即跳过检查，属"部分检查 fail-open"同一类缺陷：https://security-tracker.debian.org/tracker/CVE-2026-129869
+
 ## [v5.5.10] - 2026-11-30
 
 ### Security

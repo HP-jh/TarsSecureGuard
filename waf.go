@@ -176,7 +176,7 @@ func stripZeroWidth(s string) string {
 	return b.String()
 }
 
-// URL 层扫描预算（v5.5.10）。
+// URL 层扫描预算（v5.5.11）。
 //
 // v5.5.9 的 normalizeScanURL 把待扫串硬截到 8KB——攻击者只要在 payload 前面垫
 // 8KB 填充，payload 就落进被丢掉的那半截，规则一条都不会命中。这是"归一化带来
@@ -360,48 +360,77 @@ var wafSuspiciousKey = map[string]bool{
 }
 
 const (
-	wafFieldMaxValue = 8192      // 单值扫描上限，超出部分不扫（足够覆盖真实攻击特征，防 cost 攻击）
-	wafFieldMaxCount = 64        // 单请求最多扫多少个可疑字段
-	wafFieldBodyMax  = 256 << 10 // body 超过 256KB 不做字段解析（避免大 JSON 解析开销）
+	wafFieldMaxValue      = 8192      // 单个字段值扫描窗口（v5.5.11 起不再截断整值）
+	wafFieldWindowOverlap = 1024      // 相邻窗口重叠字节，覆盖跨窗边界的攻击串
+	wafFieldMaxCount      = 64        // 单请求最多扫多少个可疑字段
+	wafFieldBodyMax       = 256 << 10 // body 超过 256KB 不做字段解析（避免大 JSON 解析开销）
 )
 
-// wafMatchFieldValue 匹配单个字段值：全角归一 + HTML 实体反转义 + 四条确定性规则。
+// wafMatchFieldValue 匹配单个字段值：窗口化覆盖全值 + 全角归一 + HTML 实体反转义 + 确定性规则。
+//
+// v5.5.11 修了 URL 侧的 8KB 截断盲区，字段值侧还留着同一处：旧实现 `v = v[:8192]`
+// 只扫头部，攻击者在可疑键的值前面垫 8KB 填充、payload 放尾部就整条漏掉。这里改成
+// 分窗扫描（窗口 8KB、相邻重叠 1KB），扫描量仍受 body 上限 256KB 约束，成本同阶。
 func wafMatchFieldValue(v string) string {
 	if v == "" {
 		return ""
 	}
-	if len(v) > wafFieldMaxValue {
-		v = v[:wafFieldMaxValue]
+	for _, win := range wafFieldWindows(v) {
+		if hit := wafMatchFieldWindow(win); hit != "" {
+			return hit
+		}
 	}
-	if f := foldFullWidth(v); f != v {
-		v = f
+	return ""
+}
+
+// wafFieldWindows 切出覆盖整段字段值的窗口：
+// ≤8KB 单窗；更长则按 8KB 窗口、1KB 重叠连续前进，任何 ≤1KB 的攻击串必完整落在某个窗口内。
+func wafFieldWindows(v string) []string {
+	if len(v) <= wafFieldMaxValue {
+		return []string{v}
 	}
-	if hit := wafMatchURL(v); hit != "" {
+	step := wafFieldMaxValue - wafFieldWindowOverlap
+	out := make([]string, 0, 1+(len(v)-wafFieldMaxValue+step-1)/step)
+	for off := 0; ; off += step {
+		end := off + wafFieldMaxValue
+		if end >= len(v) {
+			out = append(out, v[off:])
+			return out
+		}
+		out = append(out, v[off:end])
+	}
+}
+
+// wafMatchFieldWindow 对单个 ≤8KB 窗口做匹配：URL 规则走同一套归一化，
+// 命令注入 / 模板注入 / base64 与 rot13 夹带都在本窗口内判定。
+func wafMatchFieldWindow(win string) string {
+	if f := foldFullWidth(win); f != win {
+		win = f
+	}
+	if hit := wafMatchURLWindow(win); hit != "" {
 		return hit
 	}
-	if wafFieldExtraShell.MatchString(v) {
+	if wafFieldExtraShell.MatchString(win) {
 		return "命令注入"
 	}
-	if wafFieldExtraSSTI.MatchString(v) {
+	if wafFieldExtraSSTI.MatchString(win) {
 		return "模板注入"
 	}
 	// 编码绕过：base64 / rot13 夹带的载荷在明文规则下看不见。
-	// 只对字段值做、且限长（可疑键已经筛过一轮），成本可控。
-	if len(v) <= 4096 {
-		for _, cand := range b64Candidate.FindAllString(v, 2) {
-			dec, err := base64.StdEncoding.DecodeString(cand)
-			if err != nil {
-				dec, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(cand, "="))
-			}
-			if err == nil && len(dec) >= 8 {
-				if hit := wafMatchURL(string(dec)); hit != "" {
-					return "编码绕过(base64)/" + hit
-				}
+	// 只对字段值做（可疑键已筛过一轮），每窗最多解 2 个候选，成本可控。
+	for _, cand := range b64Candidate.FindAllString(win, 2) {
+		dec, err := base64.StdEncoding.DecodeString(cand)
+		if err != nil {
+			dec, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(cand, "="))
+		}
+		if err == nil && len(dec) >= 8 {
+			if hit := wafMatchURL(string(dec)); hit != "" {
+				return "编码绕过(base64)/" + hit
 			}
 		}
-		if hit := wafMatchURL(rot13(v)); hit != "" {
-			return "编码绕过(rot13)/" + hit
-		}
+	}
+	if hit := wafMatchURL(rot13(win)); hit != "" {
+		return "编码绕过(rot13)/" + hit
 	}
 	return ""
 }
