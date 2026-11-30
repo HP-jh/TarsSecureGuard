@@ -57,9 +57,11 @@ type AuditV2Entry struct {
 	Trace    string `json:"trace,omitempty"` // 观测 trace id（可空）
 	PrevHash string `json:"prevHash"`        // 前一条 hash；当日首条为 64 个 "0"
 	Hash     string `json:"hash"`            // 本条 hash = SHA256(prevHash + 规范化JSON)
+	Alg      string `json:"alg,omitempty"`   // v5.5.6：hmac-sha256；空 = 5.5.6 之前的旧链
 }
 
 var (
+	auditKeyWarnOnce sync.Once
 	auditV2Mu        sync.Mutex
 	auditV2Dir       string // audit/ 目录；空 = 不可用（降级：只写旧文本日志）
 	auditV2Day       string // 当前打开文件对应的日期（YYYY-MM-DD）
@@ -168,7 +170,16 @@ func auditV2Write(action, tenant, group, user, ip, detail, trace string) {
 		Trace:    trace,
 		PrevHash: auditV2PrevHash,
 	}
-	e.Hash = auditV2EntryHash(e)
+	// v5.5.6：有密钥就走 HMAC 链，密钥不可用则降级为旧链（并只提示一次）
+	if key, kerr := auditKey(); kerr == nil {
+		e.Alg = auditAlgHMAC
+		e.Hash = auditV3HashEntry(e, key)
+	} else {
+		auditKeyWarnOnce.Do(func() {
+			logMsg(fmt.Sprintf("[AUDIT-V3] HMAC 密钥不可用，审计链降级为旧算法: %v", kerr))
+		})
+		e.Hash = auditV3HashLegacy(e)
+	}
 	line, err := json.Marshal(e)
 	if err != nil {
 		return
@@ -179,6 +190,10 @@ func auditV2Write(action, tenant, group, user, ip, detail, trace string) {
 	}
 	auditV2Seq = e.Seq
 	auditV2PrevHash = e.Hash
+	if e.Alg == auditAlgHMAC {
+		// 链外锚点：让"尾部删几条 + 整链重算"都留下比对依据
+		auditV3Checkpoint(day, e.Seq, e.Hash)
+	}
 }
 
 // auditV2EntryHash 规范化序列化后与 prevHash 一起取 SHA-256
@@ -249,7 +264,24 @@ func auditV2Verify(day string) (int, int, string) {
 		if e.PrevHash != prev {
 			return seq, e.Seq, fmt.Sprintf("第 %d 条 prevHash 断链（期望 %s… 实际 %s…）", e.Seq, prev[:8], e.PrevHash[:8])
 		}
-		if want := auditV2EntryHash(e); want != e.Hash {
+		// v5.5.6：新条目走 HMAC（需要密钥），旧条目保持 SHA-256 兼容验证
+		var want string
+		switch e.Alg {
+		case "":
+			want = auditV3HashLegacy(e)
+		case auditAlgHMAC:
+			key, kerr := auditKey()
+			if kerr != nil {
+				return seq, e.Seq, "HMAC 密钥不可用，无法验证本条（state/audit-hmac.key）"
+			}
+			want = auditV3HashEntry(e, key)
+			if e.Seq != seq+1 {
+				return seq, e.Seq, fmt.Sprintf("seq 不连续：期望 %d 实际 %d（中间被删除）", seq+1, e.Seq)
+			}
+		default:
+			return seq, e.Seq, "未知链算法: " + e.Alg
+		}
+		if want != e.Hash {
 			return seq, e.Seq, fmt.Sprintf("第 %d 条 hash 不匹配（内容被篡改或损坏）", e.Seq)
 		}
 		prev = e.Hash
@@ -257,6 +289,10 @@ func auditV2Verify(day string) (int, int, string) {
 	}
 	if seq == 0 {
 		return 0, 0, "当日无审计条目"
+	}
+	// 链外锚点：尾部截断 / 整链重算在这里露馅
+	if msg, _ := auditV3CheckAnchor(day, seq, prev); msg != "" {
+		return seq, seq, msg
 	}
 	return seq, 0, ""
 }
@@ -294,9 +330,14 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		day = time.Now().Format("2006-01-02")
 	}
 	total, broken, msg := auditV2Verify(day)
+	_, anchored := auditV3AnchorLast(day) // v5.5.6：是否已锚定
 	resp := map[string]interface{}{
 		"date": day, "total": total, "intact": broken == 0 && total > 0,
+		"anchored":       anchored,
 		"availableDates": auditV2ListDates(),
+	}
+	if !anchored {
+		resp["note"] = "该日无锚点（5.5.6 之前的旧文件）：只有 HMAC 链可验，尾部截断不可检出"
 	}
 	if broken != 0 {
 		resp["brokenAtSeq"] = broken

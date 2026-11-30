@@ -8,6 +8,20 @@
 
 ## [Unreleased]
 
+## [v5.5.6] - 2026-11-30
+
+### Security
+- **审计链 HMAC 化**：旧链是纯 SHA-256，谁都能重算——2026-11-30 审计实测"抹掉一条记录再整链重算"仍返回 `intact:true`。新条目改 `HMAC-SHA256(prevHash || 规范化JSON)`，密钥落在 `state/audit-hmac.key`（0600），不在 `audit/` 目录内：拿到只读日志的人再也无法离线伪造。
+- **链外锚点**：每写一条审计就往 `state/audit-anchor.jsonl` 追加只含 `day/seq/root` 的检查点（自身 HMAC 串联）。验证时比对"日志末条 seq"与"锚点末日 seq"，尾巴被删立刻报 `尾部被截断（少 N 条）`；整链重算则与锚点 root 不符。
+- **seq 连续性校验**：HMAC 段内 `seq` 必须逐条 +1，中间删一条直接定位断点。
+- **向后兼容**：5.5.6 之前无 `alg` 字段的旧条目仍按 SHA-256 验证，不误报；无锚点的旧文件在接口里返回 `anchored:false` 并附注"尾部截断不可检出"。
+- 残余风险已在代码注释与文档写明：密钥与锚点同机同用户，同权限攻击者可三份一起改；真正的不可抵赖要把根哈希送出本机（下一轮候选）。
+
+### Tests
+- `TestAuditChainKeyedAndAnchored`：新链自校验 / 删尾部 3 条 → 报截断 / 改单条 → 报 hash 不匹配。
+- `TestAuditChainSeqGap`：中间删一条 → 断点可定位。
+- `TestAuditChainLegacyCompat`：旧无密钥链仍验得过、不被误判为篡改。
+
 ## [v5.5.5] - 2026-11-30
 
 ### Security
