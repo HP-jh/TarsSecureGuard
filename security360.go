@@ -127,28 +127,6 @@ func handleSecurity360Threats(w http.ResponseWriter, r *http.Request) {
 	kernel.WriteJSON(w, map[string]interface{}{"threats": filtered, "total": len(filtered)})
 }
 
-func handleSecurity360ResolveThreat(w http.ResponseWriter, r *http.Request) {
-	if !kernel.RequireMethod(w, r, http.MethodPost) {
-		return
-	}
-
-	var req struct {
-		ID string `json:"id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
-		return
-	}
-
-	sec360Mu.Lock()
-	if t, ok := threatDB[req.ID]; ok {
-		t.Resolved = true
-	}
-	sec360Mu.Unlock()
-
-	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
-}
-
 func handleSecurity360Quarantine(w http.ResponseWriter, r *http.Request) {
 	sec360Mu.RLock()
 	items := make([]*QuarantineItem, 0, len(quarantineDB))
@@ -157,32 +135,6 @@ func handleSecurity360Quarantine(w http.ResponseWriter, r *http.Request) {
 	}
 	sec360Mu.RUnlock()
 	kernel.WriteJSON(w, map[string]interface{}{"items": items, "total": len(items)})
-}
-
-func handleSecurity360QuarantineRestore(w http.ResponseWriter, r *http.Request) {
-	if !kernel.RequireMethod(w, r, http.MethodPost) {
-		return
-	}
-
-	var req struct {
-		ID string `json:"id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
-		return
-	}
-
-	sec360Mu.Lock()
-	if q, ok := quarantineDB[req.ID]; ok {
-		delete(quarantineDB, req.ID)
-		// 恢复威胁为未隔离
-		if t, ok := threatDB[q.ThreatID]; ok {
-			t.Quarantined = false
-		}
-	}
-	sec360Mu.Unlock()
-
-	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 
 // ========== 扫描引擎 ==========

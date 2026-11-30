@@ -8,6 +8,15 @@
 
 ## [Unreleased]
 
+## [v5.5.7] - 2026-11-30
+
+### Security
+- **隔离区处置落审计**：`/api/admin/security/resolve` 与 `/api/admin/security/quarantine/restore` 此前只改内存、不写审计——追责链在这里是断的。现在成功写 `SEC360_THREAT_RESOLVE` / `SEC360_QUARANTINE_RESTORE`（带操作者、威胁 id、标题），失败写 `*_MISS`。
+- **未知 id 不再假装成功**：旧实现无论 id 存不存在都回 `{"ok":true}`，前端会把"没找到"当成"已处置"。现在回 404 + 审计，调用方拿得到真实结论。
+
+### Tests
+- 新增 `TestSec360ActionSemantics`：未知 id → 404；已知 id → 200 且 `Resolved` 真置位、隔离项真从表里移除。
+
 ## [v5.5.6] - 2026-11-30
 
 ### Security
