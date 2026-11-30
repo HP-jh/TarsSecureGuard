@@ -237,3 +237,87 @@ func TestCollabEnrollmentRequired(t *testing.T) {
 		t.Fatalf("登记一致的卡应通过: %v", err)
 	}
 }
+
+func TestCollabTicketRevocation(t *testing.T) {
+	pub, priv := keys(t)
+	_, agentPriv := keys(t)
+	now := time.Now()
+	b := NewBus(pub)
+	b.clock = func() time.Time { return now }
+	enroll(t, b, "a:writer", agentPriv, now)
+	enroll(t, b, "b:searcher", agentPriv, now)
+	if err := b.Register(cardAt(t, "a:writer", 2, agentPriv, now), []string{"draft"}, "https://a.local"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Register(cardAt(t, "b:searcher", 2, agentPriv, now), []string{"web.search"}, "https://b.local"); err != nil {
+		t.Fatal(err)
+	}
+
+	root, err := NewRoot("gw:home", "a:writer", "web.search", "b:searcher", 2, 3*time.Minute, "jti-r", now, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, err := Attenuate(root, "jti-c", "b:searcher", "web.search", now.Add(2*time.Minute), pub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child.Sign(priv)
+	submit := func(id, nonce string, d *Delegation) error {
+		_, err := b.Submit(Task{ID: id, From: "a:writer", To: "b:searcher", Skill: "web.search",
+			Intent: "查价", Nonce: nonce, Delegation: d, Deadline: now.Add(time.Minute)})
+		return err
+	}
+
+	// 只认网关签过的票：外来的票不能塞进吊销表，否则谁都能把别人的票打掉。
+	_, other := keys(t)
+	foreign, err := NewRoot("gw:home", "a:writer", "web.search", "b:searcher", 1, time.Minute, "jti-x", now, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Revoke(foreign); err == nil {
+		t.Fatal("非网关签发的票据不得进入吊销表")
+	}
+	if err := b.Revoke(nil); err == nil {
+		t.Fatal("空票据应被拒")
+	}
+
+	// 子票正常可用；吊销父票后子票一并失效（子票只带父摘要，按摘要连坐）。
+	if err := submit("t-c1", "n-c1", child); err != nil {
+		t.Fatalf("未吊销时应放行: %v", err)
+	}
+	if err := b.Revoke(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Revoke(root); err != nil {
+		t.Fatalf("重复吊销应幂等: %v", err)
+	}
+	err = submit("t-c2", "n-c2", child)
+	if err == nil {
+		t.Fatal("父票被吊销后，子票必须连坐失效")
+	}
+	if !strings.Contains(err.Error(), "token_revoked") {
+		t.Fatalf("拒绝码应为 token_revoked: %v", err)
+	}
+
+	// 吊销自身：同一张票换个 nonce 也必须被拒（不是只靠 JTI 一次性）。
+	d2, err := NewRoot("gw:home", "a:writer", "web.search", "b:searcher", 1, 2*time.Minute, "jti-2", now, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := submit("t-2a", "n-2a", d2); err != nil {
+		t.Fatalf("新票应可用: %v", err)
+	}
+	fresh, err := NewRoot("gw:home", "a:writer", "web.search", "b:searcher", 1, 2*time.Minute, "jti-3", now, priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Revoke(fresh); err != nil {
+		t.Fatal(err)
+	}
+	if err := submit("t-3", "n-3", fresh); err == nil || !strings.Contains(err.Error(), "token_revoked") {
+		t.Fatalf("已吊销票据必须被拒: %v", err)
+	}
+	if b.RevokedCount() == 0 {
+		t.Fatal("吊销表应有条目")
+	}
+}

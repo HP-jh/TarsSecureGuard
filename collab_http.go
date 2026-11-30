@@ -7,6 +7,7 @@ package main
 //	POST /api/collab/register            登记能力卡（须先完成身份登记）
 //	POST /api/collab/token               签一张短票据（管理员）
 //	POST /api/collab/delegate            提交跨智能体委托（验票/限深/防环/留痕）
+//	POST /api/collab/revoke              吊销票据（子票连坐失效，管理员）
 //	GET  /api/collab/audit               协作审计链 + 链完整性
 //	POST /api/collab/browser/open        为某智能体开独立浏览器会话
 //	POST /api/collab/browser/navigate    导航前过出口策略
@@ -296,6 +297,25 @@ func handleCollabDelegate(w http.ResponseWriter, r *http.Request) {
 	kernel.WriteJSONStatus(w, http.StatusOK, rc)
 }
 
+func handleCollabRevoke(w http.ResponseWriter, r *http.Request) {
+	var d collab.Delegation
+	if !decodeJSONBody(w, r, &d) {
+		return
+	}
+	bus, err := getCollabBus()
+	if err != nil {
+		collabError(w, err)
+		return
+	}
+	if err := bus.Revoke(&d); err != nil {
+		auditLog("COLLAB_REVOKE_DENY", "admin", "拒绝吊销票据（验签不过）")
+		collabError(w, err)
+		return
+	}
+	auditLog("COLLAB_REVOKE", "admin", "吊销票据 subject="+d.Subject+" jti="+d.JTI)
+	kernel.WriteJSONStatus(w, http.StatusOK, map[string]any{"revoked": true, "jti": d.JTI, "count": bus.RevokedCount()})
+}
+
 func handleCollabAudit(w http.ResponseWriter, r *http.Request) {
 	bus, err := getCollabBus()
 	if err != nil {
@@ -437,6 +457,7 @@ func registerCollabRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/collab/register", collabWrite(handleCollabRegister))
 	mux.HandleFunc("/api/collab/token", collabWrite(handleCollabToken))
 	mux.HandleFunc("/api/collab/delegate", collabWrite(handleCollabDelegate))
+	mux.HandleFunc("/api/collab/revoke", collabWrite(handleCollabRevoke))
 	mux.HandleFunc("/api/collab/audit", collabGuard(handleCollabAudit))
 	mux.HandleFunc("/api/collab/browser/open", collabWrite(handleCollabBrowserOpen))
 	mux.HandleFunc("/api/collab/browser/navigate", collabWrite(handleCollabBrowserNavigate))

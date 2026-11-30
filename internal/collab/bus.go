@@ -81,6 +81,7 @@ type Bus struct {
 	agents  map[string]*entry
 	anchors map[string]Anchor
 	seen    map[string]time.Time
+	revoked map[string]time.Time
 	audit   []AuditEntry
 	clock   func() time.Time
 	maxTTL  time.Duration
@@ -89,11 +90,12 @@ type Bus struct {
 // NewBus 创建总线。pub 为空时一律拒绝（没有信任锚就不该有协作面）。
 func NewBus(pub ed25519.PublicKey) *Bus {
 	b := &Bus{
-		pub:    pub,
-		agents: map[string]*entry{},
-		seen:   map[string]time.Time{},
-		maxTTL: maximumTTL(),
-		clock:  time.Now,
+		pub:     pub,
+		agents:  map[string]*entry{},
+		seen:    map[string]time.Time{},
+		revoked: map[string]time.Time{},
+		maxTTL:  maximumTTL(),
+		clock:   time.Now,
 	}
 	return b
 }
@@ -192,6 +194,10 @@ func (b *Bus) Submit(t Task) (*Receipt, error) {
 	if t.Delegation.Expires.Sub(now) > b.maxTTL {
 		return nil, b.recordDeny(t, "token_ttl", "票据有效期超过总线上限")
 	}
+	// 吊销先于其它判定：一张已经吊销的票，不管后面哪一项能过，都不该被放行。
+	if b.ticketRevoked(t.Delegation, now) {
+		return nil, b.recordDeny(t, "token_revoked", "票据已被吊销")
+	}
 	if err := t.Delegation.Govern(from, to, t.Skill, now); err != nil {
 		return nil, b.recordDeny(t, "token_scope", "票据不覆盖本次调用")
 	}
@@ -237,6 +243,55 @@ func (b *Bus) Submit(t Task) (*Receipt, error) {
 	path := append(append([]string(nil), t.Path...), to)
 	e := b.appendAudit(t, from, to, "allow", "", t.Delegation.scopeLabel())
 	return &Receipt{TaskID: t.ID, Hop: len(path), Path: path, AuditHash: e.Hash}, nil
+}
+
+// Revoke 吊销一张票据。只认网关自己签过的票：否则任何人都能往吊销表里塞
+// 别人的 jti，把无关票据打成失效（吊销表本身就是一条攻击面）。
+//
+// 吊销同时记 jti 与摘要，原因是子票只带父票摘要（Parent），不带父票 jti：
+// 想"连坐"就必须能按摘要比对。这样吊销一张父票，它派生出去的所有子票在
+// 下一次 Submit 时一并失效，不需要遍历或回收子票。
+func (b *Bus) Revoke(d *Delegation) error {
+	if d == nil {
+		return deny("token_nil", "票据为空")
+	}
+	if err := d.Verify(b.pub); err != nil {
+		return deny("token_revoke_untrusted", "只能吊销网关签发的票据")
+	}
+	now := b.clock()
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.revoked["jti:"+d.JTI] = now
+	if dg := d.Digest(); dg != "" {
+		b.revoked["digest:"+dg] = now
+	}
+	sweep(b.revoked, now)
+	return nil
+}
+
+// ticketRevoked 判断票据本身或它的祖先是否已被吊销。
+func (b *Bus) ticketRevoked(d *Delegation, now time.Time) bool {
+	if d == nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if at, ok := b.revoked["jti:"+d.JTI]; ok && now.Sub(at) < 24*time.Hour {
+		return true
+	}
+	if d.Parent != "" {
+		if at, ok := b.revoked["digest:"+d.Parent]; ok && now.Sub(at) < 24*time.Hour {
+			return true
+		}
+	}
+	return false
+}
+
+// RevokedCount 供审计面展示吊销表规模（吊销条目本身不落盘，重启即空）。
+func (b *Bus) RevokedCount() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.revoked)
 }
 
 func (b *Bus) recordDeny(t Task, code, reason string) error {

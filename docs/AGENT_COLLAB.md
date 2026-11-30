@@ -68,6 +68,15 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 
 测试：`internal/collab`（票据衰减/冒名/重放/环/审计篡改）、`internal/agentbrowser`（profile 隔离/权限/遍历名/白名单/配额/TTL）、`collab_http_test.go`（端到端：登记→注册→签票→委托→审计→浏览器）。
 
+## 票据吊销
+
+票据默认只有"到期"这一种死法，最坏窗口等于 TTL（≤5 分钟）。要"现在立刻收回"，调
+`POST /api/collab/revoke`，body 是那张票据本身（JSON）。三条规则：
+
+1. 只吊销网关自己签过的票——吊销表不能变成"谁都能塞垃圾 jti 把别人票打掉"的入口；
+2. 吊销记 jti **和**摘要，子票只带父摘要（`Parent`），所以吊销父票自动连坐它派生出的全部子票；
+3. 幂等：重复吊销同一张票返回成功，不报错（对齐 RFC 7009 §2.2 的语义）。
+
 ## 五、威胁模型与对策（这张表是验收口径）
 
 | 威胁 | 现状 | 对策 |
@@ -79,6 +88,7 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 | 协作成环 / 无限跳转 | 已挡 | `path` 记录 + 目标重复即拒 + 深度上限 8 |
 | 审计被事后改 | 已挡 | 哈希链逐条 `prev/hash` 重算，返回首个断点 |
 | 跨 agent 浏览器串会话 | 已挡 | 每会话独立 profile + 独立下载目录；启动参数钉死 user-data-dir |
+| 票发出去了想立刻收回 | 已支持（v5.5.4） | `POST /api/collab/revoke`（admin）只认网关自签的票；吊销父票按摘要连坐，所有子票下一次 `Submit` 直接 `token_revoked`；重复吊销幂等 |
 | agent 把浏览器当外带通道 / 撑爆磁盘 | 已挡（v5.5.3） | 每会话下载配额：文件数（默认 200）+ 字节（默认 64MB）；超限后 `Navigate` 直接拒，只有 `Navigate` 成功才允许下一次导航；会话过期时下载目录清空（profile 保留取证） |
 | 页面被重定向到一个没校验过的新域名 | 已挡（v5.5.2） | 解析锁：只认本会话 Navigate 校验并钉住的 host，其余 `MAP * ~NOTFOUND`（Chromium `ERR_NAME_NOT_RESOLVED`）；在解析层而不是 HTTP 层收口，所以 `302` 换域名同样打不开 |
 | 浏览器被指去内网/元数据服务 | 已挡（v5.5.1） | 域名白名单 + **DNS 解析后逐个 IP 复判**（私网/回环/链路本地/组播/未指定/IPv4-mapped）+ 解析失败按拒绝；命中后把域名钉到已校验 IP（`--host-resolver-rules`），堵住"校验完再换地址"的 TOCTOU |
@@ -100,7 +110,8 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 - **v5.5.1（本次）**：浏览器 DNS 解析后私网复判 + 域名→IP 钉住（`--host-resolver-rules`）+ 静态钉住表（`pins`）。
 - **v5.5.2（本次）**：解析层默认拒绝（`lockResolve`，未钉住即 `~NOTFOUND`），把重定向缺口从 HTTP 层降到 DNS 层收口；配置矛盾在启动期报错。
 - **v5.5.3（本次）**：每会话下载配额（文件数 + 字节数）+ 过期即清下载目录 + 符号链接不计入。
-- **v5.5.4**：驱动侧钩子（`onBeforeRequest` / `will-download`）实现逐跳与实时掐断；域名白名单热更新。
+- **v5.5.4（本次）**：票据主动吊销（`POST /api/collab/revoke`）+ 父票吊销连坐子票 + 幂等。
+- **v5.5.5**：驱动侧钩子（`onBeforeRequest` / `will-download`）实现逐跳与实时掐断；域名白名单热更新。
 - **v5.6.x**：协作内容的"不可信输入"分级（agent 间消息默认按 untrusted 处理，进 semanticguard）；按技能绑定 MCP 工具；协作审计并入 `tsg-audit-verify` 的日链。
 
 ## 八、运维（默认关闭，怎么开）

@@ -8,6 +8,25 @@
 
 ## [Unreleased]
 
+## [v5.5.4] - 2026-11-30
+
+### Security
+- **票据主动吊销**：此前票据只有"到期"一种死法，想立刻收回一张发错的委托票，最坏要等满 TTL（≤5 分钟）。现在 `POST /api/collab/revoke`（admin）可以当场作废，下一次 `Submit` 直接 `token_revoked` 并写审计。
+- **父票连坐子票**：子票只带父票摘要（`Parent`），不带父票 jti，所以吊销表同时记 jti 与摘要——吊销一张父票，它派生出去的所有子票在同一刻一起失效，不需要遍历子树，也不需要新增"子票索引"。
+- **吊销表不进垃圾入口**：只接受网关公钥验签通过的票据。否则任何拿到写权限的人都能量产垃圾 jti 去撞无辜票据（吊销表本身会成为一条新的攻击面）。
+
+### Added
+- `collab.Bus.Revoke(d)`、`Bus.RevokedCount()`；`internal/collab` 新增 `revoked` 表（24 小时窗口，复用既有 `sweep`）。
+- HTTP 端点 `POST /api/collab/revoke`，写操作 admin，成功/失败都落 `COLLAB_REVOKE*` 审计；文档补"票据吊销"一节。
+
+### Tests
+- 新增 `TestCollabTicketRevocation`：非网关签发的票、空票不得进吊销表；未吊销时子票可用；吊销父票后子票以 `token_revoked` 被拒；重复吊销幂等；新签的票被吊销后换 nonce 也不能用（吊销不是"一次性 jti"的替代品）。
+- `bash scripts/check.sh` 全 PASS；spec 四项指标不增。
+
+### Research
+- RFC 7009 §2.2：吊销端点对"无效/已吊销/不存在"的 token 一律回 200，"invalid tokens do not cause an error response"，因为攻击者不该借此枚举有效 token。https://datatracker.ietf.org/doc/html/rfc7009
+- 同一规范里的级联语义（吊销 refresh token 连带其 access token 失效）与我们"吊销父票连坐子票"是同一个思路：收回授权要沿派生链往下走。https://datatracker.ietf.org/doc/html/rfc7009#section-2.1
+
 ## [v5.5.3] - 2026-11-30
 
 ### Security
