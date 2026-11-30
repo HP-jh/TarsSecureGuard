@@ -176,9 +176,43 @@ func stripZeroWidth(s string) string {
 	return b.String()
 }
 
+// URL 层扫描预算（v5.5.10）。
+//
+// v5.5.9 的 normalizeScanURL 把待扫串硬截到 8KB——攻击者只要在 payload 前面垫
+// 8KB 填充，payload 就落进被丢掉的那半截，规则一条都不会命中。这是"归一化带来
+// 的新盲区"，比不做归一化更糟，所以补两道：窗口化扫描 + 请求级超长拒绝。
+const (
+	scanURLWindow = 8192  // 单个扫描窗口
+	scanURLTotal  = 16384 // path+query 合计上限（请求级 fail-closed 阈值）
+)
+
 // wafMatchURL 匹配 path/query：只跑确定性攻击规则。
 func wafMatchURL(s string) string {
-	s = normalizeScanURL(s)
+	for _, win := range scanURLWindows(s) {
+		if hit := wafMatchURLWindow(win); hit != "" {
+			return hit
+		}
+	}
+	return ""
+}
+
+// scanURLWindows 切出覆盖全串的扫描窗口：
+// ≤8KB 单窗；≤16KB 头 8KB + 尾 8KB（两段正好拼满，不留缝）；
+// 更大的入参（工具参数值等，不走请求级闸门）只扫头尾，控制单次扫描成本。
+func scanURLWindows(s string) []string {
+	if len(s) <= scanURLWindow {
+		return []string{s}
+	}
+	tail := s[len(s)-scanURLWindow:]
+	if len(s) <= scanURLTotal {
+		return []string{s[:scanURLWindow], tail}
+	}
+	return []string{s[:scanURLWindow], tail}
+}
+
+// wafMatchURLWindow 对单个 ≤8KB 窗口做归一化 + 匹配。
+func wafMatchURLWindow(win string) string {
+	s := normalizeScanURL(win)
 	if unescaped := html.UnescapeString(s); unescaped != s {
 		s = unescaped
 	}
@@ -549,6 +583,20 @@ func wafStrict() bool {
 	return cfg.Security.Mode == "strict"
 }
 
+// wafCheckURL 请求级 URL 扫描：先解码查询串，再按总预算做 fail-closed 闸门。
+// 超预算不"截断后扫描"——截断等于把 payload 那一截丢掉，正是 v5.5.9 的盲区。
+func wafCheckURL(r *http.Request) string {
+	scanQuery := r.URL.RawQuery
+	if decoded, err := url.QueryUnescape(scanQuery); err == nil {
+		scanQuery = decoded
+	}
+	scanTarget := r.URL.Path + " " + scanQuery
+	if len(scanTarget) > scanURLTotal {
+		return "URL 超长"
+	}
+	return wafMatchURL(scanTarget)
+}
+
 func wafCheck(r *http.Request) string {
 	// v5.0 修复：此前 wafEnabled() 从未被调用，配置里关掉 WAF 仍然全量拦截。
 	if !wafEnabled() {
@@ -601,11 +649,7 @@ func wafCheck(r *http.Request) string {
 		return "请求体过大"
 	}
 	// 6) 路径与查询串检测（所有模式都查；查询串先解码再扫，防编码穿越）
-	scanQuery := r.URL.RawQuery
-	if decoded, err := url.QueryUnescape(scanQuery); err == nil {
-		scanQuery = decoded
-	}
-	if reason := wafMatchURL(r.URL.Path + " " + scanQuery); reason != "" {
+	if reason := wafCheckURL(r); reason != "" {
 		return reason
 	}
 	// 7) 请求体扫描：v5.5 起由 security profile 决定"查多深"，不再只有 strict 一刀切。

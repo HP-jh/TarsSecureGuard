@@ -8,6 +8,17 @@
 
 ## [Unreleased]
 
+## [v5.5.10] - 2026-11-30
+
+### Security
+- **堵掉 v5.5.9 自己开出的盲区**：`normalizeScanURL` 把待扫串硬截到 8KB，攻击者只要在 payload 前垫 8KB 填充，payload 就落进被丢掉的那半截，URL 规则一条都不命中——这是"归一化带来的新洞"，比不归一化更危险。
+- 改法两道：① `wafMatchURL` 改成窗口化扫描（≤8KB 单窗；≤16KB 头 8KB + 尾 8KB，两段正好拼满不留缝）；② 请求级新增 `wafCheckURL`：path+query 解码后合计超 16KB 直接 `URL 超长` **fail-closed**，不做"截断后扫描"。
+- 归一化函数本身仍保留 8KB 截断（窗口入参本来就 ≤8KB），语义不变、成本可控。
+
+### Tests
+- `TestWafURLLongTailCoverage`：9KB 填充 + 尾部 `UNION SELECT`、15KB 头尾各半、尾部双层编码穿越，三组必须命中；12KB 良性串不得误判。另钉一条根因断言：`normalizeScanURL` 必须丢掉 8KB 之外的尾部（证明窗口化的必要性）。
+- `TestWafCheckURLLengthGate`：20KB 查询串回 `URL 超长`；预算内攻击回 `SQL 注入`；预算内正常请求放行；紧贴 16KB 上限的攻击仍要命中。
+
 ## [v5.5.9] - 2026-11-30
 
 ### Security
