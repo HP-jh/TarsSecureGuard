@@ -21,11 +21,11 @@
 
 ## 推送通道
 
-优先：bundle -> `FileBatchUpload` -> 更新 `.sync/url.txt` -> `sync-bundle` 工作流。
+现行：整树 `git bundle` → 人工/本机凭据直推 `main`（`--force-with-lease`），推送前后都用 `git ls-remote` 核对 HEAD。
 
-降级：GitHub MCP `push_files`，只传本轮改动的文本文件，提交到 `main` 后 `git ls-remote` 验证。
+**已废弃**：`bundle -> .sync/url.txt -> sync-bundle 工作流`。该工作流会 `reset --hard` 到 `.sync/url.txt` 指向的旧 bundle 再 `force push`，等于"推一次新代码，被旧包覆盖一次"——v5.5.9 首推后 main 就被昨天的包（d58f48a）覆写。文件已删，勿恢复。
 
-已知限制：GitHub runner 无法直取 `aka.doubaocdn.com` 的临时链接；不能用“链接有效”代替“runner 能取到”。
+降级：GitHub MCP `push_files`，只传本轮改动的文本文件，提交到 `main` 后 `git ls-remote` 验证；不能承载整树，不当主力。
 
 ## 硬约束
 
