@@ -23,6 +23,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -44,6 +45,8 @@ type collabPolicyFile struct {
 	MaxSessions       int      `json:"maxSessions"`
 	MaxPages          int      `json:"maxPages"`
 	SessionTTLMinutes int      `json:"sessionTTLMinutes"`
+	// Pins 是静态 host→IP 钉住（空气隔离/已知站点用），不参与密钥存储。
+	Pins map[string]string `json:"pins,omitempty"`
 }
 
 var (
@@ -92,6 +95,16 @@ func getBrowserBroker() (*agentbrowser.Broker, error) {
 	}
 	p := loadCollabPolicy()
 	ttl := time.Duration(p.SessionTTLMinutes) * time.Minute
+	resolver := func(host string) ([]net.IP, error) {
+		if v, ok := p.Pins[strings.ToLower(host)]; ok {
+			ip := net.ParseIP(v)
+			if ip == nil {
+				return nil, errors.New("静态钉住的 IP 非法: " + v)
+			}
+			return []net.IP{ip}, nil
+		}
+		return agentbrowser.SystemResolver(host)
+	}
 	b, err := agentbrowser.NewBroker(agentbrowser.Policy{
 		Root:         filepath.Join(appDir(), "state", "browser"),
 		AllowDomains: p.AllowDomains,
@@ -99,6 +112,7 @@ func getBrowserBroker() (*agentbrowser.Broker, error) {
 		MaxSessions:  p.MaxSessions,
 		MaxPages:     p.MaxPages,
 		SessionTTL:   ttl,
+		Resolver:     resolver,
 	})
 	if err != nil {
 		return nil, err

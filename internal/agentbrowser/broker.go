@@ -20,6 +20,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,19 +36,23 @@ type Policy struct {
 	MaxPages     int           // 每会话页面上限
 	SessionTTL   time.Duration // 会话有效期
 	Now          func() time.Time
+	// Resolver 把主机名解析成 IP（默认走系统 DNS，3 秒超时）。
+	// 可注入是为了单测不打真网络，也是为了将来接"DoH/固定解析器"。
+	Resolver func(host string) ([]net.IP, error)
 }
 
 // Session 是一个智能体的浏览器会话。ProfileDir 是隔离边界：不同会话不共享 cookie。
 type Session struct {
-	ID          string    `json:"id"`
-	Agent       string    `json:"agent"`
-	ProfileDir  string    `json:"profileDir"`
-	DownloadDir string    `json:"downloadDir"`
-	Driver      string    `json:"driver"`
-	CreatedAt   time.Time `json:"createdAt"`
-	Expires     time.Time `json:"expires"`
-	Pages       []string  `json:"pages"`
-	Closed      bool      `json:"closed"`
+	ID          string            `json:"id"`
+	Agent       string            `json:"agent"`
+	ProfileDir  string            `json:"profileDir"`
+	DownloadDir string            `json:"downloadDir"`
+	Driver      string            `json:"driver"`
+	CreatedAt   time.Time         `json:"createdAt"`
+	Expires     time.Time         `json:"expires"`
+	Pages       []string          `json:"pages"`
+	Pins        map[string]string `json:"pins,omitempty"` // host → 已校验 IP（用于 Chromium host-resolver-rules 钉住）
+	Closed      bool              `json:"closed"`
 }
 
 type Broker struct {
@@ -74,6 +79,9 @@ func NewBroker(p Policy) (*Broker, error) {
 	}
 	if p.Now == nil {
 		p.Now = time.Now
+	}
+	if p.Resolver == nil {
+		p.Resolver = defaultResolver
 	}
 	if err := os.MkdirAll(p.Root, 0o700); err != nil {
 		return nil, fmt.Errorf("创建浏览器根目录: %w", err)
@@ -112,6 +120,7 @@ func (b *Broker) Open(agent string) (*Session, error) {
 	s := &Session{
 		ID: id, Agent: key, ProfileDir: prof, DownloadDir: dl,
 		Driver: "cdp-external", CreatedAt: now, Expires: now.Add(b.p.SessionTTL),
+		Pins: map[string]string{},
 	}
 	b.sess[id] = s
 	b.perAA[key]++
@@ -121,7 +130,7 @@ func (b *Broker) Open(agent string) (*Session, error) {
 // Args 返回给外部 Chromium 的启动参数：每个会话独立的 user-data-dir，
 // 这样 cookie/localStorage/凭据都不跨智能体共享。
 func (s *Session) Args() []string {
-	return []string{
+	args := []string{
 		"--user-data-dir=" + s.ProfileDir,
 		"--no-first-run",
 		"--no-default-browser-check",
@@ -129,6 +138,21 @@ func (s *Session) Args() []string {
 		"--disable-sync",
 		"--disable-extensions",
 	}
+	// 把解析并校验过的 IP 钉给浏览器：只校验域名、不钉 IP 的话，
+	// 从"校验"到"连接"之间还能被换掉（DNS rebinding / TOCTOU）。
+	if len(s.Pins) > 0 {
+		hosts := make([]string, 0, len(s.Pins))
+		for h := range s.Pins {
+			hosts = append(hosts, h)
+		}
+		sort.Strings(hosts)
+		rules := make([]string, 0, len(hosts))
+		for _, h := range hosts {
+			rules = append(rules, "MAP "+h+" "+s.Pins[h])
+		}
+		args = append(args, "--host-resolver-rules="+strings.Join(rules, ", "))
+	}
+	return args
 }
 
 // Navigate 校验并记录一次导航。真正的页面跳转由外部驱动执行，
@@ -151,6 +175,16 @@ func (b *Broker) Navigate(sessionID, raw string) error {
 		return errors.New("会话页面配额已用尽（" + strconv.Itoa(b.p.MaxPages) + "）")
 	}
 	u, _ := url.Parse(raw)
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	ips, err := checkAndResolve(b.p, raw)
+	if err != nil {
+		return err
+	}
+	pin, err := pickPinnable(ips)
+	if err != nil {
+		return err
+	}
+	s.Pins[host] = pin.String()
 	s.Pages = append(s.Pages, canonicalURL(u))
 	return nil
 }
@@ -231,13 +265,8 @@ func CheckURL(p Policy, raw string) error {
 	if host == "" {
 		return errors.New("URL 缺少主机名")
 	}
-	if isPrivateHost(host) && !p.AllowPrivate {
-		return errors.New("拒绝私网/回环目标 " + host)
-	}
-	if !domainAllowed(p.AllowDomains, host) {
-		return errors.New("域名不在白名单: " + host)
-	}
-	return nil
+	_, err = checkAndResolve(p, raw)
+	return err
 }
 
 func domainAllowed(allow []string, host string) bool {

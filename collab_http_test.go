@@ -24,7 +24,8 @@ func collabTestEnv(t *testing.T, enabled bool, domains []string) {
 	if err := os.MkdirAll(filepath.Join(dir, "state"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	pol := collabPolicyFile{Enabled: enabled, AllowDomains: domains, MaxSessions: 1, MaxPages: 4, SessionTTLMinutes: 10}
+	pol := collabPolicyFile{Enabled: enabled, AllowDomains: domains, MaxSessions: 1, MaxPages: 4, SessionTTLMinutes: 10,
+		Pins: map[string]string{"example.com": "93.184.216.34"}}
 	b, _ := json.Marshal(pol)
 	if err := os.WriteFile(filepath.Join(dir, "state", "collab-policy.json"), b, 0o600); err != nil {
 		t.Fatal(err)

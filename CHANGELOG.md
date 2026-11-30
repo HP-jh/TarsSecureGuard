@@ -8,6 +8,25 @@
 
 ## [Unreleased]
 
+## [v5.5.1] - 2026-11-30
+
+### Fixed
+- 浏览器导航只校验域名字符串，不校验 DNS 解析结果：白名单域名可以被解析到 `127.0.0.1`/RFC1918/云元数据端点，等于白名单自动放行内网。现在解析后逐个 IP 复判（私网/回环/链路本地/组播/未指定/IPv4-mapped 全拒），解析失败按拒绝处理（fail closed）。
+
+### Added
+- **IP 钉住**：校验通过的地址通过 Chromium `--host-resolver-rules=MAP host ip` 钉给浏览器，堵住"校验完到连接之间再换一次 DNS 答案"（DNS rebinding / TOCTOU）。
+- `state/collab-policy.json` 新增 `pins`（静态 host→IP），供空气隔离/已知站点固定解析，未命中再回落系统解析器。
+- `agentbrowser.SystemResolver` 暴露系统解析器，便于上层组合。
+
+### Tests
+- 新增 1 组单测：白名单域名解析到回环/`::ffff:10.0.0.9` 均被拒且原因含解析结果、解析失败按拒绝、`169.254.169.254` 元数据端点被拒、成功路径 `Pins` 与启动参数含 `--host-resolver-rules=MAP example.com 93.184.216.34`。
+- 协作 HTTP 端到端测试改用 `pins` 固定解析，不再依赖测试机 DNS。
+- `bash scripts/check.sh` 全 PASS；spec 四项指标不增。
+
+### Research
+- OWASP SSRF Prevention Cheat Sheet：域名校验要做两层——格式校验 + 白名单；仅做 DNS 解析不防 rebinding，需要"解析并校验每个 IP，然后只连校验过的地址"。https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet
+- OWASP SSRF Prevention in Node.js：明确列"只查主机名、信任第一次 DNS 结果、忽略重定向、IPv6-mapped IPv4"为常见绕过，处置是逐个解析结果分类并拒绝私网/回环/链路本地/元数据/组播。https://owasp.org/www-community/pages/controls/SSRF_Prevention_in_Nodejs.html
+
 ## [v5.5.0] - 2026-11-30
 
 ### Added

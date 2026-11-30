@@ -79,7 +79,7 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 | 协作成环 / 无限跳转 | 已挡 | `path` 记录 + 目标重复即拒 + 深度上限 8 |
 | 审计被事后改 | 已挡 | 哈希链逐条 `prev/hash` 重算，返回首个断点 |
 | 跨 agent 浏览器串会话 | 已挡 | 每会话独立 profile + 独立下载目录；启动参数钉死 user-data-dir |
-| 浏览器被指去内网/元数据服务 | 已挡（字面 IP） | 默认拒私网/回环；域名白名单；注意：**域名字符串解析后的私网 IP 尚未做 DNS 级校验**（下一轮） |
+| 浏览器被指去内网/元数据服务 | 已挡（v5.5.1） | 域名白名单 + **DNS 解析后逐个 IP 复判**（私网/回环/链路本地/组播/未指定/IPv4-mapped）+ 解析失败按拒绝；命中后把域名钉到已校验 IP（`--host-resolver-rules`），堵住"校验完再换地址"的 TOCTOU |
 | 提示注入跨 agent 传播 | 部分 | 票据限 target/skill；正文不进网关；但"B 是否把 A 的话当指令"仍要 B 侧做内容分级（下一轮接 semanticguard） |
 | 一人多 agent 的权限叠加 | 待做 | 现在按 agentID 独立授权；缺"同一 owner 的 agent 组"聚合视图与配额（下一轮） |
 | 跨客户端传输 | 待做 | 目前是单网关 HTTP 面；跨客户端走 mesh 已验签的信封（v5.5.1 接） |
@@ -95,7 +95,8 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 
 - **v5.5.0（本次）**：总线/票据/身份/审计/浏览器经纪 + HTTP 面 + 默认关闭。
 - **v5.5.1**：跨客户端——把 A2A 风格任务信封接到 `internal/mesh` 的签名信封上，跨机走已有的 Ed25519 + 防重放，不新增协议。
-- **v5.5.2**：浏览器 DNS 级私网校验（解析后再次判定）+ 域名白名单热更新 + 每 agent 下载/流量配额。
+- **v5.5.1（本次）**：浏览器 DNS 解析后私网复判 + 域名→IP 钉住（`--host-resolver-rules`）+ 静态钉住表（`pins`）。
+- **v5.5.2**：重定向链逐跳复判 + 域名白名单热更新 + 每 agent 下载/流量配额。
 - **v5.6.x**：协作内容的"不可信输入"分级（agent 间消息默认按 untrusted 处理，进 semanticguard）；按技能绑定 MCP 工具；协作审计并入 `tsg-audit-verify` 的日链。
 
 ## 八、运维（默认关闭，怎么开）
@@ -104,7 +105,8 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 
 ```json
 {"enabled": true, "allowDomains": ["example.com", "*.docs.example.com"],
- "allowPrivate": false, "maxSessions": 2, "maxPages": 32, "sessionTTLMinutes": 30}
+ "allowPrivate": false, "maxSessions": 2, "maxPages": 32, "sessionTTLMinutes": 30,
+ "pins": {"example.com": "93.184.216.34"}}
 ```
 
 开启顺序：写策略文件 → 重启网关 → `POST /api/collab/enroll` 钉 agent 公钥 → agent 用自己私钥签 Agent Card 并 `POST /api/collab/register` → `POST /api/collab/token` 取票 → `POST /api/collab/delegate`。
@@ -115,5 +117,5 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 
 - 单网关内协作已通；跨客户端还是"计划"，没接 mesh。
 - 浏览器只做"策略与分配"，没有内建 Chromium；没装驱动的机器上 open 成功但导航不会真的发生——这是设计（控制面与执行面分离），但文档必须说清。
-- DNS 解析后的私网判定、IPv6 全覆盖、重定向链检查都还没做；当前只挡字面私网 IP 与域名白名单。
+- v5.5.1 已补 DNS 解析后复判与 IP 钉住，但**重定向链仍未逐跳复判**（浏览器内部跳转不经过网关），要靠驱动侧 onBeforeRequest 或反向代理补；DoH/自定义解析器还没接。
 - 票据吊销只有"过期"和"JTI 一次性"，没有主动吊销列表；泄露票据的最坏窗口 = TTL（≤5 分钟）。

@@ -1,11 +1,17 @@
 package agentbrowser
 
 import (
+	"errors"
+	"net"
 	"os"
 	"strings"
 	"testing"
 	"time"
 )
+
+func publicResolver(host string) ([]net.IP, error) {
+	return []net.IP{net.ParseIP("93.184.216.34")}, nil
+}
 
 func tempBroker(t *testing.T, p Policy) *Broker {
 	t.Helper()
@@ -20,7 +26,7 @@ func tempBroker(t *testing.T, p Policy) *Broker {
 }
 
 func TestBrowserIsolatedProfiles(t *testing.T) {
-	p := Policy{AllowDomains: []string{"example.com"}, MaxSessions: 1}
+	p := Policy{AllowDomains: []string{"example.com"}, MaxSessions: 1, Resolver: publicResolver}
 	b := tempBroker(t, p)
 	s1, err := b.Open("home:writer")
 	if err != nil {
@@ -52,7 +58,7 @@ func TestBrowserIsolatedProfiles(t *testing.T) {
 }
 
 func TestBrowserNavigationPolicy(t *testing.T) {
-	p := Policy{AllowDomains: []string{"example.com", "*.docs.example.com"}}
+	p := Policy{AllowDomains: []string{"example.com", "*.docs.example.com"}, Resolver: publicResolver}
 	cases := []struct {
 		url string
 		ok  bool
@@ -79,7 +85,7 @@ func TestBrowserNavigationPolicy(t *testing.T) {
 	}
 	// 放开私网只是解除"私网一律拒"，仍然要过域名白名单（两道闸，不是一道）
 	p.AllowPrivate = true
-	p.AllowDomains = []string{"127.0.0.1", "10.0.0.5"}
+	p.AllowDomains = []string{"127.0.0.1", "10.0.0.5", "example.com"}
 	if err := CheckURL(p, "http://127.0.0.1:11434/"); err != nil {
 		t.Errorf("显式放开私网后应允许回环: %v", err)
 	}
@@ -89,7 +95,7 @@ func TestBrowserNavigationPolicy(t *testing.T) {
 }
 
 func TestBrowserAgentNameTraversal(t *testing.T) {
-	b := tempBroker(t, Policy{AllowDomains: []string{"example.com"}})
+	b := tempBroker(t, Policy{AllowDomains: []string{"example.com"}, Resolver: publicResolver})
 	for _, bad := range []string{"", "../evil", "a/b", "a b", "..", ".hidden/x"} {
 		if _, err := b.Open(bad); err == nil {
 			t.Errorf("非法智能体名 %q 必须被拒", bad)
@@ -100,7 +106,7 @@ func TestBrowserAgentNameTraversal(t *testing.T) {
 func TestBrowserQuotaAndTTL(t *testing.T) {
 	now := time.Now()
 	p := Policy{AllowDomains: []string{"example.com"}, MaxPages: 2, SessionTTL: time.Minute,
-		Now: func() time.Time { return now }}
+		Now: func() time.Time { return now }, Resolver: publicResolver}
 	b := tempBroker(t, p)
 	s, err := b.Open("home:agent")
 	if err != nil {
@@ -128,5 +134,56 @@ func TestBrowserQuotaAndTTL(t *testing.T) {
 	}
 	if err := b.Navigate(s2.ID, "https://example.com/1"); err == nil {
 		t.Fatal("被 GC 的会话不能再导航")
+	}
+}
+
+func TestBrowserDNSResolutionChecked(t *testing.T) {
+	now := time.Now()
+	pinTo := func(ip string) func(string) ([]net.IP, error) {
+		return func(host string) ([]net.IP, error) {
+			return []net.IP{net.ParseIP(ip)}, nil
+		}
+	}
+	// 白名单域名解析到私网：必须拒（DNS rebinding 的入口）
+	p := Policy{AllowDomains: []string{"example.com"}, Resolver: pinTo("127.0.0.1")}
+	if err := CheckURL(p, "https://example.com/a"); err == nil {
+		t.Fatal("域名解析到回环必须被拒")
+	}
+	if err := CheckURL(p, "https://example.com/a"); !strings.Contains(err.Error(), "127.0.0.1") {
+		t.Fatalf("拒绝原因应指出解析结果: %v", err)
+	}
+	// IPv4-mapped IPv6 也算私网
+	p.Resolver = pinTo("::ffff:10.0.0.9")
+	if err := CheckURL(p, "https://example.com/a"); err == nil {
+		t.Fatal("IPv4-mapped 私网必须被拒")
+	}
+	// 解析失败按拒绝处理（fail closed）
+	p.Resolver = func(host string) ([]net.IP, error) { return nil, errors.New("dns down") }
+	if err := CheckURL(p, "https://example.com/a"); err == nil {
+		t.Fatal("解析失败必须按拒绝处理")
+	}
+	// 元数据端点
+	if err := CheckURL(Policy{AllowDomains: []string{"169.254.169.254"}, Resolver: pinTo("93.184.216.34")},
+		"http://169.254.169.254/latest/meta-data/"); err == nil {
+		t.Fatal("云元数据端点必须被拒")
+	}
+
+	// 成功路径：解析出的 IP 要被钉进浏览器参数
+	p.Resolver = pinTo("93.184.216.34")
+	b := tempBroker(t, Policy{AllowDomains: []string{"example.com"}, Resolver: pinTo("93.184.216.34"),
+		Now: func() time.Time { return now }})
+	sess, err := b.Open("home:agent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Navigate(sess.ID, "https://example.com/pricing"); err != nil {
+		t.Fatalf("公网解析应放行: %v", err)
+	}
+	if got := sess.Pins["example.com"]; got != "93.184.216.34" {
+		t.Fatalf("应钉住校验过的 IP，实得 %q", got)
+	}
+	args := strings.Join(sess.Args(), " ")
+	if !strings.Contains(args, "--host-resolver-rules=MAP example.com 93.184.216.34") {
+		t.Fatalf("浏览器参数应钉死域名→IP: %s", args)
 	}
 }
