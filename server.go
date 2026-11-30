@@ -13,8 +13,9 @@ func buildHTTPServer() *http.Server {
 	initSecurityHeaders(nil)
 	registerRoutes(mux)
 	return &http.Server{
-		Addr:    fmt.Sprintf("127.0.0.1:%d", port),
-		Handler: obsMiddleware(securityHeadersMiddleware(gatewayMiddleware(mux))),
+		Addr: fmt.Sprintf("127.0.0.1:%d", port),
+		// v5.5.5：Host 白名单在最外层（不花 WAF 的钱先挡住 DNS 重绑定）
+		Handler: obsMiddleware(hostGuardMiddleware(securityHeadersMiddleware(gatewayMiddleware(mux)))),
 		// v4.7.2：ReadHeaderTimeout 限制 header 读取时间（防 Slowloris 慢连接
 		// 拖死 listener；与 ReadTimeout/WriteTimeout 配合形成三层超时）
 		ReadHeaderTimeout: 10 * time.Second,

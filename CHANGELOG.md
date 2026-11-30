@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.5.5] - 2026-11-30
+
+### Security
+- **Host 白名单（DNS 重绑定收口）**：新增 `hostguardMiddleware`，只接受 `127.0.0.1:<port>` / `localhost:<port>` / `[::1]:<port>` / `tauri.localhost`，其余一律 421 + `HOST_GUARD_DENY` 审计。此前 `ServeMux` 完全不看 Host，攻击者把 `evil.example:18889` 解析到 127.0.0.1 就能让浏览器把本机服务当成"同源"——首次启动窗口里可直接改写管理密钥（审计实测 200）。
+- **onboarding 写接口补跨源闸门**：`/api/onboarding/{apikey,demo,complete}` 要求 Origin 为空或受信；apikey 额外强制 `application/json`（`text/plain` 属 CORS 简单请求、不触发预检，此前可无预检直打本机端口）。
+- 完整审计记录与复现步骤见 `docs/AUDIT_2026-11-30.md`。
+
+### Tests
+- 新增 `TestHostGuardAllowlist`（端口错配、CRLF、裸 IPv6 等 14 组）、`TestHostGuardBlocksRebinding`（evil Host → 421，回环 Host → 200）、`TestOnboardingWriteHygiene`（攻击者 Origin → 拒；text/plain → 415 语义）。
+- 修复后实跑复测：evil Host → 421，evil Origin → 403，text/plain → 415，合法本机 JSON → 200。
+
+### Research
+- **动态防护可行**：OWASP CRS 的定位是通用检测 + 尽量少误报，靠 anomaly scoring（单条加分、阈值才拦）而不是"命中即杀"。仓库已有影子流水线，缺的是分数聚合与分档；落地顺序影子 → challenge → 阈值封禁 + 规则熔断。https://coreruleset.org/docs/
+- **内核化引擎：不做进程内**。eBPF verifier 保证的是"不崩内核"（有界循环/内存边界/复杂度），官方明确说它是安全工具而非行为检查工具，且加载需特权；Go 侧要引 `cilium/ebpf` 这类第三方库，与 go.sum 为空冲突。Windows 无原生 eBPF；ETW 本身是 kernel-level tracing 且支持不重启开关，用户态 consumer 即可。https://ebpf.io/what-is-eBPF/ https://learn.microsoft.com/en-us/windows/win32/etw/about-event-tracing
+
 ## [v5.5.4] - 2026-11-30
 
 ### Security

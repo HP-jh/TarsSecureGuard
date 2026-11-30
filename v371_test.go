@@ -69,7 +69,7 @@ func TestV371ConfigParseWarning(t *testing.T) {
 // ===================== 版本号校验 =====================
 
 func TestV371VersionBumped(t *testing.T) {
-	if version != "5.5.4" {
-		t.Fatalf("版本号应为 5.5.4, got %s", version)
+	if version != "5.5.5" {
+		t.Fatalf("版本号应为 5.5.5, got %s", version)
 	}
 }

@@ -127,6 +127,26 @@ func onboardingOpen(r *http.Request) bool {
 	return !onboardingCompleted
 }
 
+// onboardingWriteOriginOK：引导写接口的跨源闸门。
+// 浏览器发起的写请求必带 Origin；DNS 重绑定场景下 Origin 是攻击者域名，
+// 与 Host 白名单形成双保险（非浏览器客户端不带 Origin，按本机进程放行）。
+func onboardingWriteOriginOK(r *http.Request) bool {
+	o := r.Header.Get("Origin")
+	return o == "" || isTrustedOrigin(o)
+}
+
+// onboardingJSONBody：引导接口只收 application/json。
+// 旧实现不校验 Content-Type，text/plain 属于 CORS 简单请求、不触发预检，
+// 恶意页面可以「无预检」把 JSON 文本打到本机端口。强制 JSON 后，浏览器必须先
+// 预检，而预检的 Origin 会在中间件层被拒。
+func onboardingJSONBody(r *http.Request) bool {
+	ct := r.Header.Get("Content-Type")
+	if i := strings.IndexByte(ct, ';'); i >= 0 {
+		ct = ct[:i]
+	}
+	return strings.EqualFold(strings.TrimSpace(ct), "application/json")
+}
+
 func validOnboardingKey(k string) bool {
 	if len(k) < 32 || len(k) > 256 {
 		return false
@@ -154,6 +174,11 @@ func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
+	if !onboardingWriteOriginOK(r) {
+		auditLog("ONBOARDING_CROSS_ORIGIN_BLOCK", kernel.ClientIP(r), "origin="+r.Header.Get("Origin")+" path="+r.URL.Path)
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "跨源写入被拒绝（onboarding 只接受本机同源请求）"})
+		return
+	}
 	if !onboardingOpen(r) {
 		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "onboarding 已关闭或非本机请求"})
 		return
@@ -163,6 +188,13 @@ func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+	if !onboardingJSONBody(r) {
+		kernel.WriteJSONStatus(w, http.StatusUnsupportedMediaType, map[string]string{
+			"error": "onboarding 只接受 application/json",
+			"hint":  "text/plain 属于 CORS 简单请求，不触发预检；强制 JSON 让浏览器必须先预检",
+		})
 		return
 	}
 	if !validOnboardingKey(body.Key) {
@@ -179,6 +211,11 @@ func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 
 func handleOnboardingDemo(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodPost) {
+		return
+	}
+	if !onboardingWriteOriginOK(r) {
+		auditLog("ONBOARDING_CROSS_ORIGIN_BLOCK", kernel.ClientIP(r), "origin="+r.Header.Get("Origin")+" path="+r.URL.Path)
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "跨源写入被拒绝（onboarding 只接受本机同源请求）"})
 		return
 	}
 	if !onboardingOpen(r) {
@@ -203,6 +240,11 @@ func handleOnboardingDemo(w http.ResponseWriter, r *http.Request) {
 
 func handleOnboardingComplete(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodPost) {
+		return
+	}
+	if !onboardingWriteOriginOK(r) {
+		auditLog("ONBOARDING_CROSS_ORIGIN_BLOCK", kernel.ClientIP(r), "origin="+r.Header.Get("Origin")+" path="+r.URL.Path)
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "跨源写入被拒绝（onboarding 只接受本机同源请求）"})
 		return
 	}
 	if !onboardingOpen(r) {
