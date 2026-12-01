@@ -331,19 +331,41 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	total, broken, msg := auditV2Verify(day)
 	_, anchored := auditV3AnchorLast(day) // v5.5.6：是否已锚定
+	present := auditV2ListDates()
+	if present == nil {
+		present = []string{} // 空集也要出 []，别让客户端收到 null
+	}
+	missing := auditV3MissingDays(present) // v5.5.15：锚点说有、目录里没有的整日
+	if missing == nil {
+		missing = []auditMissingDay{}
+	}
+	dayMissing := false
+	var dayAnchorSeq int
+	for _, m := range missing {
+		if m.Date == day {
+			dayMissing, dayAnchorSeq = true, m.AnchorSeq
+		}
+	}
+	intact := broken == 0 && total > 0 && !dayMissing
 	resp := map[string]interface{}{
-		"date": day, "total": total, "intact": broken == 0 && total > 0,
+		"date": day, "total": total, "intact": intact,
 		"anchored":       anchored,
-		"availableDates": auditV2ListDates(),
+		"availableDates": present,
+		"missingDays":    missing,
 	}
 	if !anchored {
 		resp["note"] = "该日无锚点（5.5.6 之前的旧文件）：只有 HMAC 链可验，尾部截断不可检出"
+	}
+	if dayMissing {
+		// 整日被删：链本身"每天从 genesis 重起"，删掉一天不会有任何断点——只能靠锚点抓
+		resp["problem"] = fmt.Sprintf("该日审计文件缺失：锚点记录该日至少写了 %d 条，目录里没有 audit-%s.jsonl", dayAnchorSeq, day)
+		resp["missing"] = true
 	}
 	if broken != 0 {
 		resp["brokenAtSeq"] = broken
 		resp["problem"] = msg
 	}
-	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v %s", day, total, broken == 0, msg))
+	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v missing=%d %s", day, total, intact, len(missing), msg))
 	kernel.WriteJSON(w, resp)
 }
 

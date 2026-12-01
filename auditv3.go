@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -209,6 +210,65 @@ func auditV3AnchorLast(day string) (auditAnchorLine, bool) {
 		}
 	}
 	return last, found
+}
+
+// auditAnchorDaysOf 扫锚点文件，按日期保留该日最大的 seq。
+// 返回 nil 表示锚点文件不存在（5.5.6 之前的库）；空 map 表示文件在但没有有效行。
+func auditAnchorDaysOf(path string) map[string]int {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	days := map[string]int{}
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var l auditAnchorLine
+		if json.Unmarshal([]byte(line), &l) != nil || l.Day == "" {
+			continue
+		}
+		if l.Seq > days[l.Day] {
+			days[l.Day] = l.Seq
+		}
+	}
+	return days
+}
+
+// auditMissingDay 锚点说有、审计目录里没有的一天（v5.5.15）。
+type auditMissingDay struct {
+	Date      string `json:"date"`
+	AnchorSeq int    `json:"anchorSeq"`
+}
+
+// auditV3MissingDays 返回"锚点记录过、但 audit-<day>.jsonl 不在目录里"的日期（升序）。
+// 这是 v5.5.14 在 CLI（-dir 模式）里补上的整日删除检出，这里让 HTTP 接口同源。
+func auditV3MissingDays(present []string) []auditMissingDay {
+	auditAnchorMu.Lock()
+	days := auditAnchorDaysOf(auditAnchorPath())
+	auditAnchorMu.Unlock()
+	if len(days) == 0 {
+		return nil
+	}
+	have := make(map[string]bool, len(present))
+	for _, d := range present {
+		have[d] = true
+	}
+	out := make([]auditMissingDay, 0, len(days))
+	for d, seq := range days {
+		if !have[d] {
+			out = append(out, auditMissingDay{Date: d, AnchorSeq: seq})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Date < out[j].Date })
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // auditV3CheckAnchor 把"日志实际末条"与"锚点末日"对齐。

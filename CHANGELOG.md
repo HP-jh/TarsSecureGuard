@@ -8,6 +8,26 @@
 
 ## [Unreleased]
 
+## [v5.5.15] - 2026-12-01
+
+### Security
+- **v5.5.14 只修了 CLI，网关自己的接口还在漏**：`GET /api/admin/audit/verify?date=...` 拿到被删掉一整天的库，仍然返回 `intact:true`——它只验被查那一天的单链，压根没看锚点里记过的其他日期。安全事件里最有含金量的动作恰恰是"把那天删掉"。
+- 响应新增 `missingDays`（锚点记录过、`audit/` 里没有的日期，升序，每项带 `anchorSeq`）；被查日期本身缺失时新增 `missing:true`、`intact:false`、`problem` 写明锚点条数。术语与 CLI 的 `anchor-missing-day` 同源，接口与离线工具不再各说各话。
+- 判定收紧为 `intact = broken==0 && total>0 && !missing`。跨日缺失只进 `missingDays`、不污染被查日的 `intact`；无锚点文件的老库 `missingDays` 恒为 `[]`，不误伤。
+- 空集出 `[]` 而不是 `null`（此前 `availableDates` 在空目录时是 `null`），前端不用再判空。
+
+### Docs
+- `docs/AUDIT_CHAIN_SPEC.md` 升 **v1.3**：新增接口字段表（`missingDays`/`missing`/`intact` 判定），补 4 条已验证事实。
+
+### Tests
+- 新增 `audit_missingday_test.go` 2 条：锚点按日取最大 seq（含坏行跳过）、缺失日升序且带锚点 seq、目录齐全零误报、无锚点文件不误报。
+- 真机复验：34 条真实审计 + 真锚点 → `intact:true, missingDays:[]`；把当天文件移出 `audit/` → `intact:false, missing:true, missingDays:[{date:"2026-12-01",anchorSeq:35}]`，`problem` 写明"锚点记录该日至少写了 35 条"。
+
+### Research
+- NIST SP 800-92（日志管理指南）要求验证结果必须可被复核，且"验证工具与被验证系统由同一被入侵方声明"不构成证据——这正是内置接口要和独立 CLI 结论对齐的理由 https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-92.pdf
+- RFC 5848 的检查点签名（每 N 条签一次并送出本机）与这里的"每日锚点 + 条数"是同一思路的轻量版 https://www.rfc-editor.org/rfc/rfc5848
+
+
 ## [v5.5.14] - 2026-12-01
 
 ### Security

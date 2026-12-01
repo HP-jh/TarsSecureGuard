@@ -1,6 +1,6 @@
-# TSG 审计哈希链规范（v1.2）
+# TSG 审计哈希链规范（v1.3）
 
-> 状态：v1.2（v5.5.14 把"整日文件缺失"纳入验签；v1.1 补 HMAC 链与锚点；v1 只描述纯 SHA-256 链）
+> 状态：v1.3（v5.5.15 让网关内置接口与 CLI 对"整日缺失"给出同源结论；v1.2/v5.5.14 把整日缺失纳入 CLI 验签；v1.1 补 HMAC 链与锚点；v1 只描述纯 SHA-256 链）
 > 适用范围：`audit/audit-YYYY-MM-DD.jsonl` 的生成、验签、锚定
 > 目标：**让第三方在没装 TSG、没有网络、没有源码的前提下，独立判断审计日志是否被篡改。**
 > 参考实现：`cmd/tsg-audit-verify`（Go CLI）、`tools/audit-verify/audit-verify.html`（单文件离线页）
@@ -11,6 +11,15 @@
 
 **规范覆盖**：单条内容篡改、插入、删除、调换顺序、字段注入、键顺序变化、空白差异。
 **规范不覆盖（单靠链）**：整日文件被删除、整日文件被换成另一条合法链、时间回拨伪造新日期。这些单靠链无法解决——任何哈希链都有这个边界，不要过度承诺。
+
+**v5.5.15 起，网关自己的接口也会报整日缺失**：`GET /api/admin/audit/verify` 的响应新增两个字段，术语与 CLI 的 `anchor-missing-day` 同源：
+
+| 字段 | 类型 | 含义 |
+|---|---|---|
+| `missingDays` | array（空为 `[]`） | 锚点记录过、但 `audit/` 目录里没有文件的日期，每项 `{date, anchorSeq}`，按日期升序 |
+| `missing` | bool（仅在被查那天缺失时出现） | 被查日期本身缺失；此时 `intact:false` 且不再报 `brokenAtSeq` |
+
+`intact` 的判定收紧为 `broken==0 && total>0 && !missing`。跨日的缺失只在 `missingDays` 里列出、不改被查日的 `intact`——避免"查今天却被昨天的事干扰"。无锚点文件（5.5.6 之前的库）时 `missingDays` 恒为 `[]`，绝不把老库全员误报。
 
 **但 v5.5.14 起，"整日删除"可以检出了**：只要验签时同时给出 `-anchor` 锚点文件，验签器会发现"锚点记录过这一天、目录里却没有这一天的文件"。换成"另一条合法链"以及时间回拨仍无解，需要把根哈希送出本机（第 7 节末尾的残余风险）。
 
@@ -192,3 +201,12 @@ open tools/audit-verify/audit-verify.html
 |---|---|
 | 目录里漏拷当天文件（只剩另一天的副本） | 检出 `anchor-missing-day`：锚点记录 seq=42，目录无 `audit-2026-12-01.jsonl` |
 | 目录齐全 | 不报缺失（防误伤正常导出） |
+
+### v1.3 新增已验证事实（v5.5.15）
+
+| 验证项 | 结果 |
+|---|---|
+| 真机 `audit/` 完整时调 `/api/admin/audit/verify` | `intact:true`、`missingDays:[]` |
+| 把当天文件移出 `audit/` 再调 | `intact:false`、`missing:true`、`missingDays:[{date,anchorSeq:35}]`，`problem` 写明锚点条数 |
+| 无锚点文件的老库 | `missingDays:[]`，不判缺失 |
+| 目录里零个 `audit-*.jsonl` 时 CLI `-dir` | 退出码 2「无法判定」，不冒充篡改 |
