@@ -633,6 +633,14 @@ var wafPathOverrideHeaders = []string{
 	"X-Original-URL", "X-Rewrite-URL", "X-Original-Host", "X-HTTP-Host-Override",
 }
 
+// v5.5.17：方法覆盖头。跟 X-Original-URL 是同族但更隐蔽——路径不变、方法变了。
+// 下游若认这种头（很多 REST 隧道/Apache+PHP/CakePHP 会），一个 POST 就能变成
+// DELETE/PUT，按方法做的鉴权和审计全被绕过，而日志里看到的还是 POST。
+// 本网关下游不依赖它们，正常客户端也不会发，所以同样是"出现即拒"。
+var wafMethodOverrideHeaders = []string{
+	"X-HTTP-Method", "X-HTTP-Method-Override", "X-Method-Override", "X-Forwarded-Method",
+}
+
 var wafScannedHeaders = []string{
 	"Referer", "Origin", "Forwarded",
 	"X-Forwarded-Host", "X-Forwarded-Server", "X-Forwarded-Prefix", "X-Forwarded-For",
@@ -686,8 +694,15 @@ func wafScannedHeaderList() []string {
 		if seen[c] {
 			continue
 		}
-		for _, po := range wafPathOverrideHeaders { // 路径覆盖头由"出现即拒"接管，不降级成内容扫描
+		// 路径/方法覆盖头由"出现即拒"接管，不降级成内容扫描
+		for _, po := range wafPathOverrideHeaders {
 			if c == po {
+				c = ""
+				break
+			}
+		}
+		for _, mo := range wafMethodOverrideHeaders {
+			if c == mo {
 				c = ""
 				break
 			}
@@ -709,6 +724,11 @@ func wafScanHeaders(r *http.Request) string {
 	for _, h := range wafPathOverrideHeaders {
 		if len(r.Header.Values(h)) > 0 {
 			return "路径覆盖头: " + h
+		}
+	}
+	for _, h := range wafMethodOverrideHeaders {
+		if len(r.Header.Values(h)) > 0 {
+			return "方法覆盖头: " + h
 		}
 	}
 	total := 0

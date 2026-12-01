@@ -8,6 +8,26 @@
 
 ## [Unreleased]
 
+## [v5.5.17] - 2026-12-01
+
+### Security
+- **方法覆盖头一直没进拒绝清单**：v5.5.14 拒了路径覆盖头（`X-Original-URL`/`X-Rewrite-URL`/`X-Original-Host`/`X-HTTP-Host-Override`），但同族的 `X-HTTP-Method-Override` 一直放行。它比路径覆盖更隐蔽：URL 没变、方法变了——下游只要认这种头（REST 隧道、Apache+PHP、CakePHP 这类都认），一个 `POST /api/admin/xxx` 实际会按 `DELETE` 执行，按方法分档的鉴权、限流、审计全部错位，而访问日志里仍写着 POST。
+- 新增 `wafMethodOverrideHeaders`：`X-HTTP-Method`、`X-HTTP-Method-Override`、`X-Method-Override`、`X-Forwarded-Method`，出现即拒（**空值也拒**），拒绝原因写作 `方法覆盖头: <名称>`，接在路径覆盖头判断之后、内容扫描之前。
+- 与 v5.5.16 的 `security.extraWafHeaders` 对齐：配置里写这些名字也会被忽略——它们归"出现即拒"处理，不能被降级成内容扫描。
+- 正常请求零误伤：GET/POST/PUT/DELETE 配浏览器 UA、Referer、Origin、X-Forwarded-For 均放行。
+
+### Docs
+- `docs/SECURITY_BASELINE.md` 输入校验一节补明"改写语义的头出现即拒"两类清单。
+
+### Tests
+- 新增 `waf_method_override_test.go` 3 条：四种方法覆盖头（含空值）逐个必须拒、同族多头发第一个即可、四种正常方法与浏览器头零误伤。
+- 真机复验：`POST /api/stats` 带 `X-HTTP-Method-Override: DELETE` → `{"error":"blocked by WAF: 方法覆盖头: X-HTTP-Method-Override"}`；同路径正常 POST / GET 均 200。
+
+### Research
+- OWASP WSTG `WSTG-CONF-06 Test HTTP Methods`：明确提示"前端只允许 GET/POST、后端却接受 PUT/DELETE"这类方法错位是常见绕过面 https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/06-Test_HTTP_Methods
+- RFC 7231 §4.1 规定方法语义由请求行决定，头字段不得改变方法语义；`X-HTTP-Method-Override` 属约定而非标准，网关不应替下游"翻译"它 https://www.rfc-editor.org/rfc/rfc7231#section-4.1
+
+
 ## [v5.5.16] - 2026-12-01
 
 ### Security
