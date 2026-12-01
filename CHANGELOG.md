@@ -8,6 +8,26 @@
 
 ## [Unreleased]
 
+## [v5.5.18] - 2026-12-01
+
+### Security
+- **JSON 数组是完整免检区**：`wafScanJSONFields` 旧实现只走 `map[string]interface{}`，`[]interface{}` 整棵跳过，顶层数组连 `json.Unmarshal` 进 `map` 都失败直接返回空——`{"filters":[{"q":"' OR 1=1--"}]}` 与 `[{"q":"<script>..."}]` 一路放行。数组是 JSON 里最常见的形状（filters、items、rows、tags），等于给每个走 `fields` 档的端点留了后门。
+- 改为走整棵 JSON 树：对象、数组、数组套数组都递归到底，字段路径写作 `filters[0].q`（数组下标进审计与日志，便于定位）；可疑键的子树整体标记可疑，`{"q":["hello","1 union select 1"]}` 这种"可疑键 + 数组值"也扫。
+- **form 数组型字段名同样漏**：`q[]=' OR 1=1--` 的键名是 `q[]`，与 `wafSuspiciousKey` 里的 `q` 不相等，旧实现直接 `continue`。新增 `wafSuspiciousFieldName`，先削掉尾部 `[]` 再比，`q[]`/`q[][]` 都归到 `q`。
+- **超限从静默放行改 fail-closed**：可疑字段数超过 64、JSON 嵌套超过 32 层，旧实现是 `return ""`（等于放行），现在是 `字段超量: 超过 64 个可疑字段` / `JSON 嵌套过深`。这两种形状正常人不会发，静默放行等于把"塞满 65 个 q 字段"当成绕过手段。
+- 与前面几轮同一主线：v5.5.9~11 修 URL/字段值的窗口截断，v5.5.12 接头，v5.5.17 拒方法覆盖头，这轮补的是"容器形状"——值扫得再全，装在不被遍历的容器里也白扫。
+
+### Docs
+- `docs/SECURITY_BASELINE.md` 输入校验一节补明 JSON 数组递归、form 数组字段名、超量/超深 fail-closed。
+
+### Tests
+- 新增 `waf_json_array_test.go` 5 条：对象套数组 / 顶层数组 / 数组套数组 / 可疑键的数组值必须命中（含字段路径）；`q[]` form 必须命中；三组良性数组零误伤；可疑字段数恰好 64 放过、65 拒绝（JSON 与 form 各一条）；嵌套 40 层拒绝、上限内放过。
+- 真机：`POST /api/search/x` 带 `{"filters":[{"q":"' OR 1=1--"}]}` → `403 blocked by WAF: 字段 filters.[0].q: SQL 注入`；顶层数组 XSS → `字段 [0].q: XSS`；`q[]=` form SQLi → `字段 q[]: SQL 注入`；良性 `{"items":[{"name":"apple","q":"iphone 15"}]}` 放行到路由（404）。
+
+### Research
+- WAFFLED（arXiv 2503.10846）：针对 application/json 等复杂 content-type 的解析差异可产出数百个 WAF 绕过，作者把"嵌套结构"列为独立绕过面 https://arxiv.org/html/2503.10846v3
+- Coraza GHSA-5gj4-9gm7-2fx2（2026-10）：JSON body processor 把嵌套属性拍平成 `ARGS_POST` 变量时不做点号转义，攻击者用 `{"account":{"role":"1' OR '1'='1"},"account.role":"safe"}` 让后者覆盖前者，整份 OWASP CRS 被绕过——说明"WAF 侧没把 JSON 结构完整走一遍"是已被实战利用的缺陷 https://advisories.gitlab.io/golang/github.com/corazawaf/coraza/v3/GHSA-5gj4-9gm7-2fx2/
+
 ## [v5.5.17] - 2026-12-01
 
 ### Security

@@ -363,7 +363,8 @@ var wafSuspiciousKey = map[string]bool{
 const (
 	wafFieldMaxValue      = 8192      // 单个字段值扫描窗口（v5.5.14 起不再截断整值）
 	wafFieldWindowOverlap = 1024      // 相邻窗口重叠字节，覆盖跨窗边界的攻击串
-	wafFieldMaxCount      = 64        // 单请求最多扫多少个可疑字段
+	wafFieldMaxCount      = 64        // 单请求最多扫多少个可疑字段（超出即拒，不再静默放行）
+	wafFieldMaxDepth      = 32        // JSON 嵌套层级上限（超出即拒，递归有界）
 	wafFieldBodyMax       = 256 << 10 // body 超过 256KB 不做字段解析（避免大 JSON 解析开销）
 )
 
@@ -437,14 +438,15 @@ func wafMatchFieldWindow(win string) string {
 }
 
 // wafScanFields 解析 JSON 或 form 编码体，只扫可疑键字符串值。
-// 解析失败/非结构化/超限 → 返回空（不阻断），由调用方的严格档兜底。
+// 解析失败/非结构化 → 返回空（不阻断），由调用方的严格档兜底。
+// 超量、嵌套过深 → 返回明确原因（fail-closed）：这些形状只可能是扫描器或攻击者。
 func wafScanFields(b []byte, contentType string) string {
 	if len(b) == 0 || len(b) > wafFieldBodyMax {
 		return ""
 	}
 	ct := strings.ToLower(contentType)
 	switch {
-	case strings.Contains(ct, "application/json") || (len(b) > 0 && b[0] == '{'):
+	case strings.Contains(ct, "application/json") || (len(b) > 0 && (b[0] == '{' || b[0] == '[')):
 		return wafScanJSONFields(b)
 	case strings.Contains(ct, "application/x-www-form-urlencoded"):
 		return wafScanFormFields(string(b))
@@ -453,36 +455,59 @@ func wafScanFields(b []byte, contentType string) string {
 	}
 }
 
+// wafSuspiciousFieldName form 编码里数组型字段名会带 "[]"（q[]=），
+// 名字后缀不影响后端的解读，所以判断可疑键时先削掉 [] 再比。
+func wafSuspiciousFieldName(k string) bool {
+	name := strings.ToLower(k)
+	for strings.HasSuffix(name, "[]") {
+		name = strings.TrimSuffix(name, "[]")
+	}
+	return name != "" && wafSuspiciousKey[name]
+}
+
+// wafScanJSONFields 走整棵 JSON 树。
+// v5.5.18：旧实现只走 map[string]interface{}，数组一律跳过——
+// {"filters":[{"q":"' OR 1=1--"}]} 与顶层数组 [{"q":"..."}] 是完整免检区；
+// 层级与可疑字段数超限时旧实现静默 return ""（等于放行），这里改为明确拒绝。
 func wafScanJSONFields(b []byte) string {
-	var m map[string]interface{}
-	if json.Unmarshal(b, &m) != nil {
+	var root interface{}
+	if err := json.Unmarshal(b, &root); err != nil {
 		return ""
 	}
 	count := 0
-	var walk func(prefix string, mp map[string]interface{}) string
-	walk = func(prefix string, mp map[string]interface{}) string {
-		for k, v := range mp {
-			key := strings.ToLower(k)
-			switch val := v.(type) {
-			case string:
-				if wafSuspiciousKey[key] {
-					if count >= wafFieldMaxCount {
-						return ""
-					}
-					count++
-					if hit := wafMatchFieldValue(val); hit != "" {
-						return "字段 " + prefix + k + ": " + hit
-					}
-				}
-			case map[string]interface{}:
-				if hit := walk(prefix+k+".", val); hit != "" {
+	var walk func(v interface{}, prefix string, depth int, sus bool) string
+	walk = func(v interface{}, prefix string, depth int, sus bool) string {
+		if depth > wafFieldMaxDepth {
+			return "JSON 嵌套过深"
+		}
+		switch val := v.(type) {
+		case map[string]interface{}:
+			for k, sub := range val {
+				if hit := walk(sub, prefix+k+".", depth+1, sus || wafSuspiciousFieldName(k)); hit != "" {
 					return hit
 				}
+			}
+		case []interface{}:
+			for i, sub := range val {
+				if hit := walk(sub, prefix+"["+strconv.Itoa(i)+"].", depth+1, sus); hit != "" {
+					return hit
+				}
+			}
+		case string:
+			if !sus {
+				return ""
+			}
+			count++
+			if count > wafFieldMaxCount {
+				return "字段超量: 超过 64 个可疑字段"
+			}
+			if hit := wafMatchFieldValue(val); hit != "" {
+				return "字段 " + strings.TrimSuffix(prefix, ".") + ": " + hit
 			}
 		}
 		return ""
 	}
-	return walk("", m)
+	return walk(root, "", 0, false)
 }
 
 func wafScanFormFields(s string) string {
@@ -492,14 +517,14 @@ func wafScanFormFields(s string) string {
 	}
 	count := 0
 	for k, vs := range vals {
-		if !wafSuspiciousKey[strings.ToLower(k)] {
+		if !wafSuspiciousFieldName(k) {
 			continue
 		}
 		for _, v := range vs {
-			if count >= wafFieldMaxCount {
-				return ""
-			}
 			count++
+			if count > wafFieldMaxCount {
+				return "字段超量: 超过 64 个可疑字段"
+			}
 			if hit := wafMatchFieldValue(v); hit != "" {
 				return "字段 " + k + ": " + hit
 			}
