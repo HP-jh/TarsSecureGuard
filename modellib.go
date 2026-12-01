@@ -25,6 +25,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 )
@@ -223,16 +225,87 @@ func catalogTraitLocal(model string) []string {
 // localProviderLive 本地服务是否真在跑：只探测有固定本地端口的 ollama / lmstudio；
 // 其余本地协议（vllm/llamacpp/localai…）端点可配置，无法在不发请求的情况下判定，
 // 一律按"未就绪"处理——宁可标未就绪，也不假装可用。
+//
+// v5.5.20 修复上一轮自己引入的可靠性缺口：探测走的是 models.go 的 http.Get，
+// 没有超时也没有缓存，于是每个 /model-catalog、/model-recommend、/agent/plan
+// 请求都会对 localhost 发一次"可以无限等待"的请示。本机某个端口被防火墙丢弃
+// （DROP 而不是 RST）时，管理面就跟着卡住。现在：600ms 超时 + 30s 结果缓存，
+// 一次请求最多探两个端口，且失败也会被缓存，不再每次重试。
 func localProviderLive(pid string) bool {
+	localProbeMu.Lock()
+	e, cached := localProbeCache[pid]
+	localProbeMu.Unlock()
+	if cached && localProbeNow().Sub(e.at) < localProbeTTL {
+		return e.ok
+	}
+	// 不可探测的协议在结构上就不发请求：不依赖探测函数内部的 default 分支
+	if !probeableLocal(pid) {
+		localProbeMu.Lock()
+		localProbeCache[pid] = localProbeEntry{ok: false, at: localProbeNow()}
+		localProbeMu.Unlock()
+		return false
+	}
+	live := probeLocalProviderFn(pid)
+	localProbeMu.Lock()
+	localProbeCache[pid] = localProbeEntry{ok: live, at: localProbeNow()}
+	localProbeMu.Unlock()
+	return live
+}
+
+// probeableLocal 有固定本地端口、可安全探测的协议白名单。
+func probeableLocal(pid string) bool {
+	return pid == "ollama" || pid == "lmstudio"
+}
+
+// probeLocalProvider 真正发探测请求（有超时）。
+func probeLocalProvider(pid string) bool {
 	switch pid {
 	case "ollama":
-		return ollamaReachable()
+		return httpReachable(ollamaBase+"/api/tags", localProbeTimeout)
 	case "lmstudio":
-		return lmsReachable()
+		return httpReachable(lmStudioBase+"/v1/models", localProbeTimeout)
 	default:
 		return false
 	}
 }
+
+// httpReachable 带超时的可达性探测。超时/错误都当"不可达"，不 panic、不记日志。
+func httpReachable(url string, timeout time.Duration) bool {
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Get(url)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == 200
+}
+
+// resetLocalProbeCache 测试用：清空探测缓存。
+func resetLocalProbeCache() {
+	localProbeMu.Lock()
+	localProbeCache = map[string]localProbeEntry{}
+	localProbeMu.Unlock()
+}
+
+// 本地探测参数：超时上限与结果缓存时长。缓存的意义是"一次请求别把 60 个模型
+// 各探一遍"，也避免管理面被一个不响应的本地端口拖住。
+const (
+	localProbeTimeout = 600 * time.Millisecond
+	localProbeTTL     = 30 * time.Second
+)
+
+type localProbeEntry struct {
+	ok bool
+	at time.Time
+}
+
+var (
+	localProbeMu    sync.Mutex
+	localProbeCache = map[string]localProbeEntry{}
+	// 下面两个 var 只为测试可替换，生产路径就是真实时间与真实探测。
+	localProbeNow        = time.Now
+	probeLocalProviderFn = probeLocalProvider
+)
 
 // registryOrder 注册表顺序（未加载时为空，调用方须先 ensureProviderRegistry）。
 func registryOrder() []string {

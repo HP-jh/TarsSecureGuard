@@ -8,6 +8,18 @@
 
 ## [Unreleased]
 
+## [v5.5.20] - 2026-12-02
+
+### Fixed
+- **上一轮引入的本地探测没有超时、也没有缓存**：v5.5.19 让"本地 ollama/lmstudio 就绪"改成真探测，但复用的是 `models.go` 里的 `http.Get`——没有 `Timeout`，也没有结果复用。于是每个 `/api/admin/v38/model-catalog`、`/model-recommend`、`/agent/plan` 请求都会对 localhost 发一次**可无限等待**的请求；本机某端口被防火墙 DROP（而非 RST）时，管理面就跟着卡住。一次 catalog 构建里每个本地 provider 还会各探一次。
+- 现在：探测走独立 `http.Client{Timeout: 600ms}`，结果按 provider 缓存 30 秒（失败也缓存，避免反复重试），并前置 `probeableLocal` 白名单——只有 ollama / lmstudio 这类有固定本地端口的协议才发请求，其余本地协议（vllm/llamacpp/localai/tgi/xinference/mlc-llm）在结构上就不发请求、直接判未就绪。
+
+### Tests
+- 新增 `modellib_probe_test.go` 4 条：慢服务（120ms）在 20ms 超时下判不可达且等待被截断到 100ms 内、200 判可达、503 判不可达；TTL 内只探一次、过期后重探（用可替换时钟与探测函数，不依赖真实网络）；不可探测协议零请求；连续两次 `modelCatalog()` 探测次数不增长（第二次吃缓存）。
+- 真机：同一实例连续三次 `model-catalog?persona=developer&limit=3` → `8.3ms / 1.5ms / 1.6ms`（首次探两个本地端口，后两次命中 30s 缓存）。
+
+### Docs
+- `docs/MODEL_LIBRARY.md` 诚实边界补明探测参数（600ms 超时 / 30s 缓存 / 白名单）与"为什么不能无超时探 localhost"。
 ## [v5.5.19] - 2026-12-01
 
 ### Added

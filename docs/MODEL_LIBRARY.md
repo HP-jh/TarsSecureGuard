@@ -83,7 +83,8 @@
 
 - 上下文长度是近似值（gpt-4o 128k、gpt-4.1 1M、deepseek 131k…），以厂商文档为准。
 - 未收录模型不编造侧重：从能力标签推导，`notes` 写明"未收录侧重"。
-- 本地服务只有 ollama / lmstudio 会真探测；`vllm`/`llamacpp`/`localai` 等可配置端点的协议无法在不发请求的前提下判定，标未就绪。
+- 本地服务只有 ollama / lmstudio 会真探测，且探测**有界**：600ms 超时、结果缓存 30 秒（失败也缓存）。`vllm`/`llamacpp`/`localai`/`tgi`/`xinference`/`mlc-llm` 等可配置端点的协议在结构上就不发探测请求，直接标未就绪。
+- 为什么不无超时探 localhost：端口被防火墙 DROP（而不是 RST）时，`http.Get` 会一直等，把管理面接口一起拖住；缓存则是为了避免一次 catalog 构建把每个本地 provider 各探一遍、每次请求再探一遍。
 - 排序分数只用于相对排序，不对模型做绝对优劣承诺。
 
 ## 下一轮候选
