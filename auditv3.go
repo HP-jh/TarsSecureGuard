@@ -28,11 +28,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -163,14 +165,87 @@ func auditV3Checkpoint(day string, seq int, root string) {
 	f.Write(append(b, '\n'))
 }
 
+const (
+	// auditAnchorTailWindow 首次尾读窗口。一条锚点行约 200-300 字节，8KB 能覆盖
+	// 几十行；文件比它短时一次整读，等价于旧行为。
+	auditAnchorTailWindow = 8 << 10
+	// auditAnchorTailMax 尾读窗口上限。窗口涨到 1MB 还解析不出有效行（异常超长行 /
+	// 乱码），退回全量扫，只求正确。
+	auditAnchorTailMax = 1 << 20
+)
+
+// auditAnchorTailBytes 累计尾读实际读到的字节数。只给测试断言"没有全量扫文件"用，
+// 生产路径只是一次原子加。
+var auditAnchorTailBytes atomic.Int64
+
+// auditAnchorLineFromTail 在尾读窗口里找最后一条可解析锚点（要求 mac 非空，与旧实现一致）。
+// truncated 表示窗口首段是被切断的半行，必须丢弃。
+func auditAnchorLineFromTail(buf []byte, truncated bool) (auditAnchorLine, bool) {
+	lines := strings.Split(string(buf), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if truncated && i == 0 {
+			break
+		}
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
+		}
+		var l auditAnchorLine
+		if json.Unmarshal([]byte(line), &l) == nil && l.Mac != "" {
+			return l, true
+		}
+	}
+	return auditAnchorLine{}, false
+}
+
 // auditAnchorLastLocked 读末条锚点（调用方持 auditAnchorMu）。
+//
+// v5.5.21：旧实现每次审计写入都用 bufio.Scanner 把整个锚点文件从头扫到尾。
+// 锚点每写一条审计就追一行，于是总成本是 O(n²)——审计到百万条时，每次写都要
+// 扫几十到几百 MB。现在改成读文件尾部窗口，命中就返回，退化为 O(1) 读取。
 func auditAnchorLastLocked() (auditAnchorLine, bool) {
-	var last auditAnchorLine
 	f, err := os.Open(auditAnchorPath())
 	if err != nil {
-		return last, false
+		return auditAnchorLine{}, false
 	}
 	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || st.Size() <= 0 {
+		return auditAnchorLine{}, false
+	}
+	size := st.Size()
+	win := int64(auditAnchorTailWindow)
+	for {
+		start := size - win
+		if start < 0 {
+			start = 0
+		}
+		buf := make([]byte, size-start)
+		n, rerr := f.ReadAt(buf, start)
+		if rerr != nil && rerr != io.EOF {
+			return auditAnchorLine{}, false
+		}
+		buf = buf[:n]
+		auditAnchorTailBytes.Add(int64(n))
+		if l, ok := auditAnchorLineFromTail(buf, start > 0); ok {
+			return l, true
+		}
+		if start == 0 {
+			return auditAnchorLine{}, false
+		}
+		if win >= auditAnchorTailMax {
+			return auditAnchorScanLast(f)
+		}
+		win *= 4
+	}
+}
+
+// auditAnchorScanLast 是尾读的兜底：全量扫描取末条（v5.5.20 及之前的实现）。
+func auditAnchorScanLast(f *os.File) (auditAnchorLine, bool) {
+	var last auditAnchorLine
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return last, false
+	}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	for sc.Scan() {
