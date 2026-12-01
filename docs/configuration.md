@@ -72,6 +72,7 @@
 | `maxBodyBytes` | int | 5242880 | 请求体上限 (5MB) |
 | `rateLimitWindow` | int | 10 | 限速窗口 (秒) |
 | `rateLimitMax` | int | 120 | 窗口内最大请求数 |
+| `security.extraWafHeaders` | []string | 空 | v5.5.16：给受关注请求头清单**追加**要扫的头名（如反代自造的 `X-Real-IP`、`X-Client-Info`）。只增不减——默认清单（Referer/Origin/Forwarded/X-Forwarded-*）不可被配置移除；名字按 RFC 7230 token 校验并规范化，非法名/重复名/路径覆盖头自动忽略，上限 32 个。 |
 
 ## v32Config 字段
 

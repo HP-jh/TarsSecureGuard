@@ -73,6 +73,9 @@ type Config struct {
 		RustGuardShadow  *bool             `json:"rustGuardShadow,omitempty"` // v5.5 P2-R1：Rust 守卫 sidecar 影子对拍（nil=关）
 		Profile          string            `json:"profile,omitempty"`
 		ProfileOverrides map[string]string `json:"profileOverrides,omitempty"`
+		// v5.5.16：自定义反代头增补扫描清单（不动默认清单，只增不减）。
+		// 面向"反代自己造了一条头、但要把它当不可信输入审"的部署（如 X-Real-IP、X-Client-Info）。
+		ExtraWAFHeaders []string `json:"extraWafHeaders,omitempty"`
 	} `json:"security"`
 	Users   []User     `json:"users"`   // 多用户 RBAC（空则回退单管理员模式）
 	Tenants TenantsCfg `json:"tenants"` // v3.0.4 多租户配置（user/group/role 三层，见 tenant.go）

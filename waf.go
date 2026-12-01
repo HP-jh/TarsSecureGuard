@@ -14,6 +14,7 @@ import (
 	"html"
 	"io"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -637,6 +638,72 @@ var wafScannedHeaders = []string{
 	"X-Forwarded-Host", "X-Forwarded-Server", "X-Forwarded-Prefix", "X-Forwarded-For",
 }
 
+// v5.5.16：反代自定义头增补。默认清单不删不改，配置只能往上加——这样"默认更严"
+// 这条不变量不被配置回退，也让各家的私有头（X-Real-IP / X-Client-Info 之类）能进同一条
+// 扫描管线，而不是被运维绕过 WAF 直接信任。
+const wafMaxExtraHeaders = 32
+
+// wafHeaderNameOK 判断是否符合 RFC 7230 的 token 字符集（头名只能是 token）。
+func wafHeaderNameOK(h string) bool {
+	if h == "" || len(h) > 64 {
+		return false
+	}
+	for i := 0; i < len(h); i++ {
+		b := h[i]
+		if b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' {
+			continue
+		}
+		switch b {
+		case '!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~':
+			continue
+		}
+		return false
+	}
+	return true
+}
+
+// wafScannedHeaderList 返回"静态清单 + 配置增补"合并后的受关注头（已规范化去重）。
+func wafScannedHeaderList() []string {
+	list := make([]string, 0, len(wafScannedHeaders)+wafMaxExtraHeaders)
+	list = append(list, wafScannedHeaders...)
+	cfgMu.RLock()
+	extra := cfg.Security.ExtraWAFHeaders
+	cfgMu.RUnlock()
+	if len(extra) == 0 {
+		return list
+	}
+	seen := make(map[string]bool, len(list))
+	for _, h := range list {
+		seen[h] = true
+	}
+	for _, h := range extra {
+		// 注意：textproto.CanonicalMIMEHeaderKey 遇到非法字节时"原样返回"而不是返回空串
+		// （Go 的实现如此），所以必须自己判一遍 token 字符，否则 "  " 会混进清单。
+		if !wafHeaderNameOK(h) {
+			continue
+		}
+		c := textproto.CanonicalMIMEHeaderKey(h)
+		if seen[c] {
+			continue
+		}
+		for _, po := range wafPathOverrideHeaders { // 路径覆盖头由"出现即拒"接管，不降级成内容扫描
+			if c == po {
+				c = ""
+				break
+			}
+		}
+		if c == "" {
+			continue
+		}
+		seen[c] = true
+		list = append(list, c)
+		if len(list) >= len(wafScannedHeaders)+wafMaxExtraHeaders {
+			break
+		}
+	}
+	return list
+}
+
 // wafScanHeaders 扫描受关注请求头的内容；返回命中原因或空串。
 func wafScanHeaders(r *http.Request) string {
 	for _, h := range wafPathOverrideHeaders {
@@ -645,7 +712,7 @@ func wafScanHeaders(r *http.Request) string {
 		}
 	}
 	total := 0
-	for _, h := range wafScannedHeaders {
+	for _, h := range wafScannedHeaderList() {
 		for _, v := range r.Header.Values(h) {
 			if v == "" {
 				continue

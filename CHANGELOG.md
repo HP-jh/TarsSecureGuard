@@ -8,6 +8,26 @@
 
 ## [Unreleased]
 
+## [v5.5.16] - 2026-12-01
+
+### Security
+- **反代自造的头一直是"免检区"**：v5.5.14 的请求头扫描清单写死在代码里（Referer / Origin / Forwarded / X-Forwarded-*）。真实部署里反代常额外加 `X-Real-IP`、`X-Client-Info` 这类私有头，网关默认不扫；运维要审它，只能改代码或者绕过 WAF 直接信任——两条路都不该走。
+- 新增 `security.extraWafHeaders`：给清单**追加**要扫的头，走同一套 `wafMatchURL` 规则与同一份预算（单值 16KB、合计 64KB，超了 fail-closed）。
+- **只加不减**：默认清单在代码里，配置没有删除入口；路径覆盖头（`X-Original-URL` 等）在配置里写了也会被忽略——它们由"出现即拒"接管，不能降级成内容扫描。
+- 头名按 RFC 7230 token 字符集校验后规范化去重，上限 32 个。注意 Go 的 `textproto.CanonicalMIMEHeaderKey` 遇非法字节是"原样返回"而非返回空串，所以单独写了校验函数，否则 `"  "` 这类名字会混进清单。
+
+### Docs
+- `docs/configuration.md` 补 `security.extraWafHeaders` 一行（默认空、只增不减、上限与校验规则）。
+
+### Tests
+- 新增 `waf_extra_header_test.go` 4 条：默认清单不可被挤掉、小写/带空白/非法名/路径覆盖头被过滤且去重、增补头里的 SQLi 必命中、未配置时未知头不扫（不误伤）。
+- 真机复验：`config.json` 写入 `["x-client-info","X-Real-IP","bad header","X-Original-URL"]` 重启后，带 `X-Client-Info: 1' UNION SELECT password FROM users` 的请求 → `{"error":"blocked by WAF: 请求头 X-Client-Info: SQL 注入"}`；同头良性值 `mobile/ios` 正常放行（404 路由未命中，非拦截）。
+
+### Research
+- RFC 7230 §3.2.6 规定头名只能是 token 字符，且字段名大小写不敏感——这正是"规范化 + 字符集校验"的依据 https://www.rfc-editor.org/rfc/rfc7230#section-3.2.6
+- OWASP WSTG《Test HTTP Methods / Bypassing Authorization Schema》把"反代追加头"列为信任边界混淆点，前端不应默认信任这些头 https://owasp.org/www-project-web-security-testing-guide/
+
+
 ## [v5.5.15] - 2026-12-01
 
 ### Security
