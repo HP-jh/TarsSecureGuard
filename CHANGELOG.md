@@ -8,6 +8,19 @@
 
 ## [Unreleased]
 
+## [v5.5.22] - 2026-12-02
+
+### Performance
+- **一次 `/api/admin/audit/verify` 会把锚点文件从头扫三遍**：`auditV2Verify` 里的 `auditV3CheckAnchor` → `auditV3AnchorLast` 一遍，`handleAuditVerify` 再 `auditV3AnchorLast` 一遍，`auditV3MissingDays` → `auditAnchorDaysOf` 第三遍。锚点每写一条审计追一行，于是验签成本随审计量线性涨，而且第一遍还持着 `auditAnchorMu`，扫描期间审计写入被挡。5MB / 5 万条夹具上三遍合计 231ms。
+- 新增 `auditanchorindex.go`：把三处需求合并成一份索引（每日最大 seq + 每日最后一条锚点），并利用"锚点文件只追加"做**增量读**——文件没变就 0 字节，追加了就只读新增尾部。同夹具：冷启动 80ms（只扫一遍），热读 14µs。
+- 边界：只消费以 `\n` 结尾的完整行，末尾半行不计入已消费偏移、下次续读（进程写一半被杀也不会把下一行拼错）；单行超过 2MB 判垃圾行丢弃；文件变小（回滚/替换）整份重扫；返回给调用方的是副本，避免锁外读到被下一次增量改动的 map。
+
+### Tests
+- 新增 `audit_anchor_index_test.go` 4 条：多日交错写入的"每日最大 seq / 每日末条"与 `auditV3MissingDays` 一致；5 万条夹具下首次整扫、未变 0 字节、追加 2 条只读新增、三个读取入口合计 ≤8KB；半行不被消费、补完后正确解析；文件被换成更短版本时旧日数据必须清掉。
+
+### Notes
+- 语义未变：仍是"锚点文件里该日最后出现的一条 + 该日最大 seq"，`auditV3CheckAnchor` 的截断/重算判定逻辑一字未动。
+- 锚点文件本身仍无界增长（写多少没动，压缩仍留作候选）。
 ## [v5.5.21] - 2026-12-02
 
 ### Performance

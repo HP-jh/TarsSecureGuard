@@ -262,56 +262,30 @@ func auditAnchorScanLast(f *os.File) (auditAnchorLine, bool) {
 }
 
 // auditV3AnchorLast 返回指定日期的最后一条锚点。
+// v5.5.22：走增量索引（auditanchorindex.go），不再每次全量扫锚点文件。
 func auditV3AnchorLast(day string) (auditAnchorLine, bool) {
 	auditAnchorMu.Lock()
 	defer auditAnchorMu.Unlock()
-	var last auditAnchorLine
-	f, err := os.Open(auditAnchorPath())
-	if err != nil {
-		return last, false
+	_, last, ok := auditAnchorSnapshot()
+	if !ok {
+		return auditAnchorLine{}, false
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	found := false
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		var l auditAnchorLine
-		if json.Unmarshal([]byte(line), &l) == nil && l.Day == day {
-			last, found = l, true
-		}
-	}
-	return last, found
+	l, found := last[day]
+	return l, found
 }
 
 // auditAnchorDaysOf 扫锚点文件，按日期保留该日最大的 seq。
 // 返回 nil 表示锚点文件不存在（5.5.6 之前的库）；空 map 表示文件在但没有有效行。
+// v5.5.22：现行路径走增量索引，其余路径（测试夹具/任意文件）走全量扫。
 func auditAnchorDaysOf(path string) map[string]int {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil
+	if path == auditAnchorPath() {
+		days, _, ok := auditAnchorSnapshot()
+		if !ok {
+			return nil
+		}
+		return days
 	}
-	defer f.Close()
-	days := map[string]int{}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 1024*1024)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		var l auditAnchorLine
-		if json.Unmarshal([]byte(line), &l) != nil || l.Day == "" {
-			continue
-		}
-		if l.Seq > days[l.Day] {
-			days[l.Day] = l.Seq
-		}
-	}
-	return days
+	return auditAnchorDaysOfRaw(path)
 }
 
 // auditMissingDay 锚点说有、审计目录里没有的一天（v5.5.15）。
