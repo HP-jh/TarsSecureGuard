@@ -8,6 +8,25 @@
 
 ## [Unreleased]
 
+## [v5.5.14] - 2026-12-01
+
+### Security
+- **整日审计文件被删掉，此前没有任何一方能发现**：审计链是分日的，每天从 genesis 重新起链，删掉一整天不会让任何一天断链——这是 `docs/AUDIT_CHAIN_SPEC.md` 第 1 节明确写下的"规范不覆盖"项。锚点文件（`state/audit-anchor.jsonl`）从 v5.5.6 起就记录了每天的 `day/seq/root`，但验签器一直没拿它查"这一天本来存在"。
+- 验签 CLI 在 `-dir` + `-anchor` 模式下新增整日比对：锚点里有某天、目录里没有 `audit-<那天>.jsonl` → 报 `anchor-missing-day`（附锚点已知条数），退出码 1。
+- 误伤边界：只在目录模式启用（单文件模式不看别的日期）；目录里齐全就什么都不报——防把正常导出判成缺失。
+
+### Docs
+- `docs/AUDIT_CHAIN_SPEC.md` 升 **v1.2**：把"整日删除"从"不覆盖"改成"有锚点即可检出"，锚点判定表加一行，补两条已验证事实；仍如实写明"换成另一条合法链 / 时间回拨"依旧无解。
+
+### Tests
+- `cmd/tsg-audit-verify/main_test.go` 新增 2 条：锚点两天、目录只留一天 → 必报 `anchor-missing-day` 且带上锚点 seq=5；目录齐全 → 零缺失（防误伤）。累计 13 条。
+- 真机复验：40 条真实 HMAC 审计 + 真锚点 → `INTACT`；把当天文件改名成另一天的副本后 `-dir` 扫描 → `TAMPERED 2026-12-01 entries=0 [anchor-missing-day] 锚点记录该日至少写了 42 条审计`。
+
+### Research
+- NIST SP 800-92《Guide to Computer Security Log Management》：日志基础设施的存储环节必须做完整性检查，且要防"故意删除/篡改以掩盖痕迹"——删掉整段日志正是它点名的高频手法 https://nvlpubs.nist.gov/nistpubs/legacy/sp/nistspecialpublication800-92.pdf
+- RFC 5848《Signed Syslog Messages》：把日志检查点签名后送出产生设备，才能在设备被控后仍证明"这段日志存在过"，即本规范第 7 节末尾仍未完成的那一步 https://www.rfc-editor.org/rfc/rfc5848
+
+
 ## [v5.5.13] - 2026-12-01
 
 ### Fixed

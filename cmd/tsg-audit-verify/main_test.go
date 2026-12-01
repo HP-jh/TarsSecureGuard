@@ -2,7 +2,7 @@ package main
 
 // main_test.go 独立验签器的回归测试。
 //
-// 起因（v5.5.6 留下的回归，v5.5.13 修）：网关给审计条目加了第 12 个字段 alg，
+// 起因（v5.5.6 留下的回归，v5.5.14 修）：网关给审计条目加了第 12 个字段 alg，
 // 本 CLI 的结构体没跟上，规范形少了 `,"alg":"hmac-sha256"`，于是网关自验
 // intact=true 的同一条链，CLI 逐行报"非规范形 + hash 不匹配"，把好日志判成篡改。
 // 下面第一条用例就是钉这个根因：含 alg 的行必须能算回同一个 hash。
@@ -256,5 +256,49 @@ func TestAuditVerifyCLIAnchorMacFormula(t *testing.T) {
 	want := hex.EncodeToString(m.Sum(nil))
 	if got := anchorMac(key, l); got != want {
 		t.Fatalf("锚点 MAC 公式不一致：got=%s want=%s", got, want)
+	}
+}
+
+// 整日文件被删：分日链不会断链，只有锚点知道"这一天本来有"。
+func TestAuditVerifyCLIMissingDayDetected(t *testing.T) {
+	dir := t.TempDir()
+	key := bytes.Repeat([]byte{12}, 32)
+	f := filepath.Join(dir, "audit-"+testDay+".jsonl")
+	head := writeChain(t, f, key, []string{"a", "b"})
+	ap := filepath.Join(dir, "audit-anchor.jsonl")
+
+	// 锚点里写两天：今天 2 条、昨天 5 条；目录里只留今天。
+	l1 := anchorLine{Day: testDay, Seq: 2, Root: head, At: "2026-12-01T10:00:00Z"}
+	l1.Mac = anchorMac(key, l1)
+	l2 := anchorLine{Day: "2026-11-30", Seq: 5, Root: "cafe", At: "2026-11-30T23:00:00Z", Prev: l1.Mac}
+	l2.Mac = anchorMac(key, l2)
+	body := fullLineOfAnchor(t, l2) + "\n" + fullLineOfAnchor(t, l1) + "\n"
+	if err := os.WriteFile(ap, []byte(body), 0600); err != nil {
+		t.Fatalf("写锚点失败: %v", err)
+	}
+
+	miss := missingDayResults(ap, map[string]bool{testDay: true})
+	if len(miss) != 1 || miss[0].Day != "2026-11-30" || miss[0].Anchor != "missing" {
+		t.Fatalf("整日缺失未检出：%+v", miss)
+	}
+	if !hasKind(miss[0], "anchor-missing-day") {
+		t.Fatalf("缺失项 kind 不对：%+v", miss[0].Findings)
+	}
+	if miss[0].Findings[0].Seq != 5 {
+		t.Fatalf("缺失项应报锚点已知条数 5，实际 %d", miss[0].Findings[0].Seq)
+	}
+}
+
+// 目录齐全时不能凭空报缺失（防误伤正常导出）。
+func TestAuditVerifyCLINoMissingDayWhenComplete(t *testing.T) {
+	dir := t.TempDir()
+	key := bytes.Repeat([]byte{13}, 32)
+	f := filepath.Join(dir, "audit-"+testDay+".jsonl")
+	head := writeChain(t, f, key, []string{"a"})
+	ap := filepath.Join(dir, "audit-anchor.jsonl")
+	writeAnchors(t, ap, key, testDay, 1, head)
+
+	if miss := missingDayResults(ap, map[string]bool{testDay: true}); len(miss) != 0 {
+		t.Fatalf("齐全却报缺失：%+v", miss)
 	}
 }

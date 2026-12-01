@@ -330,6 +330,64 @@ func applyAnchor(res *dayResult, day, path string, key []byte) {
 	}
 }
 
+// anchorDays 汇总锚点文件里出现过的日期：每个日期保留最后一条锚点。
+// 用途：锚点知道"这一天被写过多少次"，因此能发现"整日文件被删掉"——这是纯哈希链
+// 永远看不出来的盲区（链是分日的，删掉一天不会让任何一天断链）。
+func anchorDays(path string) (map[string]anchorLine, int, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	days := map[string]anchorLine{}
+	n := 0
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 64*1024), 1024*1024)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var l anchorLine
+		if json.Unmarshal([]byte(line), &l) != nil {
+			continue
+		}
+		n++
+		if l.Day != "" {
+			days[l.Day] = l
+		}
+	}
+	return days, n, sc.Err()
+}
+
+// missingDayResults 找出"锚点里有、目录里没有"的日期。
+func missingDayResults(anchorPath string, present map[string]bool) []dayResult {
+	days, _, err := anchorDays(anchorPath)
+	if err != nil {
+		return nil
+	}
+	var out []dayResult
+	for day, l := range days {
+		if present[day] {
+			continue
+		}
+		out = append(out, dayResult{
+			Day:    day,
+			File:   "(缺失)",
+			OK:     false,
+			Anchor: "missing",
+			Findings: []finding{{
+				Kind: "anchor-missing-day",
+				Seq:  l.Seq,
+				Detail: fmt.Sprintf("锚点记录该日至少写了 %d 条审计，但目录里没有 audit-%s.jsonl"+
+					"（整日文件被删除，或拷贝时漏了这一天的文件）", l.Seq, day),
+			}},
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Day < out[j].Day })
+	return out
+}
+
 var stdout = bufio.NewWriter(os.Stdout)
 
 // say 统一 stdout 输出。刻意用 Fprintf：仓库门禁把生产代码里的 fmt 打印系列
@@ -401,7 +459,19 @@ func main() {
 	}
 
 	results := make([]dayResult, 0, len(targets))
-	bad, needKey := 0, 0
+	missing := 0
+	if *anchorPath != "" && *dir != "" {
+		present := map[string]bool{}
+		for _, t := range targets {
+			present[t.day] = true
+		}
+		for _, m := range missingDayResults(*anchorPath, present) {
+			results = append(results, m)
+			missing++
+		}
+	}
+
+	bad, needKey := missing, 0
 	for _, t := range targets {
 		r := verifyFile(t.path, t.day, *anchorPath, key)
 		results = append(results, r)
