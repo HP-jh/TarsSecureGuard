@@ -8,6 +8,23 @@
 
 ## [Unreleased]
 
+## [v5.5.23] - 2026-12-02
+
+### Fixed
+- **多步 shell 计划在结构上跑不完**：能力令牌绑定的是 用户+角色+命令+意图，一个令牌只可能对上一条 shell 命令；而 `/api/agent/plan/run` 只收一个 `cap_token`，并把它透传给计划里的每一步。于是两步以上含 shell 的计划，第二步必然被 `capVerify` 判"令牌与本次调用不匹配"，报错还落在执行阶段，看起来像闸门故障。按 NIST SP 800-207 的口径（每个操作都要单独授权，而不是一次授权覆盖整段会话），计划级复用令牌本身就是错的。
+- 现在：`Runner` 增加 `Tokens map[step_id]token`，执行时逐步取令牌；未单列的步骤回落到请求里的 `cap_token`（单步计划与旧调用方行为不变）。
+- 缺令牌 fail-closed：闸门已过但该步没有令牌时，这一步直接判失败（`layer=cap_token`、计入 `denied`、落审计 `AGENT_PLAN_STEP_NOTOKEN`），不再把空令牌递给执行器让错误信息变含糊；空白串不算令牌。
+- 写错键不许静默忽略：`cap_tokens` 的键必须指向计划里真实存在的 shell 步，否则 400 并点名出错键；条目数也按 `MaxSteps` 封顶。
+- 计划生成接口新增 `tokensRequired`（需令牌的 shell 步 ID 清单），两步以上再给 `tokensHint`，让人在申请令牌前就知道要申请几个。
+
+### Tests
+- 新增 `internal/agent/step_tokens_test.go` 3 条：按 step_id 路由（两步各拿自己的令牌）、未单列回落默认令牌、缺令牌时不调用执行器且 `layer=cap_token`/`denied=1`。
+- 新增根包 2 条：`cap_tokens` 指向非 shell 步回 400 且点名该键；两步 shell 计划的响应带齐 `tokensRequired=[s1,s2]` 与 `cap_tokens` 提示。
+
+### Notes
+- 令牌签发侧未动：仍然一命令一令牌、单次使用、按角色信任级签发；本次只改"计划执行时怎么把令牌送到正确的步骤"。
+- 引用：NIST SP 800-207《Zero Trust Architecture》——访问按每个操作授权、最小权限；NIST CSWP 20 明确"理想零信任里每个唯一操作在执行前都要认证与授权"。
+
 ## [v5.5.22] - 2026-12-02
 
 ### Performance

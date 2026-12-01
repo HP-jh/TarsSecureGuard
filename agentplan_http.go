@@ -200,10 +200,12 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	// 给每一步标出"当前角色要过第几层信任级"，让人在跑之前就能看见代价。
 	requires := map[string]string{}
+	shellIDs := make([]string, 0, len(p.Steps))
 	for _, s := range p.Steps {
 		if s.Kind != agent.KindShell {
 			continue
 		}
+		shellIDs = append(shellIDs, s.ID)
 		if agentShell == nil {
 			initAgentShell()
 		}
@@ -236,11 +238,18 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	auditLog("AGENT_PLAN", name, fmt.Sprintf("planner=%s steps=%d role=%s persona=%s goal=%q",
 		p.Planner, len(p.Steps), role, orch.Persona, truncateIntent(p.Goal)))
-	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "plan": p, "requires": requires, "orchestration": orchOut})
+	out := map[string]interface{}{"ok": true, "plan": p, "requires": requires, "orchestration": orchOut, "tokensRequired": shellIDs}
+	if len(shellIDs) > 1 {
+		// v5.5.23：令牌绑定命令+意图，一个令牌只能对一条 shell 步；
+		// 多步 shell 计划必须在执行时用 cap_tokens 按 step_id 分别传。
+		out["tokensHint"] = fmt.Sprintf("本计划含 %d 个 shell 步，每个都要单独 POST /api/agent/intent 换令牌，执行时用 cap_tokens{step_id:token} 传入", len(shellIDs))
+	}
+	kernel.WriteJSON(w, out)
 }
 
 // handleAgentPlanRun POST /api/agent/plan/run
-// 请求体：{"plan":{...},"cap_token":"..."}
+// 请求体：{"plan":{...},"cap_token":"...","cap_tokens":{"s1":"...","s2":"..."}}
+// cap_tokens 按 step_id 提供多步 shell 计划各自的能力令牌；未列出的步骤回落到 cap_token。
 func handleAgentPlanRun(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
@@ -258,8 +267,9 @@ func handleAgentPlanRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Plan     *agent.Plan `json:"plan"`
-		CapToken string      `json:"cap_token"`
+		Plan      *agent.Plan       `json:"plan"`
+		CapToken  string            `json:"cap_token"`
+		CapTokens map[string]string `json:"cap_tokens"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, agentPlanMaxBody)).Decode(&req); err != nil {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "bad json: " + err.Error()})
@@ -274,7 +284,32 @@ func handleAgentPlanRun(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	run := &agent.Runner{Exec: agentExecAdapter{}, Checks: agentCheckAdapter{}, Audit: agentAuditAdapter{}}
+	// cap_tokens 的键必须指向计划里真实存在的 shell 步：写错 step_id 的令牌
+	// 不该被静默忽略，否则看起来"给了令牌却还是没跑"。
+	if len(req.CapTokens) > 0 {
+		shellSteps := map[string]bool{}
+		for _, s := range req.Plan.Steps {
+			if s.Kind == agent.KindShell {
+				shellSteps[s.ID] = true
+			}
+		}
+		if len(req.CapTokens) > agent.MaxSteps {
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{
+				"error": fmt.Sprintf("cap_tokens 条目 %d 超过计划上限 %d", len(req.CapTokens), agent.MaxSteps),
+			})
+			return
+		}
+		for id := range req.CapTokens {
+			if !shellSteps[id] {
+				kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{
+					"error": fmt.Sprintf("cap_tokens 里的步骤 %q 不是本计划的 shell 步", id),
+					"hint":  "键必须是 steps[].id，且该步 kind=shell",
+				})
+				return
+			}
+		}
+	}
+	run := &agent.Runner{Exec: agentExecAdapter{}, Checks: agentCheckAdapter{}, Audit: agentAuditAdapter{}, Tokens: req.CapTokens}
 	rep := run.Run(req.Plan.Snapshot(), name, role, req.CapToken)
 	status := http.StatusOK
 	if !rep.Passed {

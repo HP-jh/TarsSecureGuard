@@ -11,6 +11,7 @@ package agent
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -41,10 +42,17 @@ type Item struct {
 }
 
 // Runner 计划执行器。
+//
+// Tokens（v5.5.23）按 step_id 提供能力令牌。原因：令牌绑定的是
+// 用户+角色+命令+意图，一个令牌只可能对上一条 shell 命令；多步 shell 计划
+// 拿同一个令牌去跑第二步，必然被 capVerify 判"不匹配"，且报错落在执行阶段，
+// 看起来像闸门故障。Tokens 让每步各带自己的令牌；Run 的 capToken 作为
+// 没有被单独指定时的默认值（单步计划与旧调用方行为不变）。
 type Runner struct {
 	Exec   Executor
 	Checks Checker
 	Audit  Auditor
+	Tokens map[string]string
 }
 
 // Run 执行整份计划，返回验证报告（报告由 Verify 生成，单一口径）。
@@ -68,7 +76,16 @@ func (r *Runner) Run(p *Plan, user, role, capToken string) *Report {
 				r.audit("AGENT_PLAN_STEP_DENY", user, fmt.Sprintf("plan=%s step=%s cmd=%s layer=%s reason=%s", p.ID, s.ID, s.Command, layer, reason))
 				break
 			}
-			out, err := r.Exec.Execute(s, user, role, capToken)
+			tok := r.tokenFor(s.ID, capToken)
+			if tok == "" {
+				// 闸门过了但没令牌：直接在这一步收口，不把空令牌交给执行器
+				// （执行器可能对空令牌另有解释，错误信息也会变得含糊）。
+				denied++
+				it.OK, it.Layer, it.Detail = false, "cap_token", "该步骤没有能力令牌：多步 shell 计划需按 step_id 提供 cap_tokens（令牌绑定命令+意图，不能复用）"
+				r.audit("AGENT_PLAN_STEP_NOTOKEN", user, fmt.Sprintf("plan=%s step=%s cmd=%s", p.ID, s.ID, s.Command))
+				break
+			}
+			out, err := r.Exec.Execute(s, user, role, tok)
 			if err != nil {
 				it.OK, it.Detail = false, "执行失败："+err.Error()
 			} else {
@@ -100,6 +117,17 @@ func (r *Runner) Run(p *Plan, user, role, capToken string) *Report {
 	r.audit("AGENT_PLAN_RUN", user, fmt.Sprintf("plan=%s planner=%s steps=%d denied=%d passed=%v role=%s",
 		p.ID, p.Planner, len(p.Steps), denied, rep.Passed, role))
 	return rep
+}
+
+// tokenFor 取该步的能力令牌：步骤单独指定优先，否则用默认令牌。
+// 空白串一律视为"没有令牌"，避免把 " " 当成有效令牌递进执行器。
+func (r *Runner) tokenFor(stepID, fallback string) string {
+	if t, ok := r.Tokens[stepID]; ok {
+		if tt := strings.TrimSpace(t); tt != "" {
+			return tt
+		}
+	}
+	return strings.TrimSpace(fallback)
 }
 
 func (r *Runner) audit(action, user, detail string) {

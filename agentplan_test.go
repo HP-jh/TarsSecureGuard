@@ -183,3 +183,53 @@ func TestAgentPlanRunShellNeedsCapToken(t *testing.T) {
 		t.Fatalf("失败原因应指向令牌: %s", w.Body.String())
 	}
 }
+
+// v5.5.23：多步 shell 计划要按 step_id 分令牌，写错键不许静默忽略。
+func TestAgentPlanRunRejectsCapTokenForNonShellStep(t *testing.T) {
+	if agentShell == nil {
+		initAgentShell()
+	}
+	withUsersForPlan(t, []User{{Name: "bot", Role: "agent", APIKey: "plan-key-run4", Enabled: true}})
+	plan := &agent.Plan{ID: "p4", Goal: "两步", Planner: "manual", Steps: []agent.Step{
+		{ID: "s1", Kind: agent.KindCheck, Check: "modules.state"},
+		{ID: "s2", Kind: agent.KindShell, Command: "help", Intent: "确认可用命令"},
+	}}
+	b, _ := json.Marshal(map[string]interface{}{"plan": plan, "cap_tokens": map[string]string{"s1": "tok"}})
+	r := httptest.NewRequest(http.MethodPost, "/api/agent/plan/run", strings.NewReader(string(b)))
+	r.Header.Set("X-API-Key", "plan-key-run4")
+	w := httptest.NewRecorder()
+	handleAgentPlanRun(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("cap_tokens 指向非 shell 步应 400，得到 %d %s", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), "s1") {
+		t.Fatalf("拒绝信息应点名出错步骤: %s", w.Body.String())
+	}
+}
+
+// 计划接口要提前告诉调用方"这份计划需要几个令牌"，而不是跑起来才发现。
+func TestAgentPlanReportsTokenNeeds(t *testing.T) {
+	if agentShell == nil {
+		initAgentShell()
+	}
+	withUsersForPlan(t, []User{{Name: "bot", Role: "agent", APIKey: "plan-key-agent4", Enabled: true}})
+	w := httptest.NewRecorder()
+	handleAgentPlan(w, planReq("agent", "plan-key-agent4",
+		`{"goal":"两步动作","steps":[{"id":"s1","kind":"shell","command":"help","intent":"确认命令"},{"id":"s2","kind":"shell","command":"help","intent":"再确认一次"}]}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("两步手工计划应生成，得到 %d %s", w.Code, w.Body.String())
+	}
+	var out struct {
+		TokensRequired []string `json:"tokensRequired"`
+		TokensHint     string   `json:"tokensHint"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("响应不可解析: %v %s", err, w.Body.String())
+	}
+	if len(out.TokensRequired) != 2 || out.TokensRequired[0] != "s1" || out.TokensRequired[1] != "s2" {
+		t.Fatalf("令牌需求清单不对: %+v", out.TokensRequired)
+	}
+	if !strings.Contains(out.TokensHint, "cap_tokens") {
+		t.Fatalf("多步 shell 应给出 cap_tokens 提示: %q", out.TokensHint)
+	}
+}
