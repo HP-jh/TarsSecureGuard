@@ -116,19 +116,36 @@ func (agentAuditAdapter) Audit(action, user, detail string) { auditLog(action, u
 
 // agentLLMPlanner 用现有路由拿一份计划文本；本地/云端都不可用时返回错误，
 // 调用方据此降级到模板或手工计划（"没有模型也能用"的落点）。
-func agentLLMPlanner() *agent.LLMPlanner {
+func agentLLMPlanner() *agent.LLMPlanner { return agentLLMPlannerFor("") }
+
+// agentLLMPlannerFor v5.5.19：把职业系统真正接到编排上。
+// 之前这里永远 routeChat("")——职业只写了记忆，选什么模型完全无感。现在：
+//   - 取该职业的组合，主力模型就绪就用它出计划（provider/model 显式路由）
+//   - 主力都不就绪才退回 ""（交给路由自选），并在审计里标明 auto
+//   - 审计记录 persona + 模型，便于回看"哪个职业用了哪个模型出的计划"
+func agentLLMPlannerFor(personaID string) *agent.LLMPlanner {
+	model, combo, ok := primaryReadyModel(personaID)
 	return &agent.LLMPlanner{Generate: func(prompt string) (string, error) {
 		if !moduleEnabledByID("chatApi") {
 			return "", fmt.Errorf("聊天链路被模块开关关闭，模型规划不可用")
 		}
-		content, backend, err := routeChat("", []Message{
+		content, backend, err := routeChat(model, []Message{
 			{Role: "system", Content: "你只输出 JSON 计划，不要多余解释。"},
 			{Role: "user", Content: prompt},
 		}, "agent-plan")
 		if err != nil {
 			return "", err
 		}
-		auditLog("AGENT_PLAN_LLM", "agent", fmt.Sprintf("backend=%s len=%d", backend, len(content)))
+		picked := model
+		if picked == "" {
+			picked = "auto"
+		}
+		comboID := ""
+		if ok {
+			comboID = combo.ID
+		}
+		auditLog("AGENT_PLAN_LLM", "agent", fmt.Sprintf("persona=%s model=%s combo=%s backend=%s len=%d",
+			orchestrationForPersona(personaID).Persona, picked, comboID, backend, len(content)))
 		return content, nil
 	}}
 }
@@ -166,9 +183,10 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	persona := currentPersona()
 	var llm *agent.LLMPlanner
 	if req.UseModel {
-		llm = agentLLMPlanner()
+		llm = agentLLMPlannerFor(persona.ID)
 	}
 	p, err := agent.Choose(req.Goal, agent.Request{ManualSteps: req.Steps, Template: req.Template}, llm)
 	if err != nil {
@@ -196,8 +214,29 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 			requires[s.ID] = "无权"
 		}
 	}
-	auditLog("AGENT_PLAN", name, fmt.Sprintf("planner=%s steps=%d role=%s goal=%q", p.Planner, len(p.Steps), role, truncateIntent(p.Goal)))
-	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "plan": p, "requires": requires})
+	// v5.5.19：响应里带出职业编排档与模型建议——计划来源、步数上限、
+	// 验证强度、主力/兜底模型一次给全，前端不必再另调职业接口拼装。
+	orch := orchestrationForPersona(persona.ID)
+	rec := recommendModels(persona.ID, orch.TaskClass, 3)
+	orchOut := map[string]interface{}{
+		"persona": orch.Persona, "name": orch.Name, "taskClass": orch.TaskClass,
+		"planDepth": orch.PlanDepth, "maxSteps": orch.MaxSteps, "verifier": orch.Verifier,
+		"modelHops": orch.ModelHops, "toolBudget": orch.ToolBudget, "auditLevel": orch.AuditLevel,
+		"overSoftLimit": len(p.Steps) > orch.MaxSteps,
+		"hint":          "maxSteps 只是软上限：超过不截断计划，但请拆计划或换更浅的档",
+	}
+	if len(rec.Combos) > 0 {
+		orchOut["combo"] = rec.Combos[0]
+	}
+	if len(rec.Recommended) > 0 {
+		orchOut["primary"] = rec.Recommended[0].ID
+	}
+	if rec.Fallback != nil {
+		orchOut["fallback"] = rec.Fallback.ID
+	}
+	auditLog("AGENT_PLAN", name, fmt.Sprintf("planner=%s steps=%d role=%s persona=%s goal=%q",
+		p.Planner, len(p.Steps), role, orch.Persona, truncateIntent(p.Goal)))
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "plan": p, "requires": requires, "orchestration": orchOut})
 }
 
 // handleAgentPlanRun POST /api/agent/plan/run

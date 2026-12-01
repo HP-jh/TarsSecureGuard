@@ -8,6 +8,29 @@
 
 ## [Unreleased]
 
+## [v5.5.19] - 2026-12-01
+
+### Added
+- **内置模型库（`modellib.go`）**：在 provider 注册表（接入事实）与 `capabilities.go`（能力标签）之上补第三层"侧重"。每张 `ModelCard` 带 strengths（`code`/`writing`/`reasoning`/`vision`/`cheap`/`fast`/`privacy`/`stable`/`chinese`）、上下文近似值、一句话定位，并标注 `capSource`（registry / override / inferred / trait / local-default）。
+- **职业×模型组合**：10 组「主力 + 复核 + 兜底」，带 `why` 与 `useWhen`。学生 `student.frugal`/`student.offline`、创作者 `writer.draft`/`writer.longform`、开发者 `dev.code`/`dev.agent`、研究者 `research.deep`/`research.long`、通用 `general.default`/`general.vision`。组合引用的模型 ID 有测试保证都在库里，主力与兜底不得是同一个。
+- **编排档 orchestrationProfile**：职业 → 计划深度 / 步数软上限 / 验证强度 / 模型改道次数 / 工具预算 / 成本偏向（学生 quick+6 步+优先便宜，开发者 deep+16 步+strict）。
+- 新接口 `GET /api/admin/v38/model-catalog?persona=&limit=`（全库 + 职业视角打分，summary 带 local/cloud/ready）与 `GET /api/admin/v38/model-recommend?persona=&task=&limit=`（推荐 + 组合 + 编排档 + 提示）。
+
+### Changed
+- **职业系统真正接进智能体编排**：`/api/agent/plan` 的 `use_model=true` 不再固定 `routeChat("")`，而是取该职业组合里第一个就绪的主力模型（`provider/model` 显式路由），不就绪才回落 auto；审计写 `persona/model/combo/backend`。响应新增 `orchestration`（编排档 + 首个组合 + 主力/兜底 + `overSoftLimit`）。`maxSteps` 是软上限：超了只提示不截断，避免悄悄丢步骤。
+- `scanModelMatrix` 的上下文长度改用 `catalogContextLen`：`gpt-4o` 不再被名字启发式猜成 8k，而是 128k。
+- 本地模型"就绪"不再只看配置：ollama / lmstudio 真实探测，其余本地协议（vllm/llamacpp/localai…）端点可配置、无法免请求判定，一律标未就绪——宁可标未就绪也不假装可用。
+
+### Docs
+- 新增 `docs/MODEL_LIBRARY.md`：三层结构、10 组组合表、编排档表、接口说明、诚实边界与下一轮候选。
+
+### Tests
+- 新增 `modellib_test.go` 9 条：库自洽（ID 唯一/能力非空/上下文 ≥4096/tier 合法，且含 3 个核心模型）、侧重表命中（gpt-4o 128k、deepseek 131k、未收录回退 8k）、组合引用完整性（每个 ID 在库、主力≠兜底、理由非空）、推荐随职业变化（学生 quick+便宜且出现本地/便宜、开发者 deep/strict/16 且第一名带 code、创作者第一名带 writing）、未知职业回退 general 且步数随档位单调、`routeArgOf` 前缀处理、catalog/recommend 两个接口、计划响应带 orchestration。
+- 真机：62 张模型卡（local 5 / cloud 57，0 个就绪——本实例未配密钥，`notes` 如实提示"先配密钥或启动本地服务"）；`recommend?persona=student` 返回 quick/6 步/costBias=2 + 两组组合；`POST /api/agent/plan` 返回 `orchestration.combo = general.default`。
+
+### Research
+- OpenAI 模型文档（上下文与定位）：https://platform.openai.com/docs/models
+- Anthropic 模型概览（Claude Sonnet/Haiku 定位）：https://docs.anthropic.com/en/docs/about-claude/models
 ## [v5.5.18] - 2026-12-01
 
 ### Security

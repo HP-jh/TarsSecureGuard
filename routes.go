@@ -262,6 +262,8 @@ func registerGovernanceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/v38/persona/current", moduleRoute("persona", handleV38PersonaCurrent))
 	mux.HandleFunc("/api/admin/v38/model-matrix", moduleRoute("persona", handleV38ModelMatrix))
 	mux.HandleFunc("/api/admin/v38/model-preheat", moduleRoute("persona", handleV38ModelPreheat))
+	mux.HandleFunc("/api/admin/v38/model-catalog", moduleRoute("persona", handleV38ModelCatalog))
+	mux.HandleFunc("/api/admin/v38/model-recommend", moduleRoute("persona", handleV38ModelRecommend))
 	mux.HandleFunc("/api/admin/v38/chainopt/status", moduleRoute("persona", handleV38ChainOptStatus))
 	// v5.0 智能体受限 shell：requireRole 门禁，agent/verifier 机器角色 + 管理员可代管
 	mux.HandleFunc("/api/agent/shell", requireRole(handleAgentShell, "agent", "verifier", "admin", "global_admin"))

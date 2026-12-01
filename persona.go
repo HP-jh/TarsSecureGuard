@@ -522,7 +522,7 @@ func scanModelMatrix() []ModelMatrixEntry {
 				CapSource:  source,
 				Ready:      pc.cfg.APIKey != "" || pc.cfg.BaseURL != "",
 				LatencyMs:  0,
-				ContextLen: inferContextLen(m),
+				ContextLen: catalogContextLen(pc.name, m),
 				Tier:       pc.tier,
 			})
 		}
@@ -542,7 +542,7 @@ func scanModelMatrix() []ModelMatrixEntry {
 				CapSource:  source,
 				Ready:      c.APIKey != "" || c.BaseURL != "",
 				LatencyMs:  0,
-				ContextLen: inferContextLen(m),
+				ContextLen: catalogContextLen(c.Name, m),
 				Tier:       "custom",
 			})
 		}
