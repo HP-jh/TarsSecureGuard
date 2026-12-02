@@ -97,33 +97,51 @@ func auditV2FilePath(day string) string {
 	return filepath.Join(auditV2DirPath(), "audit-"+day+".jsonl")
 }
 
-// auditV2SeedFor 当日首次写入前从文件末行恢复链头（seq + prev_hash）
-func auditV2SeedFor(day string) (int, string) {
+// auditV2SeedFor 当日首次写入前从文件末行恢复链头（seq + prev_hash）。
+//
+// 第三个返回值非空表示种子读取不完整（超长行 / I/O 错误，sc.Err() 已命中）。
+// 这时绝不能把新条目接到"最后一条成功读到的行"上：链会悄悄跨过中间读不到的内容，
+// 写者认为续链成功、验签者认为断链，同一份证据两个结论。改为把中断标记当链头，
+// 新条目照写（审计不能因为文件有坏行就停止记录），但下一条验签必然在断点处报错。
+func auditV2SeedFor(day string) (int, string, string) {
 	f, err := os.Open(auditV2FilePath(day))
 	if err != nil {
-		return 0, auditV2Genesis
+		return 0, auditV2Genesis, ""
 	}
 	defer f.Close()
 	var last string
+	lines := 0
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	// 与验签器/独立验签器同阈值：读的时候只认 8MB，才不会出现"写说读到了、验说没读到"
+	sc.Buffer(make([]byte, 64*1024), auditV2MaxLineBytes)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line != "" {
 			last = line
+			lines++
 		}
 	}
+	if rerr := sc.Err(); rerr != nil {
+		h := sha256.Sum256([]byte("seed-aborted:" + last + "|" + rerr.Error()))
+		seq := 0
+		var pe AuditV2Entry
+		if last != "" && json.Unmarshal([]byte(last), &pe) == nil {
+			seq = pe.Seq // seq 接着最后一条完整行，prev_hash 换成中断标记
+		}
+		reason := fmt.Sprintf("[AUDIT-V2] 续链种子读取中止（%v）：只读到前 %d 条完整行，链头改为中断标记，下一次验签会在断点报链断裂", rerr, lines)
+		return seq, hex.EncodeToString(h[:]), reason
+	}
 	if last == "" {
-		return 0, auditV2Genesis
+		return 0, auditV2Genesis, ""
 	}
 	var e AuditV2Entry
 	if err := json.Unmarshal([]byte(last), &e); err != nil || e.Hash == "" {
 		// 末行损坏：不中断写链，从 0 重算会掩盖篡改——改为拒绝续链（fail-close：
 		// 新条目继续写，但链头指向损坏行的原始文本 hash，验证器会同时报告）
 		h := sha256.Sum256([]byte("corrupted-tail:" + last))
-		return 0, hex.EncodeToString(h[:])
+		return 0, hex.EncodeToString(h[:]), ""
 	}
-	return e.Seq, e.Hash
+	return e.Seq, e.Hash, ""
 }
 
 // auditV2Write 写入一条 v2 审计（内部含按天切换 / 续链 / 保留期清理）
@@ -139,8 +157,11 @@ func auditV2Write(action, tenant, group, user, ip, detail, trace string) {
 		if auditV2File != nil {
 			auditV2File.Close()
 		}
-		seq, prev := auditV2SeedFor(day)
+		seq, prev, seedBroken := auditV2SeedFor(day)
 		auditV2Seq, auditV2PrevHash = seq, prev
+		if seedBroken != "" {
+			logMsg(seedBroken)
+		}
 		f, err := os.OpenFile(auditV2FilePath(day), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0640)
 		if err != nil {
 			logMsg(fmt.Sprintf("[AUDIT-V2] 打开审计文件失败，v2 落盘暂停: %v", err))
