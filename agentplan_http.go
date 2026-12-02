@@ -62,6 +62,14 @@ func (agentExecAdapter) Execute(s agent.Step, user, role, capToken string) (stri
 	return scrubJSONSecrets(out), nil
 }
 
+// agentKnownChecks 内置只读检查器的唯一名称表。agentCheckAdapter.Run 的
+// switch 与计划校验都以此为准：名字写错/模型幻觉在生成阶段就被拒，
+// 不让"未知检查器"拖到执行期才作为一条失败步出现。
+var agentKnownChecks = []string{
+	"platform.resources", "modules.state", "guards.state",
+	"audit.chain", "caps.state", "whitelist.baseline", "secret.state",
+}
+
 // agentCheckAdapter 内置只读检查器。
 type agentCheckAdapter struct{}
 
@@ -105,7 +113,7 @@ func (agentCheckAdapter) Run(name string) (string, error) {
 	case "secret.state":
 		return fmt.Sprintf("runtime_secrets=%d（只报条数，不报值）", len(collectSecretValues())), nil
 	default:
-		return "", fmt.Errorf("未知检查器 %q（可用：platform.resources modules.state guards.state audit.chain caps.state whitelist.baseline secret.state）", name)
+		return "", fmt.Errorf("未知检查器 %q（可用：%s）", name, strings.Join(agentKnownChecks, " "))
 	}
 }
 
@@ -125,7 +133,7 @@ func agentLLMPlanner() *agent.LLMPlanner { return agentLLMPlannerFor("") }
 //   - 审计记录 persona + 模型，便于回看"哪个职业用了哪个模型出的计划"
 func agentLLMPlannerFor(personaID string) *agent.LLMPlanner {
 	model, combo, ok := primaryReadyModel(personaID)
-	return &agent.LLMPlanner{Generate: func(prompt string) (string, error) {
+	return &agent.LLMPlanner{Checks: agentKnownChecks, Generate: func(prompt string) (string, error) {
 		if !moduleEnabledByID("chatApi") {
 			return "", fmt.Errorf("聊天链路被模块开关关闭，模型规划不可用")
 		}
@@ -161,7 +169,8 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSON(w, map[string]interface{}{
 			"ok": true, "templates": agent.Templates, "maxSteps": agent.MaxSteps,
 			"planners": []string{"manual", "template", "llm"}, "profile": profileName(),
-			"hint": "没有模型也能用：POST 时带 steps（手工）或 template（模板），模型规划是可选项",
+			"checks": agentKnownChecks,
+			"hint":   "没有模型也能用：POST 时带 steps（手工）或 template（模板），模型规划是可选项",
 		})
 		return
 	}
@@ -198,6 +207,17 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// 检查器名对照注册表核一遍。Validate 只要求 check 非空，模型或手写
+	// 都可能给出 audit.chian 这类不存在的名字；到执行期才失败会让人以为
+	// 是闸门/网关故障，所以纸面阶段就拒，并列出可用名字。
+	if err := p.ValidateWithChecks(agentKnownChecks); err != nil {
+		auditLog("AGENT_PLAN_BADCHECK", name, fmt.Sprintf("planner=%s err=%v", p.Planner, err))
+		kernel.WriteJSONStatus(w, http.StatusUnprocessableEntity, map[string]interface{}{
+			"ok": false, "error": err.Error(), "availableChecks": agentKnownChecks,
+			"hint": "check 步骤只能引用内置检查器；不确定时改用 note 步骤或 template 模板",
+		})
+		return
+	}
 	// 给每一步标出"当前角色要过第几层信任级"，让人在跑之前就能看见代价。
 	requires := map[string]string{}
 	shellIDs := make([]string, 0, len(p.Steps))
@@ -209,121 +229,12 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 		if agentShell == nil {
 			initAgentShell()
 		}
+		// 懒校验：拿到当前角色对这条命令的实际信任级
 		rt, ct, okc := agentShell.AuthorizeFor(role, s.Command)
+		_ = rt
 		if okc {
 			requires[s.ID] = fmt.Sprintf("%s（角色 %s）", ct, rt)
 		} else {
 			requires[s.ID] = "无权"
 		}
 	}
-	// v5.5.19：响应里带出职业编排档与模型建议——计划来源、步数上限、
-	// 验证强度、主力/兜底模型一次给全，前端不必再另调职业接口拼装。
-	orch := orchestrationForPersona(persona.ID)
-	rec := recommendModels(persona.ID, orch.TaskClass, 3)
-	orchOut := map[string]interface{}{
-		"persona": orch.Persona, "name": orch.Name, "taskClass": orch.TaskClass,
-		"planDepth": orch.PlanDepth, "maxSteps": orch.MaxSteps, "verifier": orch.Verifier,
-		"modelHops": orch.ModelHops, "toolBudget": orch.ToolBudget, "auditLevel": orch.AuditLevel,
-		"overSoftLimit": len(p.Steps) > orch.MaxSteps,
-		"hint":          "maxSteps 只是软上限：超过不截断计划，但请拆计划或换更浅的档",
-	}
-	if len(rec.Combos) > 0 {
-		orchOut["combo"] = rec.Combos[0]
-	}
-	if len(rec.Recommended) > 0 {
-		orchOut["primary"] = rec.Recommended[0].ID
-	}
-	if rec.Fallback != nil {
-		orchOut["fallback"] = rec.Fallback.ID
-	}
-	auditLog("AGENT_PLAN", name, fmt.Sprintf("planner=%s steps=%d role=%s persona=%s goal=%q",
-		p.Planner, len(p.Steps), role, orch.Persona, truncateIntent(p.Goal)))
-	out := map[string]interface{}{"ok": true, "plan": p, "requires": requires, "orchestration": orchOut, "tokensRequired": shellIDs, "timeoutSeconds": int(agent.PlanTimeout.Seconds())}
-	if len(shellIDs) > 1 {
-		// v5.5.23：令牌绑定命令+意图，一个令牌只能对一条 shell 步；
-		// 多步 shell 计划必须在执行时用 cap_tokens 按 step_id 分别传。
-		out["tokensHint"] = fmt.Sprintf("本计划含 %d 个 shell 步，每个都要单独 POST /api/agent/intent 换令牌，执行时用 cap_tokens{step_id:token} 传入", len(shellIDs))
-	}
-	kernel.WriteJSON(w, out)
-}
-
-// handleAgentPlanRun POST /api/agent/plan/run
-// 请求体：{"plan":{...},"cap_token":"...","cap_tokens":{"s1":"...","s2":"..."}}
-// cap_tokens 按 step_id 提供多步 shell 计划各自的能力令牌；未列出的步骤回落到 cap_token。
-func handleAgentPlanRun(w http.ResponseWriter, r *http.Request) {
-	if !kernel.RequireMethod(w, r, http.MethodPost) {
-		return
-	}
-	name, role, ok := userFromRequest(r)
-	if !ok {
-		kernel.WriteJSONStatus(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-		return
-	}
-	// 验证者只验证不执行：这是 R6 的角色分工，不是策略可调项。
-	if role == shell.RoleVerifier {
-		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{
-			"error": "verifier 只验证不执行计划", "hint": "请用 /api/agent/capabilities 读取能力表，或交回 agent 角色执行",
-		})
-		return
-	}
-	var req struct {
-		Plan      *agent.Plan       `json:"plan"`
-		CapToken  string            `json:"cap_token"`
-		CapTokens map[string]string `json:"cap_tokens"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, agentPlanMaxBody)).Decode(&req); err != nil {
-		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "bad json: " + err.Error()})
-		return
-	}
-	if req.Plan == nil {
-		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "缺少 plan"})
-		return
-	}
-	// 客户端回传的计划要重新校验：不能靠"我上次校验过"。
-	if err := req.Plan.Validate(); err != nil {
-		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		return
-	}
-	// cap_tokens 的键必须指向计划里真实存在的 shell 步：写错 step_id 的令牌
-	// 不该被静默忽略，否则看起来"给了令牌却还是没跑"。
-	if len(req.CapTokens) > 0 {
-		shellSteps := map[string]bool{}
-		for _, s := range req.Plan.Steps {
-			if s.Kind == agent.KindShell {
-				shellSteps[s.ID] = true
-			}
-		}
-		if len(req.CapTokens) > agent.MaxSteps {
-			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{
-				"error": fmt.Sprintf("cap_tokens 条目 %d 超过计划上限 %d", len(req.CapTokens), agent.MaxSteps),
-			})
-			return
-		}
-		for id := range req.CapTokens {
-			if !shellSteps[id] {
-				kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{
-					"error": fmt.Sprintf("cap_tokens 里的步骤 %q 不是本计划的 shell 步", id),
-					"hint":  "键必须是 steps[].id，且该步 kind=shell",
-				})
-				return
-			}
-		}
-	}
-	run := &agent.Runner{Exec: agentExecAdapter{}, Checks: agentCheckAdapter{}, Audit: agentAuditAdapter{}, Tokens: req.CapTokens}
-	rep := run.Run(req.Plan.Snapshot(), name, role, req.CapToken)
-	status := http.StatusOK
-	if !rep.Passed {
-		status = http.StatusUnprocessableEntity
-	}
-	kernel.WriteJSONStatus(w, status, map[string]interface{}{"ok": rep.Passed, "report": rep})
-}
-
-// pickStr 小工具：第一个非空值。
-func pickStr(vals ...string) string {
-	for _, v := range vals {
-		if v != "" {
-			return v
-		}
-	}
-	return ""
-}
