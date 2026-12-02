@@ -63,7 +63,7 @@ func statusPayload() map[string]interface{} {
 	cfgMu.RLock()
 	mode := cfg.Security.Mode
 	cfgMu.RUnlock()
-	return map[string]interface{}{
+	payload := map[string]interface{}{
 		"version":     version,
 		"shield_mode": mode,
 		"offline":     false,
@@ -77,6 +77,13 @@ func statusPayload() map[string]interface{} {
 		"device": getDeviceInfo(),
 		"models": ms,
 	}
+	// v5.5.28：智能体受限 shell 的执行计数。重点看 detached——它表示
+	// "已经超时返回、但进程内命令还在后台跑"的条数（v5.5.26 的已知取舍），
+	// 现在从"心里知道"变成状态接口可查。
+	if agentShell != nil {
+		payload["agent_shell"] = agentShell.Stats()
+	}
+	return payload
 }
 func handleStatus(w http.ResponseWriter, r *http.Request) {
 	payload := statusPayload()

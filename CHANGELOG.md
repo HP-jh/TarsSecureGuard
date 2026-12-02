@@ -8,6 +8,22 @@
 
 ## [Unreleased]
 
+## [v5.5.28] - 2026-12-02
+
+### Added
+- **智能体 shell 执行计数，并暴露到 `/api/status` 的 `agent_shell` 字段**：`exec`（已进入执行）、`timeout`（到点未返回）、`detached`（到点后仍在后台跑的当前条数）、`inflight`（当前执行中的 goroutine，含已超时未返回）。
+- 为什么补这个：v5.5.26 把"单步到点不再等"落地时写明了一个取舍——进程内命令没有 context，超时后 goroutine 会继续跑到自己返回为止。但这条取舍没有任何计数，"现在漏了几条"只能靠猜。现在超时瞬间 `detached` +1、命令真正返回时 -1，泄漏从"心里知道"变成"状态接口可查"。
+- 实现要点：`internal/shell` 用 `atomic.Int64` 四计数器，读侧不加锁、不参与执行路径的 `mu` 竞争；单次调用用 `atomic.Int32` 状态机（0 执行中 / 1 已超时 / 2 已返回）让计时器与 goroutine 用 CAS 决出先后，避免"超时与完成同时发生"时 `detached` 多算或漏减。
+- 计数口径写明：被闸门拒绝（`Decision.Allowed=false`）和命令名不存在的调用**不计入**——它们没有进入执行，不该混进"执行健康"指标。
+
+### Tests
+- 新增 `internal/shell/stats_test.go` 3 条：成功调用后 `exec=1`、`inflight` 归零；超时瞬间 `detached=1`/`inflight=1`，放行后台命令后两者归零且累计计数不回退；被拒调用与未知命令四个计数全为 0。
+- 新增 `agent_shell_stats_test.go`：`/api/status` 载荷带 `agent_shell`，类型为 `shell.Stats` 且新建执行器为零值。
+
+### Notes
+- 取舍：计数是进程内累计，不持久化、重启归零；这是运行态指标，不是审计事实，刻意不落盘。
+- 引用：[Go sync/atomic 包文档](https://pkg.go.dev/sync/atomic)（原子计数器无锁读的官方口径）、[CWE-400](https://cwe.mitre.org/data/definitions/400.html)（未受控资源消耗）。
+
 ## [v5.5.27] - 2026-12-02
 
 ### Changed（只做质量，不加功能）

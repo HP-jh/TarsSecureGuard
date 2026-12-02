@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -99,6 +100,31 @@ type Shell struct {
 	host     hostCap
 	kb       kbCap
 	version  string
+
+	// v5.5.28 执行计数：把"到点不再等"留下的后台 goroutine 变成可观测事实。
+	// 全部用 atomic，读侧不需要锁，也不会和执行路径争 mu。
+	execs    atomic.Int64 // 已进入执行的命令数（闸门放行且命令存在）
+	timeouts atomic.Int64 // 其中到点未返回的
+	detached atomic.Int64 // 到点后仍在后台运行的（跑完自减）
+	inflight atomic.Int64 // 当前执行中的 goroutine（含已超时未返回）
+}
+
+// Stats 是执行器的运行计数快照，供状态接口展示。
+type Stats struct {
+	Exec     int64 `json:"exec"`
+	Timeout  int64 `json:"timeout"`
+	Detached int64 `json:"detached"`
+	InFlight int64 `json:"inflight"`
+}
+
+// Stats 返回当前计数快照（不重置）。
+func (sh *Shell) Stats() Stats {
+	return Stats{
+		Exec:     sh.execs.Load(),
+		Timeout:  sh.timeouts.Load(),
+		Detached: sh.detached.Load(),
+		InFlight: sh.inflight.Load(),
+	}
 }
 
 // New 构造执行器。host/kb 为 nil 时对应命令显式报错，不静默返回空。
@@ -172,14 +198,31 @@ func (sh *Shell) ExecuteWithin(c Caller, cmd string, args []string, d Decision, 
 		out interface{}
 		err error
 	}
+	// 单次调用的状态机：0=执行中，1=已超时，2=已返回。
+	// 计时器与 goroutine 谁先到用 CAS 决出，保证 detached 计数不多算也不少算。
+	var state atomic.Int32
 	done := make(chan result, 1)
-	go func() { o, e := entry.Run(sh, c, args); done <- result{out: o, err: e} }()
+	sh.execs.Add(1)
+	sh.inflight.Add(1)
+	go func() {
+		o, e := entry.Run(sh, c, args)
+		if !state.CompareAndSwap(0, 2) {
+			// 已经记过超时：这条命令现在才结束，把"后台仍在跑"的计数还回去
+			sh.detached.Add(-1)
+		}
+		sh.inflight.Add(-1)
+		done <- result{out: o, err: e}
+	}()
 	timer := time.NewTimer(budget)
 	defer timer.Stop()
 	select {
 	case r := <-done:
 		return r.out, r.err
 	case <-timer.C:
+		if state.CompareAndSwap(0, 1) {
+			sh.timeouts.Add(1)
+			sh.detached.Add(1)
+		}
 		return nil, fmt.Errorf("%w：命令 %s 超过 %s（进程内命令无 context，无法强制中止，可能仍在后台运行）", ErrTimeout, cmd, budget)
 	}
 }
