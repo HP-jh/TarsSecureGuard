@@ -73,6 +73,11 @@ var (
 
 const auditV2Genesis = "0000000000000000000000000000000000000000000000000000000000000000"
 
+// auditV2MaxLineBytes 单条审计行的读取上限，与独立验签器 cmd/tsg-audit-verify 的
+// 8MB 对齐。两边阈值不一致时会出现最糟的组合：网关说"已验完"，第三方工具却还能
+// 读到更多——对同一份证据给出两个结论。
+const auditV2MaxLineBytes = 8 * 1024 * 1024
+
 // auditV2DirPath 审计目录（惰性创建；失败则 v2 落盘禁用，服务不中断）
 func auditV2DirPath() string {
 	if auditV2Dir != "" {
@@ -249,7 +254,7 @@ func auditV2Verify(day string) (int, int, string) {
 	prev := auditV2Genesis
 	seq := 0
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
+	sc.Buffer(make([]byte, 64*1024), auditV2MaxLineBytes)
 	lineNo := 0
 	for sc.Scan() {
 		lineNo++
@@ -286,6 +291,12 @@ func auditV2Verify(day string) (int, int, string) {
 		}
 		prev = e.Hash
 		seq = e.Seq
+	}
+	if err := sc.Err(); err != nil {
+		// 读停在第 lineNo 行之后：可能是单行超出上限，也可能是磁盘读失败。
+		// 无论哪种，后面的条目都没被校验过——必须按断点上报，不能把"验了一半"
+		// 说成"全链通过"（独立验签器一直是这么做的，这里补齐对齐）。
+		return seq, seq + 1, fmt.Sprintf("读取中止：第 %d 行之后无法继续（%v）；已验 seq=%d，其余内容未被校验", lineNo+1, err, seq)
 	}
 	if seq == 0 {
 		return 0, 0, "当日无审计条目"
@@ -393,9 +404,10 @@ func handleAuditExport(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	var b strings.Builder
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	exported, skipped := 0, 0
+	sc.Buffer(make([]byte, 64*1024), auditV2MaxLineBytes)
+	exported, skipped, lineNo := 0, 0, 0
 	for sc.Scan() {
+		lineNo++
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
 			continue
@@ -414,6 +426,14 @@ func handleAuditExport(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(line)
 		b.WriteByte('\n')
 		exported++
+	}
+	if err := sc.Err(); err != nil {
+		// 导出是取证动作：宁可 500 也不能给一份"看着完整、其实少了一截"的文件，
+		// 否则拿去做审计/仲裁时，缺失会被当成"当天就这么多"。
+		kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{
+			"error": fmt.Sprintf("审计导出中止：第 %d 行之后无法继续（%v）；已读到 %d 条，未返回不完整文件", lineNo+1, err, exported),
+		})
+		return
 	}
 	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=audit-%s-filtered.jsonl", day))

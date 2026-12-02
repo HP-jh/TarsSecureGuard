@@ -11,8 +11,8 @@ import (
 )
 
 func TestV380VersionBumped(t *testing.T) {
-	if version != "5.5.29" {
-		t.Fatalf("version = %q, want 5.5.29", version)
+	if version != "5.5.30" {
+		t.Fatalf("version = %q, want 5.5.30", version)
 	}
 }
 

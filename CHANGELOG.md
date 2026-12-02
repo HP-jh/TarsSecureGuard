@@ -8,6 +8,22 @@
 
 ## [Unreleased]
 
+## [v5.5.30] - 2026-12-03
+
+### Fixed
+- **网关自己的审计验签会静默截断**：`auditV2Verify` 用 `bufio.Scanner` 逐行验链，却从不看 `sc.Err()`。一条超过单行上限的审计行（以及任何读错误）会让循环直接结束，函数照样返回"已验 N 条、broken=0"，等于把"验了一半"说成"全链通过"。同一份文件交给独立验签器 `cmd/tsg-audit-verify`，它一直检查 `sc.Err()`——两边对同一份证据给出两个结论，是最糟的不一致。
+- **审计导出会交出半截文件**：`/api/admin/audit/export` 同样不看 `sc.Err()`，把"读到哪算哪"的内容当 `200` 返回。导出是取证动作，少掉的那截会被当成"当天就这么多"，后续仲裁/审计全被带偏。
+- 修法：`auditV2Verify` 在循环后判 `sc.Err()`，命中即按断点上报（`broken = seq+1`，说明写清"已验 seq=N，其余内容未被校验"）；导出命中读取中止直接 `500` 并说明"已读到 N 条，未返回不完整文件"，不再写响应头。
+- 口径对齐：新增常量 `auditV2MaxLineBytes = 8MB`，与独立验签器的 8MB 单行上限一致（原先网关只有 4MB）。阈值不同本身就是个坑：网关停在 4MB 说验完，第三方工具还能再往下读。
+
+### Tests
+- 新增 `audit_read_failclosed_test.go` 4 条：2 条正常条目 + 1 条超 8MB 的行时，验签必须 `broken != 0`、文案含"读取中止/未被校验"且断点前计数为 2；干净链仍 `broken=0`、`total=3`；同一文件走导出接口必须 `500` 且不回半截内容；正常日导出 `200` 且条数正确。
+
+### Notes
+- 引用：[Go `bufio.Scanner` 文档](https://pkg.go.dev/bufio#Scanner)（"Scanning stops unrecoverably at EOF, the first I/O error, or a token too large to fit"，调用方必须查 `Err`）、[CWE-754](https://cwe.mitre.org/data/definitions/754.html)（Improper Check for Unusual or Exceptional Conditions：忽略错误返回，把异常路径当成功路径）。
+- 遗留（下一轮候选）：`auditV2SeedFor` 写路径同样未查 `sc.Err()`，末行超长时会把链头接在更早一条上；`auditAnchorScanLast` 的 1MB 兜底扫描也未查错误。两者都属同根，但一个碰写链、一个碰锚点兜底，单独一轮改更稳。
+
+
 ## [v5.5.29] - 2026-12-03
 
 ### Added

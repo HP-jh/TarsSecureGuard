@@ -139,7 +139,7 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 
 ## v5.x 当前状态
 
-> 2026-12-03：现行对外版本 **v5.5.29**（PATCH，可观测性：审计锚点文件规模上报），不是 v6.0.0。
+> 2026-12-03：现行对外版本 **v5.5.30**（PATCH，正确性/安全：网关审计读取 fail-closed，验签与导出不再静默截断），不是 v6.0.0。
 > 代码四处版本源已统一：`runtime_globals.go`、`crownext/security/engine.go`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。
 
 | 版本 | 状态 | 内容 |
@@ -175,7 +175,8 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 | v5.5.21 | 已提交 | 审计锚点末行改尾部窗口读，写入路径由 O(n²) 降到 O(1) |
 | v5.5.22 | 已提交 | 锚点增量索引：verify 三遍全扫变一遍，后续只读新增字节 |
 | v5.5.23 | 已提交 | 多步 shell 计划按 step_id 分令牌（cap_tokens），缺令牌与写错键 fail-closed |
-| **v5.5.29** | **当前** | 审计锚点规模上报：`/api/admin/audit/verify` 的 `anchor` 与 `audit.chain` 检查器报 bytes/lines/days/tail，压缩有据可依 |
+| **v5.5.30** | **当前** | 网关自身读审计 fail-closed：超长行/读错误按断点上报，导出不再返回半截文件，单行上限与独立验签器对齐 8MB |
+| v5.5.29 | 已提交 | 审计锚点规模上报：`/api/admin/audit/verify` 的 `anchor` 与 `audit.chain` 检查器报 bytes/lines/days/tail，压缩有据可依 |
 | v5.5.28 | 已提交 | `agent_shell` 计数上 `/api/status`：exec/timeout/detached/inflight，超时后仍在后台跑的条数可查 |
 | v5.5.27 | 已提交 | 质量轮不加功能：123 个文件 `git mv` 统一 snake_case，修测试间全局配置污染，代码标准 ERROR 清零并进 `check.sh` 门禁 |
 | v5.5.26 | 已提交 | 单步墙钟上限真正生效（`shell.ErrTimeout` + `BudgetExecutor`），单步超时标 `step_timeout` 不混进 denied |
