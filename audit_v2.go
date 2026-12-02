@@ -352,6 +352,7 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		"anchored":       anchored,
 		"availableDates": present,
 		"missingDays":    missing,
+		"anchor":         auditAnchorStats(), // v5.5.29：锚点文件规模，增长趋势可视化
 	}
 	if !anchored {
 		resp["note"] = "该日无锚点（5.5.6 之前的旧文件）：只有 HMAC 链可验，尾部截断不可检出"

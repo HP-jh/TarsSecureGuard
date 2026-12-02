@@ -45,6 +45,7 @@ type auditAnchorIndex struct {
 	days  map[string]int
 	last  map[string]auditAnchorLine
 	valid int64
+	lines int64 // 已解析的有效锚点行数（空行/坏行不计），用于规模观测
 }
 
 func newAuditAnchorIndex() auditAnchorIndex {
@@ -61,6 +62,7 @@ func (ix *auditAnchorIndex) ingest(line string) {
 	if json.Unmarshal([]byte(line), &l) != nil || l.Day == "" {
 		return
 	}
+	ix.lines++
 	if l.Seq > ix.days[l.Day] {
 		ix.days[l.Day] = l.Seq
 	}
@@ -125,21 +127,29 @@ func resetAuditAnchorIndex() {
 	auditAnchorSnapMu.Unlock()
 }
 
-// auditAnchorSnapshot 返回锚点索引的副本。ok=false 表示文件不存在或读失败。
-// 返回副本而不是内部 map：调用方在锁外读，内部 map 可能被下一次增量修改。
-func auditAnchorSnapshot() (map[string]int, map[string]auditAnchorLine, bool) {
-	auditAnchorSnapMu.Lock()
-	defer auditAnchorSnapMu.Unlock()
+// auditAnchorStat 是锚点文件的规模快照，只读、不改文件。
+// 存在的意义：锚点每写一条审计就追一行，"无界增长"一直只是注释里的风险描述，
+// 报出字节/条数/天数后，压缩或轮转才有决策依据。
+type auditAnchorStat struct {
+	Exists    bool  `json:"exists"`
+	Bytes     int64 `json:"bytes"`
+	Lines     int64 `json:"lines"`
+	Days      int   `json:"days"`
+	TailBytes int64 `json:"tail_bytes"`
+}
 
+// auditAnchorLoadLocked 打开锚点文件并把索引按需推进到文件末尾。调用方必须持有
+// auditAnchorSnapMu。ok=false 表示文件不存在、为空或读失败。
+func auditAnchorLoadLocked() (*auditAnchorSnap, int64, bool) {
 	p := auditAnchorPath()
 	f, err := os.Open(p)
 	if err != nil {
-		return nil, nil, false
+		return nil, 0, false
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil || st.Size() <= 0 {
-		return nil, nil, false
+		return nil, 0, false
 	}
 	size := st.Size()
 
@@ -151,13 +161,40 @@ func auditAnchorSnapshot() (map[string]int, map[string]auditAnchorLine, bool) {
 		off, err := c.idx.extend(f, c.idx.valid, size)
 		if err != nil {
 			auditAnchorSnapCache = nil
-			return nil, nil, false
+			return nil, 0, false
 		}
 		c.idx.valid = off
 	}
 	c.size, c.mod = size, st.ModTime()
 	auditAnchorSnapCache = c
+	return c, size, true
+}
 
+// auditAnchorStats 返回锚点文件当前规模。TailBytes 是末尾未成行的半行字节数。
+// 与 snapshot 共用一份增量索引，不额外扫盘。
+func auditAnchorStats() auditAnchorStat {
+	auditAnchorSnapMu.Lock()
+	defer auditAnchorSnapMu.Unlock()
+	c, size, ok := auditAnchorLoadLocked()
+	if !ok {
+		return auditAnchorStat{}
+	}
+	tail := size - c.idx.valid
+	if tail < 0 {
+		tail = 0
+	}
+	return auditAnchorStat{Exists: true, Bytes: size, Lines: c.idx.lines, Days: len(c.idx.days), TailBytes: tail}
+}
+
+// auditAnchorSnapshot 返回锚点索引的副本。ok=false 表示文件不存在或读失败。
+// 返回副本而不是内部 map：调用方在锁外读，内部 map 可能被下一次增量修改。
+func auditAnchorSnapshot() (map[string]int, map[string]auditAnchorLine, bool) {
+	auditAnchorSnapMu.Lock()
+	defer auditAnchorSnapMu.Unlock()
+	c, _, ok := auditAnchorLoadLocked()
+	if !ok {
+		return nil, nil, false
+	}
 	days := make(map[string]int, len(c.idx.days))
 	for k, v := range c.idx.days {
 		days[k] = v

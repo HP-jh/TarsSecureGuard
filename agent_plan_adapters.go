@@ -102,7 +102,10 @@ func (agentCheckAdapter) Run(name string) (string, error) {
 		if badN > 0 {
 			return "", fmt.Errorf("审计链校验失败：%d 条断裂（%s）", badN, detail)
 		}
-		return fmt.Sprintf("date=%s verified=%d broken=%d", day, okN, badN), nil
+		// 锚点规模一起报：链验通过不代表锚点在长大，"无界增长"要看数字。
+		a := auditAnchorStats()
+		return fmt.Sprintf("date=%s verified=%d broken=%d anchor_exists=%v anchor_bytes=%d anchor_lines=%d anchor_days=%d anchor_tail=%d",
+			day, okN, badN, a.Exists, a.Bytes, a.Lines, a.Days, a.TailBytes), nil
 	case "caps.state":
 		toks := capList()
 		return fmt.Sprintf("in_flight=%d", len(toks)), nil

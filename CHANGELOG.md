@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.5.29] - 2026-12-03
+
+### Added
+- **审计锚点文件规模上报**：`/api/admin/audit/verify` 响应新增 `anchor: {exists, bytes, lines, days, tail_bytes}`；`audit.chain` 检查器输出追加 `anchor_exists/anchor_bytes/anchor_lines/anchor_days/anchor_tail`。
+- 为什么补这个：锚点每写一条审计就追一行，"无界增长"从 v5.5.21 起一直只是注释里的风险描述——没有字节数、没有条数，压缩/轮转该不该做、做完有没有效，全靠猜。现在规模变成可查的数字，且与链验结果同一次返回，运维不用额外扫盘。
+- 实现要点：把 `auditAnchorSnapshot` 里的"打开 + 增量推进索引"抽成 `auditAnchorLoadLocked`，新增 `auditAnchorStats()` 复用同一份缓存——统计不触发第二次全量扫描（有测试用 `auditAnchorIndexBytes` 断言读字节数不变）；`auditAnchorIndex` 增 `lines` 计数，只统计解析成功的有效锚点行，空行/坏行不计；`tail_bytes` 如实报末尾未成行的半行，正是写入被杀时的现场。
+- 口径写明：只报数、不改文件、不轮转。压缩会改变"尾部截断检出"的粒度，属于语义变更，留作独立一轮决策。
+
+### Tests
+- 新增 `audit_anchor_stats_test.go` 4 条：3 行跨 2 天 + 1 个半行时 `bytes/lines/days/tail_bytes` 全对；锚点不存在时零值且 `exists=false`；先快照后统计不重扫（`auditAnchorIndexBytes` 不变）；`audit.chain` 检查器输出含 `anchor_lines=2 / anchor_days=1 / anchor_bytes=<实际>`。
+
+### Notes
+- 引用：[OWASP WSTG – Test Application Platform Configuration](https://owasp.org/www-project-web-security-testing-guide/v41/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/02-Test_Application_Platform_Configuration)（日志不轮转会撑满文件系统；按大小轮转须防攻击者借此掩盖痕迹）、[OWASP Logging Cheat Sheet](https://wiki.owasp.org/index.php?title=Logging_Cheat_Sheet)（保留期与处置：不得早于也不得超过法定期限）。
+- 取舍：锚点仍未设上限；先有度量再定策略，避免在"不知道长到多大"时拍一个会削弱截断检出的阈值。
+
 ## [v5.5.28] - 2026-12-02
 
 ### Added
