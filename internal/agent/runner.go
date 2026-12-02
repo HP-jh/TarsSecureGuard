@@ -39,6 +39,9 @@ type Item struct {
 	OK     bool   `json:"ok"`
 	Detail string `json:"detail,omitempty"`
 	Layer  string `json:"layer,omitempty"` // 被拦时的闸门层
+	// ElapsedMS 该步自身的墙钟耗时（毫秒）。超时后回头查"是哪一步吃掉了
+	// 预算"靠它：未执行的步骤为 0，被闸门拦下的步骤也记（拦之前已经花了时间）。
+	ElapsedMS int64 `json:"elapsed_ms,omitempty"`
 }
 
 // Runner 计划执行器。
@@ -94,6 +97,7 @@ func (r *Runner) Run(p *Plan, user, role, capToken string) *Report {
 			break
 		}
 		it := Item{StepID: s.ID, Kind: s.Kind, Title: s.Title}
+		stepAt := time.Now()
 		switch s.Kind {
 		case KindShell:
 			if r.Exec == nil {
@@ -138,7 +142,8 @@ func (r *Runner) Run(p *Plan, user, role, capToken string) *Report {
 		default:
 			it.OK, it.Detail = false, "未知步骤类型 "+s.Kind
 		}
-		r.audit("AGENT_PLAN_STEP", user, fmt.Sprintf("plan=%s step=%s kind=%s ok=%v", p.ID, s.ID, s.Kind, it.OK))
+		it.ElapsedMS = time.Since(stepAt).Milliseconds()
+		r.audit("AGENT_PLAN_STEP", user, fmt.Sprintf("plan=%s step=%s kind=%s ok=%v elapsed_ms=%d", p.ID, s.ID, s.Kind, it.OK, it.ElapsedMS))
 		items = append(items, it)
 	}
 

@@ -8,6 +8,24 @@
 
 ## [Unreleased]
 
+## [v5.5.25] - 2026-12-02
+
+### Fixed
+- **计划的 check 步可以引用不存在的检查器**：`Plan.Validate` 只要求 `check` 字段非空，模型把名字写错（`audit.chian`）或手写抄错，都能生成成功，一直到执行期才在检查器适配器里报"未知检查器"。报告里因此多一条失败步，人还要回头区分"是模型幻觉还是网关坏了"。按 OWASP LLM05:2025 的口径，模型输出属于下游要执行/消费的不可信输入，**可执行符号（这里是检查器名）应在进入下游之前先对照注册表核验**，而不是等运行期自然失败。
+- `internal/agent` 新增 `(*Plan).ValidateWithChecks(known []string)`：先跑原有 `Validate`，再把每个 check 步的名字对照传入清单，不存在就点名拒绝并列出可用名字；`known` 为空时保持旧行为（裁剪档/第三方复用不被绑死）。另加 `(*Plan).CheckSteps()` 回报本计划会调哪些检查器（去重、按出现序）。
+- `LLMPlanner` 新增 `Checks []string`：既写进提示词（第 2 条规则直接给出可用名字，减少模型自己编），也用于生成后核验——提示词是"降低概率"，校验是"兜底"。
+- 根包 `agentKnownChecks` 成为检查器名的唯一清单：`agentCheckAdapter.Run` 的未知名字错误信息、`POST /api/agent/plan` 的成功/失败响应、`POST /api/agent/plan/run` 的入参校验都以此为准；`GET /api/agent/plan` 也返回 `checks`。
+- **计划超时后看不出是哪一步吃掉预算**：报告里只有整份计划的 `started/finished`，审计行只有 `ok`。60 秒预算被三个检查器吃掉时，"哪个慢"只能靠猜，也没法据此判断该拆计划还是该优化检查器。现在每步结果新增 `elapsed_ms`（真跑过的步骤记自身墙钟，被超时跳过的步骤为 0），步骤审计行同步带 `elapsed_ms=`——预算去哪了一眼能看到，且不改变任何判定口径（`passed/denied/partial` 语义照旧）。
+
+### Tests
+- 新增 `internal/agent/plan_checks_test.go` 5 条：拼错的检查器被点名拒（且旧 `Validate` 确实放行，证明洞真实存在）、合法名字通过且 `CheckSteps` 去重有序、不提供清单时保持旧行为、模型幻觉名字被拒且提示词里确实列了可用名字、合法名字正常出计划。
+- 根包新增 4 条：`POST /api/agent/plan` 对未知检查器返回 422 且带 `availableChecks`、模板计划成功响应带完整 `availableChecks` 与 `checksUsed`（3 个）、`/run` 对客户端回传的坏计划返回 400 且列可用名字、**注册表与适配器 switch 一致性**（清单里的名字都必须真的实现，否则"校验通过、执行期报未知"这种自相矛盾会悄悄回来）。
+- 新增 `internal/agent/plan_elapsed_test.go` 2 条：跑过 15ms 的 shell 步记到 ≥8ms 且不超过整份计划墙钟、审计行确实带 `elapsed_ms=`；超时场景里第一个真跑过的检查步有耗时，被跳过的步骤耗时为 0 且 `layer=plan_timeout`。
+
+### Notes
+- 引用：[OWASP LLM05:2025 Improper Output Handling](https://genai.owasp.org/llmrisk/llm05:2025-improper-output-handling/)、[Microsoft：Insecure Output Handling 控制建议](https://learn.microsoft.com/en-us/security/zero-trust/catalog-ai-attack-techniques/insecure-output-handling)（"Treat AI outputs as untrusted"、"insert a verification step"）。
+- 新增检查器时记得同步 `agentKnownChecks`——一致性测试会守，但清单本身仍是手写的单一真源。
+
 ## [v5.5.24] - 2026-12-02
 
 ### Fixed

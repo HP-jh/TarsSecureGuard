@@ -1,7 +1,7 @@
 [package]
 name = "tsg-desktop"
-version = "5.5.24"
-description = "TarsSecureGuard v5.5.24 桌面客户端（Tauri 壳 + 本机网关 sidecar，零浏览器依赖）"
+version = "5.5.25"
+description = "TarsSecureGuard v5.5.25 桌面客户端（Tauri 壳 + 本机网关 sidecar，零浏览器依赖）"
 edition = "2021"
 rust-version = "1.90"
 

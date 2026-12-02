@@ -233,3 +233,77 @@ func TestAgentPlanReportsTokenNeeds(t *testing.T) {
 		t.Fatalf("多步 shell 应给出 cap_tokens 提示: %q", out.TokensHint)
 	}
 }
+
+// v5.5.25：检查器名在纸面阶段就核。手写/模型都可能给出不存在的名字，
+// 到执行期才在报告里变成一条失败步，人会误以为是网关故障。
+func TestAgentPlanRejectsUnknownCheck(t *testing.T) {
+	withUsersForPlan(t, []User{{Name: "bot", Role: "agent", APIKey: "plan-key-check", Enabled: true}})
+	w := httptest.NewRecorder()
+	handleAgentPlan(w, planReq("agent", "plan-key-check",
+		`{"goal":"查审计","steps":[{"id":"s1","kind":"check","check":"audit.chian"}]}`))
+	if w.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("不存在的检查器应被拒，得到 %d %s", w.Code, w.Body.String())
+	}
+	var out struct {
+		Error           string   `json:"error"`
+		AvailableChecks []string `json:"availableChecks"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("响应不可解析: %v %s", err, w.Body.String())
+	}
+	if !strings.Contains(out.Error, "audit.chian") || len(out.AvailableChecks) == 0 {
+		t.Fatalf("拒绝信息应点名并列出可用检查器: %+v", out)
+	}
+}
+
+// 生成成功时也要回报名单：调用方（前端/模型）据此知道能引用哪些名字。
+func TestAgentPlanReportsAvailableChecks(t *testing.T) {
+	withUsersForPlan(t, []User{{Name: "bot", Role: "agent", APIKey: "plan-key-check2", Enabled: true}})
+	w := httptest.NewRecorder()
+	handleAgentPlan(w, planReq("agent", "plan-key-check2", `{"goal":"每日巡检","template":"health.daily"}`))
+	if w.Code != http.StatusOK {
+		t.Fatalf("模板计划应成功，得到 %d %s", w.Code, w.Body.String())
+	}
+	var out struct {
+		AvailableChecks []string `json:"availableChecks"`
+		ChecksUsed      []string `json:"checksUsed"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatalf("响应不可解析: %v %s", err, w.Body.String())
+	}
+	if len(out.AvailableChecks) != len(agentKnownChecks) {
+		t.Fatalf("应回传完整检查器清单，实际 %+v", out.AvailableChecks)
+	}
+	if len(out.ChecksUsed) != 3 {
+		t.Fatalf("health.daily 用到 3 个检查器，实际 %+v", out.ChecksUsed)
+	}
+}
+
+// run 接口对客户端回传的计划同样要核检查器名：不能靠"上游校验过"。
+func TestAgentPlanRunRejectsUnknownCheck(t *testing.T) {
+	withUsersForPlan(t, []User{{Name: "bot", Role: "agent", APIKey: "plan-key-run3", Enabled: true}})
+	plan := &agent.Plan{ID: "p1", Goal: "查审计", Planner: "manual", Steps: []agent.Step{
+		{ID: "s1", Kind: agent.KindCheck, Check: "audit.chian"},
+	}}
+	b, _ := json.Marshal(map[string]interface{}{"plan": plan})
+	r := httptest.NewRequest(http.MethodPost, "/api/agent/plan/run", strings.NewReader(string(b)))
+	r.Header.Set("X-API-Key", "plan-key-run3")
+	w := httptest.NewRecorder()
+	handleAgentPlanRun(w, r)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "availableChecks") {
+		t.Fatalf("run 应 400 并列出可用检查器，得到 %d %s", w.Code, w.Body.String())
+	}
+}
+
+// 注册表与适配器的 switch 必须一致：清单里写了但 switch 没接，
+// 会让"通过校验、执行期却报未知检查器"这种自相矛盾悄悄回来。
+func TestAgentCheckRegistryMatchesAdapter(t *testing.T) {
+	for _, name := range agentKnownChecks {
+		if _, err := (agentCheckAdapter{}).Run(name); err != nil && strings.Contains(err.Error(), "未知检查器") {
+			t.Fatalf("清单里的 %q 在适配器里没有实现: %v", name, err)
+		}
+	}
+	if _, err := (agentCheckAdapter{}).Run("no.such.check"); err == nil || !strings.Contains(err.Error(), "未知检查器") {
+		t.Fatalf("未知名字应报错并列出可用清单，实际 %v", err)
+	}
+}
