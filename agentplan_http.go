@@ -238,7 +238,7 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	auditLog("AGENT_PLAN", name, fmt.Sprintf("planner=%s steps=%d role=%s persona=%s goal=%q",
 		p.Planner, len(p.Steps), role, orch.Persona, truncateIntent(p.Goal)))
-	out := map[string]interface{}{"ok": true, "plan": p, "requires": requires, "orchestration": orchOut, "tokensRequired": shellIDs}
+	out := map[string]interface{}{"ok": true, "plan": p, "requires": requires, "orchestration": orchOut, "tokensRequired": shellIDs, "timeoutSeconds": int(agent.PlanTimeout.Seconds())}
 	if len(shellIDs) > 1 {
 		// v5.5.23：令牌绑定命令+意图，一个令牌只能对一条 shell 步；
 		// 多步 shell 计划必须在执行时用 cap_tokens 按 step_id 分别传。

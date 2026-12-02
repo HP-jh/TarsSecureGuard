@@ -22,11 +22,13 @@ type Report struct {
 	Denied   int    `json:"denied"`
 	// v5.5 L3-5：部分失败的语义。计划不整体回滚，只把"已经落地的写操作"列出来，
 	// 让后续的人/计划决定补偿；自动回滚在缺少幂等保证时会二次破坏。
-	Partial        bool      `json:"partial"`
-	CompletedShell []string  `json:"completed_shell,omitempty"`
-	RollbackHint   string    `json:"rollback_hint,omitempty"`
-	Started        time.Time `json:"started"`
-	Finished       time.Time `json:"finished"`
+	Partial        bool     `json:"partial"`
+	CompletedShell []string `json:"completed_shell,omitempty"`
+	RollbackHint   string   `json:"rollback_hint,omitempty"`
+	// TimedOut 计划级墙钟超时（不是某一步被闸门拦）：剩余步骤整体未执行。
+	TimedOut bool      `json:"timed_out,omitempty"`
+	Started  time.Time `json:"started"`
+	Finished time.Time `json:"finished"`
 }
 
 // Verify 汇总步骤结果。规则：
@@ -49,7 +51,9 @@ func Verify(p *Plan, items []Item) *Report {
 			actionable++
 			if !it.OK {
 				rep.Passed = false
-				if it.Layer != "" {
+				// 计划超时不是"拒绝"：被拦是策略判定，超时是资源预算，
+				// 混进 denied 会让人以为策略在拦东西。
+				if it.Layer != "" && it.Layer != PlanTimeoutLayer {
 					rep.Denied++
 				}
 			} else if it.Kind == KindShell {

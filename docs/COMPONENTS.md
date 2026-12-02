@@ -33,7 +33,7 @@
 | 模块开关 | 根包 | `moduleEnabledByID(id)`、`moduleRoute` | 功能按模块开关，关掉即不起作用 | 不要用配置字符串自己判断 |
 | 组网设计（未落地） | `docs/MESH_DESIGN.md` | 设计稿，无代码 | SWIM 成员 + 能力卡 + 批采样/晚绑定/DRF 调度，复用本地六层闸门 | 不要新建第二条执行路径，不要默认开 mesh |
 | 智能体计划 | `internal/agent` | `Choose(goal, Request{ManualSteps,Template}, llm)`、`(*Runner).Run(plan,user,role,capToken)`、`Verify(plan, items)` | 意图→计划→逐步授权执行→验证；模板/手工零模型依赖 | 不要让计划自带授权、不要用模型自述当验证结论 |
-| 计划 HTTP 面 | 根包 `agentplan_http.go` | `GET/POST /api/agent/plan`、`POST /api/agent/plan/run` | 三来源出计划 + 执行并出报告；shell 步骤仍要 cap_token，多步 shell 用 cap_tokens 按 step_id 分令牌 | 不要再开一条"计划免闸门执行"的接口 |
+| 计划 HTTP 面 | 根包 `agentplan_http.go` | `GET/POST /api/agent/plan`、`POST /api/agent/plan/run` | 三来源出计划 + 执行并出报告；shell 步骤仍要 cap_token，多步 shell 用 cap_tokens 按 step_id 分令牌；计划级 60s 墙钟，超时剩余步骤不执行 | 不要再开一条"计划免闸门执行"的接口 |
 | 内置检查器 | 根包 `agentplan_http.go` | `agentCheckAdapter.Run(name)` | platform.resources / modules.state / guards.state / audit.chain / caps.state / whitelist.baseline / secret.state | 不要在检查器里写任何有副作用的动作 |
 | 编译档案 | 根包 `buildprofile.go` | `profileAllowsModule(id)`、`profileName()`、`deniedIn(prof,id)` | 三档裁剪（full/node/sensor）是编译期上限，运行时开关只能在其内收回 | 不要在业务代码里 import 判断 `buildProfile`，一律走 `profileAllowsModule` |
 | 档案构建 | `scripts/build.sh` | `bash scripts/build.sh [full\|node\|sensor]`、`--check` | 三档产物落 `dist/`，`--check` 只做交叉编译校验 | 不要再手写 `go build -tags` 命令行 |

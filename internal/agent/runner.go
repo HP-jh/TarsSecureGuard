@@ -49,19 +49,50 @@ type Item struct {
 // 看起来像闸门故障。Tokens 让每步各带自己的令牌；Run 的 capToken 作为
 // 没有被单独指定时的默认值（单步计划与旧调用方行为不变）。
 type Runner struct {
-	Exec   Executor
-	Checks Checker
-	Audit  Auditor
-	Tokens map[string]string
+	Exec        Executor
+	Checks      Checker
+	Audit       Auditor
+	Tokens      map[string]string
+	MaxDuration time.Duration // 计划级墙钟上限；零值用 PlanTimeout
 }
+
+// PlanTimeout 一份计划允许占用的墙钟上限。
+// 单步 shell 自己有 10 秒上限，但 16 步串起来最坏仍是 160 秒；
+// 检查器（例如整日审计链重算）也可能远超单步预算。这个上限保证
+// 一个请求不会无限期占住连接与执行槽：到点后剩下的步骤标"未执行"、
+// 整份计划判不通过（fail-closed），而不是继续往下跑。
+const PlanTimeout = 60 * time.Second
+
+// PlanTimeoutLayer 计划超时对应的"层"标记：用于把"没时间跑"和"被闸门拦"分开计数。
+const PlanTimeoutLayer = "plan_timeout"
 
 // Run 执行整份计划，返回验证报告（报告由 Verify 生成，单一口径）。
 func (r *Runner) Run(p *Plan, user, role, capToken string) *Report {
 	started := time.Now()
+	budget := r.MaxDuration
+	if budget <= 0 {
+		budget = PlanTimeout
+	}
 	items := make([]Item, 0, len(p.Steps))
 	denied := 0
+	timedOut := false
 
-	for _, s := range p.Steps {
+	for i, s := range p.Steps {
+		// 计划级墙钟先于这一步判定：到点就把剩余步骤整体标成"未执行"，
+		// 不再调用执行器/检查器——否则上限只挡住"开始"，挡不住"一直跑"。
+		if time.Since(started) > budget {
+			timedOut = true
+			for _, rest := range p.Steps[i:] {
+				items = append(items, Item{
+					StepID: rest.ID, Kind: rest.Kind, Title: rest.Title,
+					OK: false, Layer: PlanTimeoutLayer,
+					Detail: fmt.Sprintf("计划超出 %.0f 秒上限，该步未执行（前面已完成的步骤不会自动回滚）", budget.Seconds()),
+				})
+			}
+			r.audit("AGENT_PLAN_TIMEOUT", user, fmt.Sprintf("plan=%s budget=%s steps=%d done=%d",
+				p.ID, budget, len(p.Steps), i))
+			break
+		}
 		it := Item{StepID: s.ID, Kind: s.Kind, Title: s.Title}
 		switch s.Kind {
 		case KindShell:
@@ -114,8 +145,11 @@ func (r *Runner) Run(p *Plan, user, role, capToken string) *Report {
 	rep := Verify(p, items)
 	rep.Started = started
 	rep.Finished = time.Now()
-	r.audit("AGENT_PLAN_RUN", user, fmt.Sprintf("plan=%s planner=%s steps=%d denied=%d passed=%v role=%s",
-		p.ID, p.Planner, len(p.Steps), denied, rep.Passed, role))
+	rep.TimedOut = timedOut
+	// 计划整体超时，没被执行的步骤在 Verify 里已经判 false；这里再显式标注，
+	// 让读报告的人一眼分清"被闸门拦了"还是"时间不够没跑"。
+	r.audit("AGENT_PLAN_RUN", user, fmt.Sprintf("plan=%s planner=%s steps=%d denied=%d passed=%v timedout=%v role=%s",
+		p.ID, p.Planner, len(p.Steps), denied, rep.Passed, timedOut, role))
 	return rep
 }
 

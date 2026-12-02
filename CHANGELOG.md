@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.5.24] - 2026-12-02
+
+### Fixed
+- **一份计划可以长期占住请求**：单步 shell 有自己的 10 秒上限，但计划最多 16 步，串起来最坏 160 秒；检查器不受单步预算约束（整日审计链重算这类可以很慢）。`/api/agent/plan/run` 是同步处理，期间连接与执行槽都被一份计划占着——典型的 CWE-400/770（资源消耗没有上限），OWASP Top 10:2025 的 Resilient 类也直接点"别在请求线程里做无超时的阻塞调用"。
+- `Runner` 增加计划级墙钟 `MaxDuration`，零值取 `PlanTimeout = 60s`。预算检查放在**每一步执行之前**：到点后剩余步骤整体标"未执行"（`layer=plan_timeout`），整份计划判不通过，而不是"只拦开始、拦不住一直跑"。
+- 报告新增 `timed_out` 字段，并在审计里落 `AGENT_PLAN_TIMEOUT`（带预算与已完成步数）。`denied` 只统计策略拒绝：超时是资源预算，混进拒绝数会让人误以为策略在拦东西。
+- 计划生成接口响应新增 `timeoutSeconds`，让人在跑之前就知道这份计划最多占多久。
+
+### Tests
+- 新增 `internal/agent/plan_timeout_test.go` 3 条：超时后剩余步骤不再执行且检查器只被调用一次（`ran==1`）、超时不计入 `denied`、已落地 shell 步后超时要判 `partial` 且 `completed_shell` 有记录；另有一条守住默认 60 秒不误伤正常计划。
+
+### Notes
+- 超时不会自动回滚已完成的 shell 步：与既有"部分完成"语义一致，只列出落地步骤并提示人工补偿（写操作未必幂等）。
+- 引用：[CWE-400](https://cwe.mitre.org/data/definitions/400.html) / [CWE-770](https://cwe.mitre.org/data/definitions/770)、[OWASP Top 10:2025 X01 Next Steps](https://owasp.org/Top10/2025/X01_2025-Next_Steps/)。
+
 ## [v5.5.23] - 2026-12-02
 
 ### Fixed
