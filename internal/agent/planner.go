@@ -122,8 +122,12 @@ func TemplateKeys() string {
 
 // LLMPlanner 用模型产出计划。Generate 由主程序注入（本地模型或云端，
 // 都没有时注入的函数直接返回错误，由调用方降级到模板/手工）。
+//
+// Checks 是接线方提供的检查器名称清单：既写进提示词（模型不必猜名字），
+// 也用于生成后核验——模型仍可能写出不存在的名字，这一步是兜底而不是信任。
 type LLMPlanner struct {
 	Generate func(prompt string) (string, error)
+	Checks   []string
 }
 
 func (LLMPlanner) Name() string { return "llm" }
@@ -132,16 +136,25 @@ const llmPlanPrompt = `你是网关运维规划器。只输出一个 JSON 对象
 结构：{"steps":[{"kind":"check|shell|note","title":"...","check":"...","command":"...","args":["..."],"intent":"...","expect":"..."}]}
 规则：
 1. 最多 %d 步；优先用 check（只读检查器），只有确有必要才用 shell；
-2. shell 步骤必须给出真实存在的命令名与一句话 intent；
-3. 任何步骤都不得包含删除数据、改权限、改防火墙、外发网络的动作；
-4. 不确定就少写一步，宁缺毋滥。
+2. check 步骤的 check 字段只能取以下名字之一（%s），不要自造或改写；
+3. shell 步骤必须给出真实存在的命令名与一句话 intent；
+4. 任何步骤都不得包含删除数据、改权限、改防火墙、外发网络的动作；
+5. 不确定就少写一步，宁缺毋滥。
 目标：%s`
+
+// checksHint 把检查器清单整理成提示词里的一句可用列表。
+func checksHint(known []string) string {
+	if len(known) == 0 {
+		return "清单未提供，尽量用 note 步骤"
+	}
+	return strings.Join(known, "、")
+}
 
 func (l LLMPlanner) Plan(goal string, req Request) (*Plan, error) {
 	if l.Generate == nil {
 		return nil, fmt.Errorf("模型规划器未接线")
 	}
-	raw, err := l.Generate(fmt.Sprintf(llmPlanPrompt, MaxSteps, goal))
+	raw, err := l.Generate(fmt.Sprintf(llmPlanPrompt, MaxSteps, checksHint(l.Checks), goal))
 	if err != nil {
 		return nil, fmt.Errorf("模型调用失败: %w", err)
 	}
@@ -156,7 +169,7 @@ func (l LLMPlanner) Plan(goal string, req Request) (*Plan, error) {
 		return nil, fmt.Errorf("模型输出不是合法计划 JSON: %w", err)
 	}
 	p := &Plan{ID: NewID(), Goal: goal, Planner: "llm", Steps: parsed.Steps, CreatedAt: time.Now()}
-	if err := p.Validate(); err != nil {
+	if err := p.ValidateWithChecks(l.Checks); err != nil {
 		return nil, fmt.Errorf("模型给出的计划不合法: %w", err)
 	}
 	p.Warnings = append(p.Warnings, "计划由模型生成，执行前请逐步核对 command 与 intent")

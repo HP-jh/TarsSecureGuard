@@ -15,10 +15,15 @@ package agent
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
+
+// ErrUnknownCheck 计划引用了不存在的检查器。调用方可用 errors.Is 判定，
+// 与"计划结构不合法"区分开（后者是写法问题，这个是名字对不上注册表）。
+var ErrUnknownCheck = errors.New("计划引用了不存在的检查器")
 
 // MaxSteps 单个计划的步骤上限。超过就拆计划，不允许一个计划包办全部运维。
 const MaxSteps = 16
@@ -103,6 +108,54 @@ func (p *Plan) Validate() error {
 		}
 	}
 	return nil
+}
+
+// ValidateWithChecks 在 Validate 之上核验 check 步引用的检查器名称。
+// known 为空表示调用方没有提供清单（保持旧行为，不额外限制）。
+//
+// 为什么要在生成阶段做：模型给出的 check 名是自由文本，写成 audit.chian
+// 这种拼错的名字，Validate 只看得见"非空"，会一路放行到执行期才在
+// 适配器里报"未知检查器"——报告里多一条失败步，人还得回头猜是模型幻觉
+// 还是网关故障。OWASP LLM05:2025 要求把模型输出当下游不可信输入来校验，
+// 检查器名属于"下游可执行符号"，就该在纸面阶段对照注册表核一遍。
+func (p *Plan) ValidateWithChecks(known []string) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	if len(known) == 0 {
+		return nil
+	}
+	set := make(map[string]bool, len(known))
+	for _, k := range known {
+		set[k] = true
+	}
+	for _, s := range p.Steps {
+		if s.Kind != KindCheck {
+			continue
+		}
+		if !set[s.Check] {
+			return fmt.Errorf("%w：步骤 %s 引用了 %q（可用：%s）", ErrUnknownCheck, s.ID, s.Check, strings.Join(known, " "))
+		}
+	}
+	return nil
+}
+
+// CheckSteps 返回计划里引用到的检查器名（去重、按出现顺序）。
+// 调用方可以据此在生成响应里回报"这份计划会调哪些检查器"。
+func (p *Plan) CheckSteps() []string {
+	if p == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(p.Steps))
+	for _, s := range p.Steps {
+		if s.Kind != KindCheck || seen[s.Check] {
+			continue
+		}
+		seen[s.Check] = true
+		out = append(out, s.Check)
+	}
+	return out
 }
 
 // Snapshot 取计划的一份浅拷贝，避免调用方改动运行中的计划。
