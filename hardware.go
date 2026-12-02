@@ -84,7 +84,7 @@ func assessHardware() HardwareAssessment {
 		a.Disk.FreeGB = float64(du.Free) / 1024 / 1024 / 1024
 	}
 	// v3.0.1：静态属性（CPU 型号 / GPU 型号 / 机型）唯一来源为 Tier 1 快照
-	// （tier1.go，锦衣卫红线 TSG-TIER1-2026-0929）。旧 v2.1.0 的 wmic /
+	// （tier1.go，安全评审红线 TSG-TIER1-2026-0929）。旧 v2.1.0 的 wmic /
 	// powershell -Command / 裸 lspci / nvidia-smi / system_profiler 直调已全部移除——
 	// 一切系统原生命令调用必须过 tier1Run 白名单通道。
 	// 动态指标（磁盘 / 可用内存 / 核数）永远走 Tier 0，不进缓存。
@@ -274,7 +274,7 @@ func modelDisplayName() string {
 
 // v3.0.1 起本文件不再直接执行任何系统原生命令：
 //   - 旧 detectGPU（wmic / powershell -Command / 裸 lspci / nvidia-smi /
-//     system_profiler 直调）违反锦衣卫红线 [TIER1_EXEC_MANDATORY]/[TIER1_ALLOWLIST]，
+//     system_profiler 直调）违反安全评审红线 [TIER1_EXEC_MANDATORY]/[TIER1_ALLOWLIST]，
 //     已整体移除；GPU/CPU 型号/机型静态属性统一由 tier1HardwareSnapshot 提供
 //     （白名单 + 超时 + 进程树清理 + 审计 + 缓存，详见 tier1.go）。
 //   - runCmdTimeout（GPU 检测专用的裸超时执行器）随之删除，避免留下绕开

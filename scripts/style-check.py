@@ -64,10 +64,12 @@ def check_raw_method(files):
     for p in files:
         if is_test(p):
             continue
+        prev = ""
         for i, line in enumerate(read(p).splitlines(), 1):
-            if pat.search(line):
+            if pat.search(line) and "stylecheck:allow-method" not in line + prev:
                 hits.append("%s:%d" % (os.path.relpath(p, ROOT), i))
-    return hits, "%d 处手写方法校验（应使用 requireMethod）" % len(hits)
+            prev = line
+    return hits, "%d 处手写方法校验（应使用 kernel.RequireMethod）" % len(hits)
 
 
 def check_http_error(files):
@@ -81,17 +83,25 @@ def check_http_error(files):
     return hits, "%d 处裸 http.Error（仅允许非 JSON 端点）" % len(hits)
 
 
+CLI_DIRS = ("cmd/", "tools/")
+CLI_FILES = ("main.go", "doctor.go", "update_cli.go")
+
+
+def is_cli_output(path):
+    """CLI 入口的 stdout 就是产品界面，fmt.Print* 在这里是正当输出，不按日志违规算。"""
+    rel = os.path.relpath(path, ROOT).replace(os.sep, "/")
+    return rel.startswith(CLI_DIRS) or os.path.basename(path) in CLI_FILES
+
+
 def check_fmt_print(files):
     hits = []
-    exempt = ("main.go",)
     for p in files:
-        name = os.path.basename(p)
-        if is_test(p) or name in exempt:
+        if is_test(p) or is_cli_output(p):
             continue
         for i, line in enumerate(read(p).splitlines(), 1):
             if re.search(r"fmt\.Print(ln|f)?\(", line):
                 hits.append("%s:%d" % (os.path.relpath(p, ROOT), i))
-    return hits, "%d 处 fmt.Print*（应用日志应走 logf）" % len(hits)
+    return hits, "%d 处库/服务端 fmt.Print*（应用日志应走 logf）" % len(hits)
 
 
 SNAKE_OK = re.compile(r"^[a-z][a-z0-9_]*\.go$")
@@ -172,13 +182,38 @@ def check_errorf_wrap(files):
     return [], "%d 处 fmt.Errorf，其中 %d 处带 %%w/%%v" % (hits, wrapped)
 
 
+DOC_KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*\.md$")
+DOC_UPPER = re.compile(r"^[A-Z0-9]+(_[A-Z0-9]+)*\.md$")
+DOC_RELEASE = re.compile(r"^v[0-9]+(\.[0-9]+)+-[a-z0-9]+(-[a-z0-9]+)*\.md$")
+DOC_SKIP_DIRS = ("adr", "archive", "audit", "i18n", "security-audit", "spec")
+
+
+def check_doc_filenames(files):
+    """docs/*.md 只许两种形态：指南用 kebab-case，规范/报告用 UPPER_SNAKE。
+    版本发布记录（v3.2.0-xxx.md）属历史归档，允许 vX.Y.Z-kebab。
+    禁止混用（UPPER-SNAKE、camelCase、空格）。"""
+    hits = []
+    docdir = os.path.join(ROOT, "docs")
+    if not os.path.isdir(docdir):
+        return hits, "无 docs 目录"
+    for name in sorted(os.listdir(docdir)):
+        full = os.path.join(docdir, name)
+        if os.path.isdir(full) or not name.endswith(".md"):
+            continue
+        if DOC_KEBAB.match(name) or DOC_UPPER.match(name) or DOC_RELEASE.match(name):
+            continue
+        hits.append("docs/" + name)
+    return hits, "%d 个文档文件名不合规（kebab 或 UPPER_SNAKE）" % len(hits)
+
+
 CHECKS = [
     ("格式", "gofmt", check_gofmt, ERROR),
     ("响应", "手写方法校验", check_raw_method, ERROR),
     ("响应", "裸 http.Error", check_http_error, WARN),
     ("响应", "error 字段混入文案", check_error_shape, WARN),
     ("日志", "fmt.Print*", check_fmt_print, ERROR),
-    ("命名", "文件名", check_filenames, WARN),
+    ("命名", "文件名", check_filenames, ERROR),
+    ("命名", "文档文件名", check_doc_filenames, ERROR),
     ("测试", "版本号前缀", check_test_version_prefix, WARN),
     ("注释", "拟人化角色名", check_role_names, INFO),
     ("错误", "fmt.Errorf 包装率", check_errorf_wrap, INFO),

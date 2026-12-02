@@ -56,7 +56,7 @@ type V3Config struct {
 	SemanticGuard struct {
 		Enabled      *bool  `json:"enabled"`      // 默认 true（security-core 静态 deny 不受此开关影响）
 		EngineURL    string `json:"engineUrl"`    // 本地 0.5B-1.5B 小模型引擎端点
-		FallbackMode string `json:"fallbackMode"` // 仅接受 "block"（锦衣卫裁定 1）
+		FallbackMode string `json:"fallbackMode"` // 仅接受 "block"（安全评审裁定 1）
 		GrayIPPerMin int    `json:"grayIpPerMin"` // 灰区单 IP 上限，默认 5/分钟
 		CacheTTLMin  int    `json:"cacheTtlMin"`  // 指纹缓存 TTL，默认 60 分钟
 		Degrade      *bool  `json:"degrade"`      // 引擎不可用时降级为规则判定，默认 true；false 回退旧 503 语义
@@ -66,14 +66,14 @@ type V3Config struct {
 		EpsilonMin   float64 `json:"epsilonMin"`   // 衰减下限，默认 0.02
 		Enabled      *bool   `json:"enabled"`      // 默认 true（静态路由不受影响，仅叠加探索）
 	} `json:"router"`
-	// Tier1 v3.0.1 系统原生命令探测（锦衣卫裁定 TSG-TIER1-2026-0929）。
+	// Tier1 v3.0.1 系统原生命令探测（安全评审裁定 TSG-TIER1-2026-0929）。
 	// 关闭仅影响硬件评估精度（回退 Tier 0），security-core 不受影响。
 	Tier1 struct {
 		Enabled         *bool `json:"enabled"`         // 默认 true，用户可关（[TIER1_TOGGLE]）
 		CacheTTLSeconds int   `json:"cacheTtlSeconds"` // 静态属性缓存 TTL，60-3600 clamp，默认 300
 	} `json:"tier1"`
 	// Sidecar v3.0.1 外置模块宿主（v3.0.0 定稿协议）：modules.d/{id}.json manifest
-	// 声明模块入口，artifact 的 SHA-256 摘要由管理员钉扎于此（锦衣卫裁定 3）——
+	// 声明模块入口，artifact 的 SHA-256 摘要由管理员钉扎于此（安全评审裁定 3）——
 	// 校验不过拒绝加载并审计；config 为经 /init 下发给模块的配置（模块自声明 schema）。
 	Sidecar struct {
 		Modules map[string]SidecarPin `json:"modules"`

@@ -8,6 +8,23 @@
 
 ## [Unreleased]
 
+## [v5.5.27] - 2026-12-02
+
+### Changed（只做质量，不加功能）
+- **文件名统一为 `snake_case`**：按 `docs/CODE_STANDARD.md` §2.1 执行批次 F，`git mv` 123 个文件——1 个连字符名（`oauth-jwt.go` → `oauth_jwt.go`）、30 个版本号名（`v3xx_test.go`/`m*_test.go` 全部按领域改名，如 `waf_regression_test.go`、`provider_registry_chat_test.go`）、其余多词连写（`auditv2.go` → `audit_v2.go`、`sidecarhub.go` → `sidecar_hub.go`、`modellib.go` → `model_lib.go` 等）。纯重命名，零逻辑改动，`git mv` 保留历史。
+- **文档名统一**：`SECURITY-AUDITS.md` → `SECURITY_AUDITS.md`，日期文档统一 `_` 分隔（`AUDIT_2026_11_30.md` 等）；规范类 UPPER_SNAKE、指南类 kebab、版本发布记录保留 `vX.Y.Z-kebab`，三种形态写进标准并由检查器机检。
+- **测试间全局配置污染修复**：`profile_mode_test.go` 与 `config_security_test.go` 里有 7 处直接 `cfg = Config{}` 后不恢复，把 WAF 关闭的零值留给了后跑的用例；文件改名让执行顺序一变，`TestWafHeaderThroughWafCheck` 立刻失败。新增 `config_test_helpers_test.go` 的 `resetConfigForTest(t)` 快照夹具（t.Cleanup 原样恢复 + `invalidateSecretCache`），7 处全部换用，用例重新互相独立。
+- **手写方法校验收口**：`pkg/kb`、`pkg/obsidian`、`pkg/voicecorrection`、`pkg/mcp/community`、`mesh_api.go`、`collab_http.go` 共 18 处 `if r.Method != ...` 改为 `kernel.RequireMethod`；OpenAI 兼容端点、interop 契约、双方法端点共 7 处保留自定义 405，逐行标注 `// stylecheck:allow-method <原因>`，由检查器识别。
+- **库内打印收口**：`pkg/mcp/manager.go` 唯一的 `fmt.Printf` 改为 `log.Printf`；CLI 入口（`cmd/`、`tools/`、`main.go`、`doctor.go`、`update_cli.go`）的 stdout 明确为产品界面，写入标准并由检查器按路径豁免。
+- **注释去角色名**：21 个文件、29 处「锦衣卫」按历史模块语义替换为「安全评审/安全评审组」，注释不再出现拟人化角色名（CODE_STANDARD §6.1 清零）。
+
+### Added（门禁与规范，非功能）
+- `scripts/style-check.py` 三项升级：识别 `stylecheck:allow-method` 白名单、按路径豁免 CLI stdout、新增「文档文件名」检查（kebab / UPPER_SNAKE 混用直接判 ERROR）。
+- `scripts/check.sh` 新增第 4 项门禁 `python3 scripts/style-check.py --strict`，ERROR 级违规会直接 FAIL；`docs/AUTO_LOOP.md` 每轮流程补入命名规范与全局状态夹具两条硬要求。
+
+### Tests
+- 无新增用例；既有 375 个 Go 文件全量 `go test ./...` 通过，`go vet` 干净，`style-check --strict` 无 ERROR。
+
 ## [v5.5.26] - 2026-12-02
 
 ### Fixed
@@ -304,14 +321,14 @@
 ### Security
 - **URL 层归一化**：WAF 的 body 层早就有多轮解码（`perturbDecode`），URL 层却只解一轮——同一个 payload 从 query 走就漏。现在 `normalizeScanURL` 对 path/query 做有界归一化：最多 3 轮百分号解码 + 全角折叠 + 零宽/双向控制字符剔除，长度钉 8KB、解码膨胀超 4 倍即停。实测 `q=1%2520UNION%2520SELECT`、全角 `ＵＮＩＯＮ　ＳＥＬＥＣＴ`、`UNION\u200b SELECT` 全部命中，正常查询（`hello%20world`、`SELECT 语法怎么写`）不误伤。
 - 依据：AdvSQLi（arXiv:2401.02615）与 ModSec-AdvLearn（arXiv:2308.04964）都指出能绕过 WAF 的是"功能等价的变体"，归一化必须做在规则之前。
-- 本轮文献清单（32 篇，含结论与落地映射）：`docs/SECURITY_LITERATURE_2026-11-30.md`。
+- 本轮文献清单（32 篇，含结论与落地映射）：`docs/SECURITY_LITERATURE_2026_11_30.md`。
 
 ### Tests
 - `TestWafURLNormalizationBypass`：双层/三层编码空格、全角关键字、零宽插入 4 组绕过样本必须命中；4 组正常输入必须放行。
 - `TestNormalizeScanURLBounded`：嵌套 `%25` 炸弹不得几何膨胀。
 
 ### Research
-- 30+ 篇按主题读完，值得动手的结论就一条是"现在就能改"的（URL 归一化），其余落点要么已在仓里（Host 校验/SSRF IP 钉扎/MCP pinning/影子打分），要么是下一轮（能力标签随数据走、审计前向安全 + 外锚）。清单与映射见 `docs/SECURITY_LITERATURE_2026-11-30.md`。
+- 30+ 篇按主题读完，值得动手的结论就一条是"现在就能改"的（URL 归一化），其余落点要么已在仓里（Host 校验/SSRF IP 钉扎/MCP pinning/影子打分），要么是下一轮（能力标签随数据走、审计前向安全 + 外锚）。清单与映射见 `docs/SECURITY_LITERATURE_2026_11_30.md`。
 
 ## [v5.5.8] - 2026-11-30
 
@@ -357,7 +374,7 @@
 ### Security
 - **Host 白名单（DNS 重绑定收口）**：新增 `hostguardMiddleware`，只接受 `127.0.0.1:<port>` / `localhost:<port>` / `[::1]:<port>` / `tauri.localhost`，其余一律 421 + `HOST_GUARD_DENY` 审计。此前 `ServeMux` 完全不看 Host，攻击者把 `evil.example:18889` 解析到 127.0.0.1 就能让浏览器把本机服务当成"同源"——首次启动窗口里可直接改写管理密钥（审计实测 200）。
 - **onboarding 写接口补跨源闸门**：`/api/onboarding/{apikey,demo,complete}` 要求 Origin 为空或受信；apikey 额外强制 `application/json`（`text/plain` 属 CORS 简单请求、不触发预检，此前可无预检直打本机端口）。
-- 完整审计记录与复现步骤见 `docs/AUDIT_2026-11-30.md`。
+- 完整审计记录与复现步骤见 `docs/AUDIT_2026_11_30.md`。
 
 ### Tests
 - 新增 `TestHostGuardAllowlist`（端口错配、CRLF、裸 IPv6 等 14 组）、`TestHostGuardBlocksRebinding`（evil Host → 421，回环 Host → 200）、`TestOnboardingWriteHygiene`（攻击者 Origin → 拒；text/plain → 415 语义）。

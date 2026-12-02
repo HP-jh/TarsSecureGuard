@@ -17,8 +17,7 @@ import (
 )
 
 func handleMeshStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": "method not allowed"})
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	path := mesh.LocateRustSidecar()
@@ -42,8 +41,7 @@ func handleMeshStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleMeshSchedule(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": "method not allowed"})
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 2<<20)

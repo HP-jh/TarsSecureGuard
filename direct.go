@@ -11,7 +11,7 @@ import (
 //   config.json: direct.transport = native（默认）| grpc-sidecar
 //     direct.grpcSidecar.address：边车地址（仅允许本地 Unix socket 或 127.0.0.1）
 //
-// 锦衣卫预审 4 条安全边界（2026-09-27，写入设计与文档）：
+// 安全评审预审 4 条安全边界（2026-09-27，写入设计与文档）：
 //   1. 边车通信仅限本地（127.0.0.1 / Unix socket），不开放新的外部监听端口
 //   2. 所有外部流量必经核心网关 security-core 中间件链（WAF+鉴权+RBAC）再转发边车，
 //      边车本身不独立接收外部请求

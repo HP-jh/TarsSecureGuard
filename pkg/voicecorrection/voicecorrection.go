@@ -4,6 +4,7 @@ package voicecorrection
 
 import (
 	"encoding/json"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"strings"
 	"unicode"
@@ -249,8 +250,7 @@ func restoreCase(corrected, original string) string {
 // ========== HTTP 处理器 ==========
 
 func HandleCorrect(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req CorrectRequest

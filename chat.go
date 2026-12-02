@@ -627,6 +627,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 
 	if strings.HasPrefix(path, "/v1") && strings.HasSuffix(path, "/models") {
+		// stylecheck:allow-method OpenAI 兼容端点：405 错误体按上游 spec 输出 {"error":{"message":...}}（CODE_STANDARD §3.4）
 		if r.Method != http.MethodGet {
 			kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 			return
@@ -646,6 +647,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if strings.HasPrefix(path, "/v1") && strings.HasSuffix(path, "/chat/completions") {
+		// stylecheck:allow-method OpenAI 兼容端点：同上
 		if r.Method != http.MethodPost {
 			kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 			return

@@ -172,7 +172,7 @@ func TestV350ProfileDryRun(t *testing.T) {
 // ---------- 4. 自定义档案 save / apply / delete ----------
 
 func TestV350CustomProfileLifecycle(t *testing.T) {
-	cfg = Config{}
+	resetConfigForTest(t)
 	initModuleDefaults()
 	cfg.V35Config.ModuleProfiles = map[string]map[string]bool{}
 	// save：名字清洗
@@ -208,7 +208,7 @@ func TestV350CustomProfileLifecycle(t *testing.T) {
 // ---------- 5. 自适应建议引擎 ----------
 
 func TestV350AdaptiveSuggestions(t *testing.T) {
-	cfg = Config{}
+	resetConfigForTest(t)
 	initModuleDefaults()
 	usageMu.Lock()
 	moduleUsage = map[string]*moduleUsageStat{}
@@ -232,14 +232,14 @@ func TestV350AdaptiveSuggestions(t *testing.T) {
 		t.Errorf("未知建议应报错")
 	}
 	// info 类不可应用
-	cfg = Config{}
+	resetConfigForTest(t)
 	initModuleDefaults()
 }
 
 // ---------- 6. UI 模式 ----------
 
 func TestV350UIMode(t *testing.T) {
-	cfg = Config{}
+	resetConfigForTest(t)
 	if m := uiMode(); m != "advanced" {
 		t.Errorf("默认 UI 模式应为 advanced, got %s", m)
 	}
@@ -256,7 +256,7 @@ func TestV350UIMode(t *testing.T) {
 // ---------- 7. API handler：ui-mode 切换与 profile dryRun ----------
 
 func TestV350APIHandlers(t *testing.T) {
-	cfg = Config{}
+	resetConfigForTest(t)
 	initModuleDefaults()
 	// ui-mode POST 非法值
 	req := httptest.NewRequest("POST", "/api/admin/v35/ui-mode", strings.NewReader(`{"mode":"hacker"}`))

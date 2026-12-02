@@ -15,9 +15,12 @@
 2. 选一个单轮能完成的小项：安全加固、性能、可观测性、文档与门禁、测试覆盖。
 3. 做 1-2 个来源的轻量调研，写清结论与链接，不堆材料。
 4. 实现并补测试；`bash scripts/check.sh` 必须全 PASS；spec 指标只减不增。
-5. 更新 CHANGELOG 与版本号，提交一个 commit。
-6. 推送并验证远端 HEAD 等于本地 HEAD；未验证不算完成。
-7. 输出 6-10 行小结：版本、改动、证据、commit、远端 HEAD、下一轮候选。
+   门禁含 `python3 scripts/style-check.py --strict`（命名/响应/日志/注释的 ERROR 级必须为 0）。
+5. 命名一律照 `docs/CODE_STANDARD.md` §2.1：Go 文件 snake_case（平台/测试后缀除外），文档 kebab 或 UPPER_SNAKE 不混用，脚本 kebab；新文件不许版本号命名。
+6. 改别人写的全局状态（`cfg` 之类）必须用 `resetConfigForTest(t)` 这类快照夹具，禁止把零值留给定后跑的用例。
+7. 更新 CHANGELOG 与版本号，提交一个 commit。
+8. 推送并验证远端 HEAD 等于本地 HEAD；未验证不算完成。
+9. 输出 6-10 行小结：版本、改动、证据、commit、远端 HEAD、下一轮候选。
 
 ## 推送通道
 

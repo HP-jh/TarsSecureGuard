@@ -22,15 +22,27 @@
 
 ### 2.1 文件
 
-- 一律 `snake_case.go`：`tripwire_bridge.go`、`chat_route.go`。
-- **禁止**：连字符（`oauth-jwt.go`）、版本号前缀（`v322perf_test.go`）、单词内大小写（`ChatRoute.go`）。
-- **不鼓励**：单词无分隔拼接（`auditv2.go`、`avcompat.go`）。这类文件名不强制改（改一次牵动 import 与 git 历史），但新文件要用 `_` 分隔。
-- 例外：Go 平台后缀 `_windows.go` / `_unix.go` / `_test.go` 是编译约束，保留。
+- 一律 `snake_case.go`：`tripwire_bridge.go`、`chat_route.go`、`model_lib.go`。
+- **禁止**：连字符（`oauth-jwt.go`）、版本号前缀（`v322perf_test.go`）、大小写混用（`ChatRoute.go`）、多词连写（`auditv2.go`、`avcompat.go`）。
+- 多词文件名必须用 `_` 分隔；测试文件统一 `<领域>_test.go`，不再用版本号命名（v5.5.27 已把 30 个 `v3xx_test.go`/`m*_test.go` 改为领域名）。
+- 例外（编译约束，保留）：Go 平台后缀 `_windows.go` / `_linux.go` / `_unix.go` / `_darwin.go`，测试后缀 `_test.go`。
 
 | 现状 | 数量 |
 |---|---|
-| snake_case | 89 |
-| 需改名 | 40（含 `auditv2`、`oauth-jwt`、`v30x_test`、`m1_test` 等） |
+| snake_case（含平台/测试后缀） | 375/375，100% |
+| 需改名 | 0 |
+
+**文档与脚本命名**（v5.5.27 定稿）：
+
+| 类别 | 形态 | 例 |
+|---|---|---|
+| 指南/参考类文档 | kebab-case | `api-reference.md`、`performance-tuning.md` |
+| 规范/基线/报告类文档 | UPPER_SNAKE（日期用 `_`） | `CODE_STANDARD.md`、`AUDIT_2026_11_30.md` |
+| 版本发布记录 | `vX.Y.Z-kebab.md`（历史归档） | `v3.2.0-performance.md` |
+| 可执行脚本 | kebab-case | `check.sh`、`style-check.py`、`hostguard-windows.ps1` |
+| 被 import 的 Python 模块 | 小写单词（import 要求合法标识符） | `spec_lib.py`（唯一例外，不新增） |
+
+文档文件名由 `scripts/style-check.py` 的「文档文件名」项机检，混用形态（如 `SECURITY-AUDITS.md`）直接判 ERROR。
 
 ### 2.2 函数与方法
 
@@ -66,7 +78,8 @@
    - `message` 可中文、可英文，但同一端点必须前后一致。
    - 不再新增 `{"error":"一段自由中文"}` 这种把两者混在一个字段的形态。
 3. **方法校验一律 `requireMethod(w, r, http.MethodX)`**，不许手写 `if r.Method != ...`（58 处已合并，新增一律走 helper）。
-4. **OpenAI 兼容端点例外**：`/v1/chat/completions`、`/v1/messages`、`/v1beta/*` 的错误体必须保持上游规范格式（`{"error":{"message":...,"type":...}}`），因为客户端 SDK 按它解析。这类端点集中在 `chat.go` / `avcompat.go`，文件头要写明「本文件响应体受上游 spec 约束」。
+4. **OpenAI 兼容端点例外**：`/v1/chat/completions`、`/v1/messages`、`/v1beta/*` 的错误体必须保持上游规范格式（`{"error":{"message":...,"type":...}}`），因为客户端 SDK 按它解析。这类端点集中在 `chat.go` / `av_compat.go`，文件头要写明「本文件响应体受上游 spec 约束」。
+   这类例外在方法校验处逐行标注 `// stylecheck:allow-method <原因>`，`style-check.py` 据此跳过；没有标注的 `if r.Method != ...` 一律 ERROR。
 5. `http.Error` 只允许用于**非 JSON** 端点（静态页、健康探针），且必须标注原因。
 
 ## 4. 错误处理
@@ -80,7 +93,7 @@
 
 ## 5. 日志
 
-现状：`fmt.Println` 20 处、`fmt.Printf` 14 处直接打 stdout，绕过了 `fileLog` 落盘与内存缓冲。
+现状：库/服务端 `fmt.Print*` 已清零（v5.5.27）。CLI 入口（`cmd/`、`tools/`、`main.go`、`doctor.go`、`update_cli.go`）的 stdout 就是产品界面，允许 `fmt.Print*`，由 `style-check.py` 按路径豁免。
 
 - 应用日志统一入口 `logf(level, format, args...)`（待建，见第 11 节批次 D），落盘走现有 `fileLog` 管线。
 - 禁止在请求路径上新增 `fmt.Print*`；启动横幅这类一次性输出允许，但必须集中在 `main.go` 的 `banner()` 里。
@@ -142,12 +155,12 @@
 
 | 批次 | 内容 | 影响面 | 验收 |
 |---|---|---|---|
-| **A（立即）** | 全仓 `gofmt -s` | 0 文件不合规 | `gofmt -l` 空 |
-| **B（立即）** | 建 `scripts/style-check.py`，把本节可机检项固化 | 新增 1 文件 | 脚本能跑出违规清单 |
+| **A（完成）** | 全仓 `gofmt -s` | 0 文件不合规 | `gofmt -l` 空 |
+| **B（完成）** | `scripts/style-check.py` + `--strict` 进 `check.sh` | 新增 1 项门禁 | 门禁 `style-check 无 ERROR 级违规` |
 | C | 错误体统一为 `{error,message}`，先改非 OpenAI 端点 | ~150 处 | 端点回归测试全绿 |
 | D | 建 `logf`，迁移 34 处 `fmt.Print*` | 34 处 | 无 `fmt.Print`（`main.go` banner 除外） |
 | E | 测试函数去 `V3xx` 前缀 | 487 个测试函数中带版本前缀者 | `grep -c 'func TestV'` 为 0 |
-| F | 文件改名（40 个） | 纯重命名 | `go build` 绿、`git mv` 历史连续 |
+| F（完成 v5.5.27） | 文件名统一（123 个 `git mv`） | 纯重命名，零逻辑改动 | 375/375 snake_case，`git mv` 历史连续 |
 | G | 错误 `%w` 包装补齐 | 183 处 | 跨层返回 100% 带 `%w` |
 | H | 目录分层 | 大重构 | 独立版本，单独评审 |
 
@@ -163,3 +176,4 @@
 4. 密钥/明文 token 出现在日志或响应体。
 5. 新增无锁的包级可变状态。
 6. 注释里出现拟人化角色名。
+7. 新增文件名不是 `snake_case`，或文档名混用命名形态（UPPER-kebab、camelCase、空格）。

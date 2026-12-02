@@ -8,10 +8,10 @@
 
 | 指标 | 实测值 | 口径 |
 |---|---:|---|
-| Go 文件（全仓，含 crownext） | 433 | `*.go`，排除 `.git` / `target` / `node_modules` |
-| Go 文件（主树，不含 crownext） | 374 | 同上 |
-| Go 行数（全仓） | 78,170 | 物理行 |
-| Go 行数（主树） | 69,709 | 物理行 |
+| Go 文件（全仓，含 crownext） | 434 | `*.go`，排除 `.git` / `target` / `node_modules` |
+| Go 文件（主树，不含 crownext） | 375 | 同上 |
+| Go 行数（全仓） | 78,200 | 物理行 |
+| Go 行数（主树） | 69,739 | 物理行 |
 | Go 包（`go list ./...`） | 33 | 含 `pkg/*` 与实验线 |
 | 测试函数（主树） | 652 | `func Test*`，不含 crownext |
 | 测试函数（全仓） | 799 | 含实验线 |
@@ -20,30 +20,30 @@
 | HTTP 路由注册（全仓） | 211 | 含实验线 |
 | 审计动作码（唯一） | 164 | `auditLog("UPPER_CASE")` 去重 |
 | Provider 档案 | 31 | `providers/*.json` |
-| 含中文的 Go 文件 | 336 | 主树 |
+| 含中文的 Go 文件 | 338 | 主树 |
 
 ## 债务计数（用于回归门禁）
 
 | 指标 | 实测值 | 说明 |
 |---|---:|---|
-| `WriteJSONStatus` | 214 | 统一 JSON 出口 |
+| `WriteJSONStatus` | 211 | 统一 JSON 出口 |
 | 裸 `w.WriteHeader(` | 35 | 手工状态码 |
-| `http.Error(` | 60 | 文本错误响应 |
+| `http.Error(` | 45 | 文本错误响应 |
 | `fmt.Errorf(` | 350 | 错误构造 |
 | 其中带 `%w` | 71 | 可 `errors.Is/As` 的包装 |
-| `fmt.Print*`（生产代码） | 94 | 含 CLI 正常输出 |
+| `fmt.Print*`（生产代码） | 93 | 含 CLI 正常输出 |
 | `r.Context()` | 15 | 请求上下文使用 |
 | `context.Background()` | 37 | 后台任务合理，HTTP 链路需审 |
 | `os.Environ()`（生产代码） | 0 | 目标为 0；子进程走 `platform.MinimalEnv` |
 | `MinimalEnv` 调用 | 4 | 子进程环境统一入口 |
-| 角色隐喻（锦衣卫/工部尚书） | 36 | 界面文案待迁移 |
+| 角色隐喻（锦衣卫/工部尚书） | 4 | 界面文案待迁移 |
 
 ## 超 800 行文件
 
 - `waf.go` — 1310 行
 - `tenant.go` — 960 行
 - `adapters.go` — 930 行
-- `sidecarhub.go` — 926 行
+- `sidecar_hub.go` — 926 行
 
 ## 最大文件
 
@@ -52,11 +52,11 @@
 | `waf.go` | 1310 |
 | `tenant.go` | 960 |
 | `adapters.go` | 930 |
-| `sidecarhub.go` | 926 |
+| `sidecar_hub.go` | 926 |
 | `tools.go` | 795 |
 | `persona.go` | 775 |
 | `config.go` | 761 |
-| `modellib.go` | 760 |
+| `model_lib.go` | 760 |
 
 ## 构建边界
 

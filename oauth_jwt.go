@@ -1,7 +1,7 @@
 package main
 
 // oauth-jwt.go —— OAuth id_token 验签的标准库实现（RS256 / ES256）。
-// 独立成文件：密码学代码集中一处，便于锦衣卫审计。
+// 独立成文件：密码学代码集中一处，便于安全评审审计。
 
 import (
 	"crypto/ecdsa"

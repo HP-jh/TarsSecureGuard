@@ -3,7 +3,7 @@ package main
 // ===================== v3.0.1 sidecarHub：外置模块宿主 ====================
 //
 // v3.0.0 架构定稿「Sidecar 模块协议（模块化 2.0）」的宿主实装（此前仅有协议规划
-// 与 K8s 部署示例，宿主本体缺失）。设计要点（锦衣卫裁定 3 全项落实）：
+// 与 K8s 部署示例，宿主本体缺失）。设计要点（安全评审裁定 3 全项落实）：
 //   - manifest 发现：modules.d/{id}.json 声明入口与传输；artifact 必须位于
 //     modules.d/{id}/ 目录内、且被 command argv 显式引用（防任意路径执行）
 //   - SHA-256 钉扎：artifact 摘要写入主 config sidecar.modules.<id>.sha256 由
@@ -228,7 +228,7 @@ func sidecarScan() {
 			continue
 		}
 		artSHA := fmt.Sprintf("%x", sha256Raw(artRaw))
-		// 钉扎校验（锦衣卫裁定 3）
+		// 钉扎校验（安全评审裁定 3）
 		if pin.SHA256 == "" {
 			sidecarReject(id, changeKey, fmt.Sprintf(
 				"artifact 未钉扎：请在 config.json sidecar.modules.%s.sha256 填入 %s 后由管理员确认", id, artSHA), dir, e.Name())

@@ -79,6 +79,7 @@ func Publish(evType string, payload interface{}) {
 // HandleReceiveCommand receives commands from TarsEnterprise.
 // POST /api/v1/interop/receive-command
 func HandleReceiveCommand(w http.ResponseWriter, r *http.Request) {
+	// stylecheck:allow-method 对端契约要求 {success,message} 错误体，统一 error 短码会破坏互操作
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"success":false,"message":"method not allowed"}`, http.StatusMethodNotAllowed)
 		return
@@ -136,6 +137,7 @@ func dispatchCommand(cmd InteropCommand) InteropCommandResult {
 // HandleEvents serves an SSE stream for TE to subscribe to real-time events.
 // GET /api/v1/interop/events
 func HandleEvents(w http.ResponseWriter, r *http.Request) {
+	// stylecheck:allow-method 同上
 	if r.Method != http.MethodGet {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return

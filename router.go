@@ -2,7 +2,7 @@ package main
 
 // v3.0.0 C 线：两阶段智能路由（smartRouter 模块）
 //
-// 设计依据：架构方案第三节 C 线 + 锦衣卫附加意见 D：
+// 设计依据：架构方案第三节 C 线 + 安全评审附加意见 D：
 //   - 阶段一：静态规则路由（现有 routeChat，确定性、可预测，永远兜底）
 //   - 阶段二：ε-greedy bandit —— 仅当多个后端同时可达时，按探索率 ε 随机换选，
 //     否则选历史加权奖励最优者；ε 从 0.1 衰减至 0.02
@@ -151,7 +151,7 @@ func rtPick(candidates []string) (string, bool) {
 
 // ===================== 反馈（防伪造） =====================
 
-// rtRecordOutcome 记录一次路由结果。role 非 admin 权重 ×0.1（锦衣卫附加意见 D）。
+// rtRecordOutcome 记录一次路由结果。role 非 admin 权重 ×0.1（安全评审附加意见 D）。
 func rtRecordOutcome(backend string, ok bool, latency time.Duration, role string) {
 	rtMu.Lock()
 	arm, exists := rtSt.Arms[backend]

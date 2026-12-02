@@ -20,7 +20,7 @@ import (
 //                     Windows netsh advfirewall / Linux iptables(回落 nftables)。
 //                     macOS pfctl 本版未实现（避免重载 pf 规则的风险），降级 passive 并记审计。
 //
-// 锦衣卫预审 6 条边界（2026-09-27）全部落实：
+// 安全评审预审 6 条边界（2026-09-27）全部落实：
 //   1) 规则命名空间隔离：规则名含实例 ID（TarsGuard-<instID>-…），只删自己创建的规则
 //   2) 多实例隔离：实例 ID 随机生成，同机多实例规则互不覆盖
 //   3) 启动清理：Start 时先列出并清理本实例历史遗留规则（孤儿规则兜底）再创建
@@ -354,7 +354,7 @@ func firewallStatus() map[string]interface{} {
 // ===================== v3.0.0 扩展：信誉联动二倍时长封禁 + 解封 =====================
 
 // firewallBanIPExtra IP 信誉联动封禁：在 firewallBanIP 基础上把封禁时长翻倍
-// （锦衣卫裁定 6：低于 40 分触发动态封禁时长 banDuration×2）。os-link 档无独立
+// （安全评审裁定 6：低于 40 分触发动态封禁时长 banDuration×2）。os-link 档无独立
 // 时长概念（规则常驻直至清理），等效单次；dynamic-ban 档覆盖 until 至 2 倍。
 func firewallBanIPExtra(ip string) {
 	if firewallPolicy() != fwPolicyDynamicBan {

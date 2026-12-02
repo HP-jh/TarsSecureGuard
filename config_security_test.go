@@ -16,9 +16,7 @@ func TestFreshInstallDefaultsAuditAndPIIOn(t *testing.T) {
 	configPath = filepath.Join(dir, "config.json")
 	defer func() { configPath = oldPath }()
 
-	cfgMu.Lock()
-	cfg = Config{}
-	cfgMu.Unlock()
+	resetConfigForTest(t)
 	loadConfig()
 	cfgMu.RLock()
 	auditOn := cfg.Security.AuditLogEnabled

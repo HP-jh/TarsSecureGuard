@@ -13,7 +13,7 @@ import (
 
 // ===================== 模块框架（v2.0.0 模块化重构）=====================
 //
-// 设计铁律（用户需求 + 锦衣卫预审约束）：
+// 设计铁律（用户需求 + 安全评审预审约束）：
 //  1. 安全保护模块（security-core）无开关、强制加载：不进入本注册表的开关体系，
 //     中间件链硬编码在 main 中间件里，任何配置 / API / UI 均无法关闭。
 //  2. 每个功能一个独立开关（一个功能一个模块），config.json modules 段 +
@@ -316,6 +316,7 @@ func containsStr(list []string, s string) bool {
 
 // handleModules GET: 模块清单（含锁定态/依赖/运行态）；POST: 切换开关（admin only）
 func handleModules(w http.ResponseWriter, r *http.Request) {
+	// stylecheck:allow-method 双方法端点：POST 切模块开关，其余方法返回模块清单，语义上不是 405
 	if r.Method != http.MethodPost {
 		list := []map[string]interface{}{
 			{

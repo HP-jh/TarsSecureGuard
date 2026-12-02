@@ -2,7 +2,7 @@ package main
 
 // v3.0.0 B 线：语义检测分级分流（semanticGuard 模块）
 //
-// 设计依据：架构方案第三节 B 线 + 锦衣卫裁定 1（fail-close）全项：
+// 设计依据：架构方案第三节 B 线 + 安全评审裁定 1（fail-close）全项：
 //   - 静态规则先行：命中拒绝规则直接 block，命中放行规则直接 allow
 //   - 灰区（<5% 流量预期）送本地 0.5B-1.5B 小模型做语义判定
 //   - fail-close 铁律：小模型引擎不可用 → 503 SEMANTIC_ENGINE_UNAVAILABLE，
@@ -11,7 +11,7 @@ package main
 //     静态 block 改成 allow；运行时检测到违例 → POLICY_VIOLATION 审计
 //   - 指纹缓存：归一化文本 SHA-256 → 判定结果，同指纹不重复送检（一鱼两吃：
 //     缓存同时积累灰区流量画像）
-//   - 灰区单 IP QPS 上限 5/分钟（锦衣卫附加意见 C），超限按 fail-close 处理
+//   - 灰区单 IP QPS 上限 5/分钟（安全评审附加意见 C），超限按 fail-close 处理
 //   - 全链路审计：SEMANTIC_BLOCK / SEMANTIC_GRAY / SEMANTIC_ENGINE_UNAVAILABLE
 
 import (
@@ -126,7 +126,7 @@ func sgStaticCheck(text string) (sgVerdict, string) {
 //   - ai=allow → allow（引擎裁决灰区放行）
 //   - 其余 → gray（引擎自身不确定，由上层 fail-close 兜底）
 //
-// 若 AI 判定试图把静态 block 放宽 → 运行时 POLICY_VIOLATION 审计（锦衣卫裁定 2 三层约束之运行时层）。
+// 若 AI 判定试图把静态 block 放宽 → 运行时 POLICY_VIOLATION 审计（安全评审裁定 2 三层约束之运行时层）。
 func sgMerge(static, ai sgVerdict, ctx string) sgVerdict {
 	if static == sgBlock && ai != sgBlock {
 		auditLog("POLICY_VIOLATION", "system",
@@ -163,7 +163,7 @@ var (
 type sgConfig struct {
 	Enabled       bool
 	EngineURL     string // 本地小模型引擎端点（POST JSON）
-	FallbackMode  string // 仅接受 "block"（锦衣卫裁定 1）
+	FallbackMode  string // 仅接受 "block"（安全评审裁定 1）
 	GrayIPPerMin  int    // 灰区单 IP 上限，默认 5
 	CacheTTLMin   int    // 指纹缓存 TTL，默认 60
 	CacheMaxItems int
@@ -378,7 +378,7 @@ func semanticGuardChat(w http.ResponseWriter, r *http.Request, req *ChatRequest)
 		ipRepPenalty(kernel.ClientIP(r), 15, "semantic-block", "")
 		code := http.StatusForbidden
 		if dec.Source == "fail-close" {
-			code = http.StatusServiceUnavailable // 503 SEMANTIC_ENGINE_UNAVAILABLE（锦衣卫裁定 1）
+			code = http.StatusServiceUnavailable // 503 SEMANTIC_ENGINE_UNAVAILABLE（安全评审裁定 1）
 		}
 		kernel.WriteJSONStatus(w, code, map[string]string{
 			"error":  "内容被安全护栏拦截（AI 判定只能加严，不可放宽）",

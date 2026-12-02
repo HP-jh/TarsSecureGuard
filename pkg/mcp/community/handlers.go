@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"github.com/HP-jh/TarsSecureGuard/pkg/install"
 )
 
@@ -60,8 +61,7 @@ func NewCommunityMarketplace(dataRoot, installRoot string) *CommunityMarketplace
 
 // HandleSourcesList GET /api/v1/mcp/community/sources
 func (cm *CommunityMarketplace) HandleSourcesList(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	list := cm.registry.List()
@@ -71,8 +71,7 @@ func (cm *CommunityMarketplace) HandleSourcesList(w http.ResponseWriter, r *http
 
 // HandleSourcesCreate POST /api/v1/mcp/community/sources
 func (cm *CommunityMarketplace) HandleSourcesCreate(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var s MCPSource
@@ -90,8 +89,7 @@ func (cm *CommunityMarketplace) HandleSourcesCreate(w http.ResponseWriter, r *ht
 
 // HandleSourcesDelete DELETE /api/v1/mcp/community/sources/:id
 func (cm *CommunityMarketplace) HandleSourcesDelete(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodDelete {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodDelete) {
 		return
 	}
 	id := filepath.Base(r.URL.Path)
@@ -104,8 +102,7 @@ func (cm *CommunityMarketplace) HandleSourcesDelete(w http.ResponseWriter, r *ht
 
 // HandleSourceRefresh POST /api/v1/mcp/community/sources/:id/refresh
 func (cm *CommunityMarketplace) HandleSourceRefresh(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
@@ -129,8 +126,7 @@ func (cm *CommunityMarketplace) HandleSourceRefresh(w http.ResponseWriter, r *ht
 
 // HandleRefreshAll POST /api/v1/mcp/community/refresh-all
 func (cm *CommunityMarketplace) HandleRefreshAll(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	pkgs, err := cm.aggregator.RefreshAll()
@@ -150,8 +146,7 @@ func (cm *CommunityMarketplace) HandleRefreshAll(w http.ResponseWriter, r *http.
 
 // HandlePackagesList GET /api/v1/mcp/community/packages?q=foo&source=bar
 func (cm *CommunityMarketplace) HandlePackagesList(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	cm.mu.RLock()
@@ -177,8 +172,7 @@ func (cm *CommunityMarketplace) HandlePackagesList(w http.ResponseWriter, r *htt
 
 // HandlePackageDetail GET /api/v1/mcp/community/packages/:id
 func (cm *CommunityMarketplace) HandlePackageDetail(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodGet) {
 		return
 	}
 	id := filepath.Base(r.URL.Path)
@@ -196,8 +190,7 @@ func (cm *CommunityMarketplace) HandlePackageDetail(w http.ResponseWriter, r *ht
 
 // HandlePackageDownload POST /api/v1/mcp/community/packages/:id/download
 func (cm *CommunityMarketplace) HandlePackageDownload(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	id := filepath.Base(r.URL.Path)
@@ -264,8 +257,7 @@ func (cm *CommunityMarketplace) HandlePackageDownload(w http.ResponseWriter, r *
 
 // HandlePackageVerify POST /api/v1/mcp/community/packages/:id/verify
 func (cm *CommunityMarketplace) HandlePackageVerify(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	id := filepath.Base(r.URL.Path)

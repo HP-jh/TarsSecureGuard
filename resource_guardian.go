@@ -2,7 +2,7 @@ package main
 
 // v3.0.0 A 线：资源守护器（resourceGuardian）
 //
-// 设计依据：v3.0.0 架构方案第二节（A 线）+ 锦衣卫裁定 5 与附加意见。
+// 设计依据：v3.0.0 架构方案第二节（A 线）+ 安全评审裁定 5 与附加意见。
 //   - GOMEMLIMIT 软内存上限（debug.SetMemoryLimit）：只影响 GC 积极度，非硬墙
 //   - L0-L3 分级响应：L1 降级非核心 → L2 熔断高耗 → L3 优雅停机
 //   - L2/L3 判定以 RSS 为准（Go MemStats 仅作 GC 参考），防 CGO/外部内存绕过软上限

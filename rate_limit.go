@@ -2,7 +2,7 @@ package main
 
 // v3.0.0 B 线：分层速率限制（rateLimiter，security-core 内置，不可关闭）
 //
-// 设计依据：架构方案第三节 B 线 + 锦衣卫附加意见。
+// 设计依据：架构方案第三节 B 线 + 安全评审附加意见。
 //   - 三维令牌桶：按 IP、按 API Key（用户）、按端点类（chat / admin / model）
 //   - 超限返回 429 + 审计（RATE_LIMIT_BLOCK）
 //   - 违规联动 IP 信誉扣分（-15）

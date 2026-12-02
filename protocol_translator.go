@@ -58,6 +58,7 @@ type AnthropicMessageResponse struct {
 
 // handleV1AnthropicMessages POST /v1/messages — Anthropic 原生协议透传
 func handleV1AnthropicMessages(w http.ResponseWriter, r *http.Request) {
+	// stylecheck:allow-method 协议翻译端点：错误体沿用 OpenAI 兼容形状
 	if r.Method != http.MethodPost {
 		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 		return
@@ -183,6 +184,7 @@ type GeminiPart struct {
 
 // handleV1BetaGeminiGenerate POST /v1beta/models/{model}:generateContent
 func handleV1BetaGeminiGenerate(w http.ResponseWriter, r *http.Request) {
+	// stylecheck:allow-method 协议翻译端点：错误体沿用 OpenAI 兼容形状
 	if r.Method != http.MethodPost {
 		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 		return

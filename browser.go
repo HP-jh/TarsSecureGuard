@@ -29,7 +29,7 @@ func openBrowser(url string) {
 	cmd.Start()
 }
 
-// sensitiveGatewayFiles v4.6.3（锦衣卫红线）：网关自身安全资产 denylist。
+// sensitiveGatewayFiles v4.6.3（安全评审红线）：网关自身安全资产 denylist。
 // tars_file_read/write、OpenAPI 本地文档等模型可控路径即使落在 allowedRoots
 // 内也不得触及这些文件——否则「写 config.json → watchConfig 2s 热重载」即构成
 // 提权/RCE 链路（可打开 defaultKeyAllowed、注入 customTools 端点、关 WAF），

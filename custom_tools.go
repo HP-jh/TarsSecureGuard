@@ -18,7 +18,7 @@ import (
 //   - headers       静态头（明文可见）
 //   - secretHeaders 敏感头：值支持 "env:VAR" 引用环境变量，避免明文落盘
 //
-// 锦衣卫预审红线（2026-09-27，SSRF 防护 5 条，全部落实）：
+// 安全评审预审红线（2026-09-27，SSRF 防护 5 条，全部落实）：
 //   1. 请求发出前二次校验解析后 IP：拒绝 RFC1918/回环/链路本地/云元数据/未指定地址；
 //      校验放在自定义 DialContext 内（连接时对实际 IP 校验，防 DNS 重绑定）
 //   2. 禁用重定向跟随（CheckRedirect 返回 http.ErrUseLastResponse，不自动跳转）

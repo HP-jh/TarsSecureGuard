@@ -3,6 +3,7 @@ package obsidian
 
 import (
 	"encoding/json"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -175,8 +176,7 @@ func extractTags(content string) []string {
 // ========== HTTP 处理器 ==========
 
 func HandleSync(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -207,8 +207,7 @@ func HandleSync(w http.ResponseWriter, r *http.Request) {
 }
 
 func HandleParseNote(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {

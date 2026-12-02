@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/check.sh —— 提交门禁一条命令。
 #
-# 跑完七项检查：gofmt -s、go vet、零依赖、全量测试、六目标交叉编译、
+# 跑完八项检查：gofmt -s、go vet、零依赖、代码标准、全量测试、六目标交叉编译、
 # 事实表新鲜、规范回归；最后给工作区提示。
 # 任何一项 FAIL 立即退出非零，CI 与本地共用同一份执行体。
 #
@@ -39,6 +39,14 @@ if "$GO" vet ./... >/tmp/tsg_vet.log 2>&1; then ok "go vet ./..."; else bad "go 
 
 # 3) 零依赖守门
 if [ ! -s go.sum ]; then ok "go.sum 为空（零第三方依赖）"; else bad "go.sum 非空，依赖红线被破"; fi
+
+# 3.5) 代码标准：命名/响应/日志/注释，ERROR 级必须清零
+if python3 scripts/style-check.py --strict >/tmp/tsg_style.log 2>&1; then
+  ok "style-check 无 ERROR 级违规"
+else
+  bad "style-check 有 ERROR 级违规"
+  grep -E 'FAIL' /tmp/tsg_style.log | head -8
+fi
 
 # 4) 全量测试
 if "$GO" test -count=1 ./... >/tmp/tsg_test.log 2>&1; then

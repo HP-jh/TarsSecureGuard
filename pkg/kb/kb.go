@@ -4,6 +4,7 @@ package kb
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
 	"sync"
@@ -162,8 +163,7 @@ func (k *KB) Stats() map[string]interface{} {
 var DefaultKB = New()
 
 func HandleIngest(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var doc Document
@@ -180,8 +180,7 @@ func HandleIngest(w http.ResponseWriter, r *http.Request) {
 }
 
 func HandleQuery(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {
@@ -204,8 +203,7 @@ func HandleListDocs(w http.ResponseWriter, r *http.Request) {
 }
 
 func HandleDeleteDoc(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "POST only", http.StatusMethodNotAllowed)
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return
 	}
 	var req struct {

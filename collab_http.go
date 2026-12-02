@@ -152,8 +152,7 @@ func collabWrite(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func collabDecodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if r.Method != http.MethodPost {
-		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]string{"error": "需要 POST"})
+	if !kernel.RequireMethod(w, r, http.MethodPost) {
 		return false
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)

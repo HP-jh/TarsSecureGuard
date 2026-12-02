@@ -2,7 +2,7 @@ package main
 
 // ===================== v3.0.1 Tier 1：系统原生命令探测宿主 ====================
 //
-// 依据：锦衣卫指挥使裁定书 TSG-TIER1-2026-0929（七条红线，全项落地）：
+// 依据：安全评审组裁定书 TSG-TIER1-2026-0929（七条红线，全项落地）：
 //  [TIER1_EXEC_MANDATORY]  全部调用走 exec.Command 数组式 argv；禁止 -Command /
 //                         -EncodedCommand / -ExecutionPolicy Bypass / bash -c / cmd /c
 //                         等 shell 中介；PowerShell 仅允许 -File + 预置脚本（SHA-256 校验）

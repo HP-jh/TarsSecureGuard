@@ -93,7 +93,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		// 1) WAF 检测（含速率限制与请求体扫描；security-core 永远启用，无开关）
-		// v3.0.0 B 线：WAF 命中联动 IP 信誉扣分（-30，锦衣卫裁定 6）
+		// v3.0.0 B 线：WAF 命中联动 IP 信誉扣分（-30，安全评审裁定 6）
 		if reason := wafCheck(r); reason != "" {
 			ip := kernel.ClientIP(r)
 			// 频率超限不是"内容命中"，应返回 429 而不是 403：

@@ -2,13 +2,13 @@ package main
 
 // v3.0.0 D 线：MCP stdio 模式（--mcp-stdio）—— "Your AI's safety belt" 落地件
 //
-// 设计依据：架构方案第三节 D 线 + 锦衣卫裁定 4（文件工具收敛）：
+// 设计依据：架构方案第三节 D 线 + 安全评审裁定 4（文件工具收敛）：
 //   - 任何本地 agent（Claude Code / Cursor / 其它 MCP 客户端）接入 TSG，
 //     chat 自动过全套安全链（WAF → 语义分级分流 → 限流 → 信誉 → 路由）
 //   - 协议：JSON-RPC 2.0 over stdio（MCP 规范），方法 initialize / tools/list / tools/call
 //   - 工具集：tars_guarded_chat / tars_guard_status / tars_route_preview /
 //     tars_model_score / tars_module_schema / tars_ip_reputation_unban
-//   - 文件工具：本版不提供（锦衣卫裁定 4 的收敛位 —— 默认关的直接形态）；
+//   - 文件工具：本版不提供（安全评审裁定 4 的收敛位 —— 默认关的直接形态）；
 //     v3.0.x 如需增加，必须带 路径白名单 + filepath.Clean + 读写分设开关 + 进程/PID 审计
 //   - unban 等管理操作要求请求方在 env 提供 TSG_ADMIN_KEY，全程审计
 

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -115,7 +116,7 @@ func (m *Manager) Start(in *Integration, cfg mcpConfig) error {
 	}); h != nil {
 		p.limits = h
 		if res.Degraded != "" {
-			fmt.Printf("[mcp] %s 资源约束降级: %s\n", in.Name, res.Degraded)
+			log.Printf("[mcp] %s 资源约束降级: %s", in.Name, res.Degraded)
 		}
 	}
 	m.procs[in.Name] = p

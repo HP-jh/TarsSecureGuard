@@ -7,7 +7,7 @@ package main
 // 新增 provider 只需：① 往 providers/ 放一个 JSON；② （可选）在 config.json
 // providers.<id>.apiKey 填密钥——不改任何核心代码。
 //
-// 安全红线（继承锦衣卫 Tier 1 精神）：
+// 安全红线（继承安全评审 Tier 1 精神）：
 //   - 密钥只经 config.json providers 段或环境变量注入，注册表文件本身不含密钥
 //   - 注册表文件禁止出现 "apiKey"/"sk-" 等敏感字样（测试静态扫描）
 //   - 所有出站请求经共享连接池（pool.go），走既有 obs/审计链路
