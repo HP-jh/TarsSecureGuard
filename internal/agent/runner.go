@@ -10,10 +10,25 @@ package agent
 //  4. note 步不调用任何东西，只作为报告里的说明。
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 )
+
+// ErrStepTimeout 单步撞到墙钟上限。执行器实现 BudgetExecutor 时用它回报：
+// 与"被闸门拒绝"（策略判定）和"计划整体超时"（预算先于该步耗尽）都不同。
+var ErrStepTimeout = errors.New("单步执行超过墙钟上限")
+
+// StepTimeoutLayer 单步超时对应的层标记：报告里据此把"跑太久"从 denied 里分出来。
+const StepTimeoutLayer = "step_timeout"
+
+// BudgetExecutor 执行器可选扩展：实现后 Runner 会把该步剩余的计划预算
+// （budget - 已用）一并传下去，让执行器用"截止点"硬切，而不是只靠
+// "下一步不再开始"。未实现的执行器回落 Execute，行为完全不变。
+type BudgetExecutor interface {
+	ExecuteWithin(step Step, user, role, capToken string, budget time.Duration) (string, error)
+}
 
 // Executor 执行适配器：主程序把受限 shell 的 Preflight/Execute 包进来。
 type Executor interface {
@@ -120,9 +135,21 @@ func (r *Runner) Run(p *Plan, user, role, capToken string) *Report {
 				r.audit("AGENT_PLAN_STEP_NOTOKEN", user, fmt.Sprintf("plan=%s step=%s cmd=%s", p.ID, s.ID, s.Command))
 				break
 			}
-			out, err := r.Exec.Execute(s, user, role, tok)
+			remain := budget - time.Since(started)
+			var out string
+			var err error
+			if be, ok := r.Exec.(BudgetExecutor); ok {
+				out, err = be.ExecuteWithin(s, user, role, tok, remain)
+			} else {
+				out, err = r.Exec.Execute(s, user, role, tok)
+			}
 			if err != nil {
-				it.OK, it.Detail = false, "执行失败："+err.Error()
+				if errors.Is(err, ErrStepTimeout) {
+					it.OK, it.Layer, it.Detail = false, StepTimeoutLayer, "执行超时："+err.Error()
+					r.audit("AGENT_PLAN_STEP_TIMEOUT", user, fmt.Sprintf("plan=%s step=%s cmd=%s remain_ms=%d", p.ID, s.ID, s.Command, remain.Milliseconds()))
+				} else {
+					it.OK, it.Detail = false, "执行失败："+err.Error()
+				}
 			} else {
 				it.OK, it.Detail = true, out
 			}

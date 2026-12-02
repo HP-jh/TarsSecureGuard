@@ -8,6 +8,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -32,7 +33,14 @@ func (agentExecAdapter) Preflight(s agent.Step, user, role string) (bool, string
 	return d.Allowed, string(d.Layer), d.Reason
 }
 
-func (agentExecAdapter) Execute(s agent.Step, user, role, capToken string) (string, error) {
+// Execute 兼容旧接口：不带预算时走默认单步上限（callTimeout）。
+func (a agentExecAdapter) Execute(s agent.Step, user, role, capToken string) (string, error) {
+	return a.ExecuteWithin(s, user, role, capToken, 0)
+}
+
+// ExecuteWithin 实现 agent.BudgetExecutor：把计划剩余预算交给受限 shell，
+// 让"单步 10 秒"与"计划 60 秒"两个上限真正一起生效，而不是只在步与步之间判。
+func (a agentExecAdapter) ExecuteWithin(s agent.Step, user, role, capToken string, budget time.Duration) (string, error) {
 	if agentShell == nil {
 		initAgentShell()
 	}
@@ -46,8 +54,13 @@ func (agentExecAdapter) Execute(s agent.Step, user, role, capToken string) (stri
 	if !d.Allowed {
 		return "", fmt.Errorf("闸门拦截@%s：%s", d.Layer, d.Reason)
 	}
-	out, err := agentShell.Execute(caller, s.Command, s.Args, d)
+	out, err := agentShell.ExecuteWithin(caller, s.Command, s.Args, d, budget)
 	if err != nil {
+		// 单步超时换成 agent 包的哨兵：Runner 据 errors.Is 把它标成 step_timeout，
+		// 不混进 denied（那是策略拒绝）。
+		if errors.Is(err, shell.ErrTimeout) {
+			return "", fmt.Errorf("%w：%v", agent.ErrStepTimeout, err)
+		}
 		return "", err
 	}
 	auditLog("AGENT_PLAN_EXEC", user, fmt.Sprintf("cmd=%s intent=%q trail=%s", s.Command, truncateIntent(s.Intent), d.TrailString()))

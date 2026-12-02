@@ -52,8 +52,8 @@ func Verify(p *Plan, items []Item) *Report {
 			if !it.OK {
 				rep.Passed = false
 				// 计划超时不是"拒绝"：被拦是策略判定，超时是资源预算，
-				// 混进 denied 会让人以为策略在拦东西。
-				if it.Layer != "" && it.Layer != PlanTimeoutLayer {
+				// 混进 denied 会让人以为策略在拦东西；单步超时同理。
+				if it.Layer != "" && it.Layer != PlanTimeoutLayer && it.Layer != StepTimeoutLayer {
 					rep.Denied++
 				}
 			} else if it.Kind == KindShell {

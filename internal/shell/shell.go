@@ -34,6 +34,13 @@ var ErrInjection = errors.New("shell: 检测到指令注入特征")
 // ErrPolicy 表示命中静态政策（如凭据入库、特权越权）。
 var ErrPolicy = errors.New("shell: 命中安全政策")
 
+// ErrTimeout 表示单步执行超过墙钟上限。
+//
+// v5.5.26 之前 callTimeout 只是个声明：文档与 CHANGELOG 写着"单步 10 秒上限"，
+// 代码里没有任何截止点，命令想跑多久就跑多久。现在由 ExecuteWithin 真正执行，
+// 并用这个哨兵把"跑太久"与"被闸门拒绝"分开。
+var ErrTimeout = errors.New("shell: 单步执行超过墙钟上限")
+
 // 角色常量：与 doctor.go validRoles 对齐。
 // agent 是产出侧机器角色；verifier 是验证侧机器角色（显式只读，R6）。
 const (
@@ -140,6 +147,17 @@ func (sh *Shell) Preflight(c Caller, cmd string, args []string, intent string) D
 // 网关用 Preflight 取判定写审计、再用 Execute 执行，避免限流被消费两次。
 // 未放行的判定一律拒绝（防止调用方绕过闸门直接执行）。
 func (sh *Shell) Execute(c Caller, cmd string, args []string, d Decision) (interface{}, error) {
+	return sh.ExecuteWithin(c, cmd, args, d, 0)
+}
+
+// ExecuteWithin 执行一条已放行的命令，墙钟上限取 budget 与 callTimeout 的较小值
+// （budget<=0 表示"用默认单步上限"）。
+//
+// 命令是进程内 Go 函数，接口上没有 context，所以到点只能**不再等**它：
+// goroutine 会继续跑到自己返回为止，本函数不假装它已被取消，错误信息里明说
+// "可能仍在后台运行"。取舍是让请求、连接与执行槽及时释放——挂住的命令本来
+// 也不会因为我们多等几秒就变好，而无限等待会把整条链路一起拖死（CWE-400/770）。
+func (sh *Shell) ExecuteWithin(c Caller, cmd string, args []string, d Decision, budget time.Duration) (interface{}, error) {
 	if !d.Allowed {
 		return nil, d.err()
 	}
@@ -147,7 +165,23 @@ func (sh *Shell) Execute(c Caller, cmd string, args []string, d Decision) (inter
 	if !ok {
 		return nil, fmt.Errorf("%w: %q", ErrDenied, cmd)
 	}
-	return entry.Run(sh, c, args)
+	if budget <= 0 || budget > callTimeout {
+		budget = callTimeout
+	}
+	type result struct {
+		out interface{}
+		err error
+	}
+	done := make(chan result, 1)
+	go func() { o, e := entry.Run(sh, c, args); done <- result{out: o, err: e} }()
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
+	select {
+	case r := <-done:
+		return r.out, r.err
+	case <-timer.C:
+		return nil, fmt.Errorf("%w：命令 %s 超过 %s（进程内命令无 context，无法强制中止，可能仍在后台运行）", ErrTimeout, cmd, budget)
+	}
 }
 
 // AuthorizeFor 给令牌签发层使用：返回角色信任级、命令信任级，以及该角色

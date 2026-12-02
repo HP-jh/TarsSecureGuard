@@ -8,6 +8,22 @@
 
 ## [Unreleased]
 
+## [v5.5.26] - 2026-12-02
+
+### Fixed
+- **"单步 10 秒上限"只写在文档里**：`internal/shell` 的 `callTimeout` 从引入起没被任何代码用过——CHANGELOG 与计划注释都写着"单步 shell 有自己的 10 秒上限"，实际没有任何截止点，一条进程内命令想跑多久跑多久；计划级 60 秒预算也只能挡住"下一步不再开始"，挡不住正在跑的这一步。Go 官方对 context 的口径是取消必须协作（被调方要接收 ctx 并响应 done），没有 ctx 的进程内调用无法被中止——所以这里不能假装能杀，只能"到点不再等"。
+- 新增 `(*Shell).ExecuteWithin(c, cmd, args, d, budget)`：上限取 `budget` 与 `callTimeout` 的较小值（budget<=0 用默认 10s），到点返回哨兵 `shell.ErrTimeout`，错误信息写明"进程内命令无 context，无法强制中止，可能仍在后台运行"。`Execute` 改为走默认上限；闸门未放行仍直接拒，上限改动不放宽任何判定。
+- `internal/agent` 新增可选接口 `BudgetExecutor` 与哨兵 `ErrStepTimeout`：`Runner` 把 `budget - 已用` 传给实现了它的执行器；主程序 `agentExecAdapter.ExecuteWithin` 落到 `shell.ExecuteWithin` 并把 `shell.ErrTimeout` 映射成 `agent.ErrStepTimeout`。未实现该接口的执行器回落 `Execute`，第三方与裁剪档行为不变。
+- 报告新增 `layer=step_timeout`：单步超时是资源预算，与 `plan_timeout` 一样**不计入 `denied`**（`denied` 只统计策略拒绝），并落审计 `AGENT_PLAN_STEP_TIMEOUT`（带该步剩余预算）。
+
+### Tests
+- 新增 `internal/shell/timeout_test.go` 3 条：90ms 命令给 15ms 预算 → `errors.Is(ErrTimeout)` 且 60ms 内就返回（没等满）、后台 goroutine 仍会自己跑完（证明没假装取消）；快命令照常成功；默认 `Execute` 有上限且 `Allowed=false` 依然被拒。
+- 新增 `internal/agent/plan_step_timeout_test.go` 2 条：预算不足时该步标 `step_timeout`、`denied` 保持 0、报告文案是"执行超时"且计划结构校验仍通过；首步拿到的预算≈`MaxDuration`（减已用），旧执行器（未实现 `BudgetExecutor`）回落 `Execute` 仍通过。
+
+### Notes
+- 取舍写明：进程内命令无法被强制中止，超时后 goroutine 会跑到自己返回为止；换来的是请求、连接与执行槽及时释放（CWE-400 / CWE-770），且错误与审计如实说"可能仍在跑"。
+- 引用：[Go 官方博客：Cancellation, Context, and Plumbing](https://go.dev/blog/context)、[CWE-400](https://cwe.mitre.org/data/definitions/400.html)。
+
 ## [v5.5.25] - 2026-12-02
 
 ### Fixed
