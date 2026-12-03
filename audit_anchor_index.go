@@ -240,6 +240,13 @@ type auditAnchorStat struct {
 	MacChecked      bool  `json:"mac_checked"`
 	BadMac          int64 `json:"bad_mac"`
 	FirstBadMacLine int64 `json:"first_bad_mac_line,omitempty"`
+
+	// v5.5.37：deep_checked 表示这份结论来自"整份重扫"而不是增量缓存。
+	// 默认路径只复核末行（v5.5.36），中段某条被同尺寸改写、末行没动、mtime 又被
+	// 设回去时，增量索引看不出来——那时候唯一的确定性答案就是主动深度复核。
+	// deep_bytes 是这一轮实际重读的字节数，让"深度复核有多贵"可观测。
+	DeepChecked bool  `json:"deep_checked,omitempty"`
+	DeepBytes   int64 `json:"deep_bytes,omitempty"`
 }
 
 // anchorEvidenceTrusted 锚点文件自身是否可信：读得到、没有未声明断裂、也没有坏行。
@@ -305,7 +312,11 @@ func auditAnchorTailUnchanged(f *os.File, end int64, want string) bool {
 // - snap!=nil：读到东西了；
 // - snap==nil, err==nil：文件不存在或为空——5.5.6 之前的旧库没有锚点，属于已知状态；
 // - snap==nil, err!=nil：文件在但读不了——证据不可用，调用方必须按"不可信"处理。
-func auditAnchorLoadLocked() (*auditAnchorSnap, int64, error) {
+//
+// v5.5.37：force 为真时跳过一切缓存判定，把这把文件从头重算一遍（deep 复核）。
+// 增量路径再快也只能证明"末行没变、size 没变、mtime 没变"，证不了中段；中段
+// 同尺寸改写要么等重启，要么靠这一次主动重扫。
+func auditAnchorLoadLocked(force bool) (*auditAnchorSnap, int64, error) {
 	p := auditAnchorPath()
 	f, err := os.Open(p)
 	if err != nil {
@@ -334,7 +345,7 @@ func auditAnchorLoadLocked() (*auditAnchorSnap, int64, error) {
 	}
 
 	c := auditAnchorSnapCache
-	rescan := c == nil || c.path != p || c.idx.valid > size || c.idx.keyFp != fp
+	rescan := force || c == nil || c.path != p || c.idx.valid > size || c.idx.keyFp != fp
 	if !rescan && c.idx.valid > 0 {
 		// 复核"索引已经吃进去的那一段，末行还是不是当初那一行"。
 		//
@@ -344,8 +355,8 @@ func auditAnchorLoadLocked() (*auditAnchorSnap, int64, error) {
 		// 偏移"复核一次末行原文，对不上就整份重扫；成本固定 8KB，与文件大小无关。
 		//
 		// mtime 只在"没有新增字节"时当信号用：追加本来就会改 mtime，拿它判断会退化成
-		// 每次都全量扫。mid-file 同尺寸改写仍可能被漏（末行没动、又恰好没追加），
-		// 那需要分块摘要，留给后续。
+		// 每次都全量扫。mid-file 同尺寸改写（末行没动、mtime 又被 utimensat 设回去、
+		// 之后也没追加）增量路径仍然看不见——v5.5.37 用 deep 复核补这个口子。
 		sameSize := c.idx.valid == size
 		if (sameSize && !st.ModTime().Equal(c.mod)) || !auditAnchorTailUnchanged(f, c.idx.valid, c.idx.lastRaw) {
 			rescan = true
@@ -369,19 +380,8 @@ func auditAnchorLoadLocked() (*auditAnchorSnap, int64, error) {
 	return c, size, nil
 }
 
-// auditAnchorStats 返回锚点文件当前规模。TailBytes 是末尾未成行的半行字节数。
-// 与 snapshot 共用一份增量索引，不额外扫盘。读不了时 Exists=true + ReadError 说明原因，
-// 不能与"没有锚点文件"混为一谈。
-func auditAnchorStats() auditAnchorStat {
-	auditAnchorSnapMu.Lock()
-	defer auditAnchorSnapMu.Unlock()
-	c, size, err := auditAnchorLoadLocked()
-	if err != nil {
-		return auditAnchorStat{Exists: true, ReadError: err.Error(), readErr: err}
-	}
-	if c == nil {
-		return auditAnchorStat{}
-	}
+// auditAnchorStatFrom 把索引快照翻译成对外结构。caller 持有 snapMu 或已拿到私有副本。
+func auditAnchorStatFrom(c *auditAnchorSnap, size int64) auditAnchorStat {
 	tail := size - c.idx.valid
 	if tail < 0 {
 		tail = 0
@@ -394,12 +394,53 @@ func auditAnchorStats() auditAnchorStat {
 	}
 }
 
+// auditAnchorStats 返回锚点文件当前规模。TailBytes 是末尾未成行的半行字节数。
+// 与 snapshot 共用一份增量索引，不额外扫盘。读不了时 Exists=true + ReadError 说明原因，
+// 不能与"没有锚点文件"混为一谈。
+func auditAnchorStats() auditAnchorStat {
+	auditAnchorSnapMu.Lock()
+	defer auditAnchorSnapMu.Unlock()
+	c, size, err := auditAnchorLoadLocked(false)
+	if err != nil {
+		return auditAnchorStat{Exists: true, ReadError: err.Error(), readErr: err}
+	}
+	if c == nil {
+		return auditAnchorStat{}
+	}
+	return auditAnchorStatFrom(c, size)
+}
+
+// auditAnchorStatsDeep v5.5.37：丢掉增量缓存、整份重扫后再出结论。
+//
+// 为什么需要它：增量路径的"没变"只有三个证据——size 没变、mtime 没变、末行原文
+// 没变。三者都能被"改中间某条 + utimensat 把 mtime 设回"绕过，末行一字未动。
+// 常驻进程要拿到确定答案，只能真把每条锚点的 mac 重算一遍。这是显式、可计价的操作
+// （deep_bytes 报出来），不放进默认请求路径，免得每次验签都退化成 O(文件大小)。
+func auditAnchorStatsDeep() auditAnchorStat {
+	before := auditAnchorIndexBytes.Load()
+	auditAnchorSnapMu.Lock()
+	defer auditAnchorSnapMu.Unlock()
+	c, size, err := auditAnchorLoadLocked(true)
+	if err != nil {
+		return auditAnchorStat{Exists: true, ReadError: err.Error(), readErr: err, DeepChecked: true}
+	}
+	if c == nil {
+		return auditAnchorStat{}
+	}
+	st := auditAnchorStatFrom(c, size)
+	st.DeepChecked = true
+	if n := auditAnchorIndexBytes.Load() - before; n > 0 {
+		st.DeepBytes = n
+	}
+	return st
+}
+
 // auditAnchorSnapshot 返回锚点索引的副本。ok=false 表示文件不存在或读失败。
 // 返回副本而不是内部 map：调用方在锁外读，内部 map 可能被下一次增量修改。
 func auditAnchorSnapshot() (map[string]int, map[string]auditAnchorLine, bool) {
 	auditAnchorSnapMu.Lock()
 	defer auditAnchorSnapMu.Unlock()
-	c, _, err := auditAnchorLoadLocked()
+	c, _, err := auditAnchorLoadLocked(false)
 	if err != nil || c == nil {
 		return nil, nil, false
 	}

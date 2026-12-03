@@ -8,6 +8,24 @@
 
 ## [Unreleased]
 
+## [v5.5.37] - 2026-12-04
+
+### Added
+- **`GET /api/admin/audit/verify?deep=1`：中段同尺寸改写的确定性复核。** v5.5.36 把"末行"堵住了，但增量索引判"文件没变"只有三条证据：`size` 没变、`mtime` 没变、末行原文没变。改中间某条锚点的 `at`、字节数不变、末行一字未动、再用 `utimensat` 把 `mtime` 设回旧值——三条证据全对，活着的网关一直回 `intact=true`。这类现场只有真把每条 `mac` 重算一遍才能定论，所以 `deep=1`（`true`/`yes` 同义）丢弃索引、整份重扫。
+- 顺序上**先刷索引再验链**：`auditV2Verify` 内部的锚点比对读的就是这份索引，deep 若只用来出报告、不先刷新，判定仍是旧的。响应顶层 `deepCheck:true`，`anchor.deep_checked:true`、`anchor.deep_bytes` 报出这次重读的字节数；验签日志加 `deep=` 与 `deep_bytes=`。
+- 参数只认明确正值，拼错/留空按"非深度"处理——不悄悄升级成 O(文件大小) 的扫，也不悄悄降级后还声称已经深验。
+
+### Changed
+- `auditAnchorLoadLocked` 增加 `force` 参数（`force=true` 跳过全部缓存判定）；`auditAnchorStats` 的取数逻辑抽成 `auditAnchorStatFrom`，新增 `auditAnchorStatsDeep`，避免两份结构体拼装各自漂移。默认请求路径完全不变：仍是增量索引 + 8KB 末行复核。
+
+### Tests
+- 新增 `audit_anchor_deep_test.go` 4 条：中段第 2 条改 `at`（字节数不变、`mtime` 设回）时增量路径确实 `bad_mac=0`（如实记录盲区），`auditAnchorStatsDeep` 报 `bad_mac=1`、首处第 2 行、`deep_bytes` 覆盖整份；干净文件 deep 不造假阳性、且 deep 之后追加仍走增量（只读新增字节）；接口层不带 `deep` 仍 `intact=true`、带 `&deep=1` 必改判 `intact=false` 且带 `"bad_mac":1`/`"deepCheck":true`；`deep` 参数取值表。
+- 反向验证：把 `auditAnchorStatsDeep` 的 `force` 改回 `false`，两条核心用例立即失败（`bad_mac=0`，响应 `intact":true`）；恢复后全 PASS——证明 deep 真的强制重扫，不是"多了个字段"。
+
+### Notes
+- 引用：[fs-verity（Linux 内核文档）](https://www.kernel.org/doc/html/v6.2/filesystems/fsverity.html)（完整性靠对**内容**建 Merkle 树、逐块校验，损坏数据读取即失败；元数据不在保护范围内）、[stat(2)](https://man7.org/linux/man-pages/man2/stat.2.html)（`st_mtime` 可由 `utime`/`utimensat` 设置，不是内容指纹）。
+- 遗留（下一轮候选）：deep 是"按需 + 全量"，锚点文件长期无界增长时它线性变贵——分块摘要/滚动哈希让"中段复核"变成有界的部分扫描，得先定每请求读多少；密钥仍单把无 epoch；`auditV3MissingDays` 读失败时明细仍为空。
+
 ## [v5.5.36] - 2026-12-03
 
 ### Fixed

@@ -346,7 +346,17 @@ func auditV2ListDates() []string {
 	return days
 }
 
-// handleAuditVerify GET /api/admin/audit/verify?date=YYYY-MM-DD
+// auditDeepWanted 解析 deep 参数。只认明确的正值：拼错/留空都按"不深度复核"处理，
+// 悄悄降级成深度扫（或悄悄当成深扫）都会让"这次到底是怎么验的"变得不可预期。
+func auditDeepWanted(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "yes":
+		return true
+	}
+	return false
+}
+
+// handleAuditVerify GET /api/admin/audit/verify?date=YYYY-MM-DD[&deep=1]
 // 链完整性是全局事实：仅 global_admin / global_auditor（含单管理员回退）可验。
 func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 	if !kernel.RequireMethod(w, r, http.MethodGet) {
@@ -361,8 +371,18 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 	if day == "" {
 		day = time.Now().Format("2006-01-02")
 	}
+	// v5.5.37：deep=1 强制整份重扫锚点索引。默认增量路径只能证明"size/mtime/末行
+	// 没变"，中段某条被同尺寸改写时它看不出来；需要确定答案时由调用方显式要一次。
+	// 必须先于 auditV2Verify：链检查内部的锚点比对读的就是这份索引，先刷再验，
+	// 否则 deep 只影响报告、不影响判定。
+	deep := auditDeepWanted(r.URL.Query().Get("deep"))
+	var anchorStat auditAnchorStat
+	if deep {
+		anchorStat = auditAnchorStatsDeep()
+	} else {
+		anchorStat = auditAnchorStats() // v5.5.29：锚点文件规模，增长趋势可视化
+	}
 	total, broken, msg := auditV2Verify(day)
-	anchorStat := auditAnchorStats()      // v5.5.29：锚点文件规模，增长趋势可视化
 	_, anchored := auditV3AnchorLast(day) // v5.5.6：是否已锚定
 	// v5.5.33：锚点文件自身也要验——未声明的 prev 断裂 / 坏行说明锚点证据被改过
 	anchorTrusted := anchorStat.anchorEvidenceTrusted()
@@ -389,6 +409,7 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		"availableDates": present,
 		"missingDays":    missing,
 		"anchor":         anchorStat,
+		"deepCheck":      deep,
 	}
 	if !anchored && anchorStat.ReadError == "" {
 		resp["note"] = "该日无锚点（5.5.6 之前的旧文件）：只有 HMAC 链可验，尾部截断不可检出"
@@ -406,8 +427,8 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		// "正常窗口"，尾部截断与整日删除都失去证据——不能再说 intact。
 		resp["problem"] = anchorStat.untrustedProblem()
 	}
-	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d bad_mac=%d mac_checked=%v anchor_read_err=%v missing=%d %s",
-		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.BadMac, anchorStat.MacChecked, anchorStat.ReadError != "", len(missing), msg))
+	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d bad_mac=%d mac_checked=%v anchor_read_err=%v deep=%v deep_bytes=%d missing=%d %s",
+		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.BadMac, anchorStat.MacChecked, anchorStat.ReadError != "", deep, anchorStat.DeepBytes, len(missing), msg))
 	kernel.WriteJSON(w, resp)
 }
 
