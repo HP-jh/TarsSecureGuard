@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.5.36] - 2026-12-03
+
+### Fixed
+- **同尺寸原地改写，常驻进程一直看不见**：锚点增量索引靠 `(path, size, 密钥指纹)` 判"文件没变"，可"把最后一条锚点的 `at`（或 `root`）改掉、总字节数保持不变"根本不改 size。v5.5.35 的真机验证是"停进程 → 改文件 → 重启"才抓到的；同一个改动落在活着的网关上时，索引一直拿着旧的解析结果和旧的 MAC 结论，验签照回 `intact=true`、`bad_mac=0`。结论：锚点漏检的窗口不是"文件被改"，而是"进程不重启"。
+- 修法：索引记下最后一条有效锚点的原始行，**每次读**都拿"末尾 8KB、截止到已解析偏移"复核这一段末行是否还是当初那一行，对不上就整份重扫。复核必须在追加时也做：改完末行只要紧接着有一次正常追加，增量就只解析新字节，被改的那行会永久隐身（`TestAnchorIndexDetectsRewriteFollowedByAppend` 就是按这个现场写的，去掉复核即失败）。`mtime` 只在"没有新增字节"时当信号——追加本来就会改 mtime，拿它判断会退化成每次全量扫。复核只读末尾 `auditAnchorTailWindow`（8KB），锚点行两三百字节，`root`/`at`/`prev`/`mac` 全在窗口里；末行异常超长时退化为同长度尾部比对。
+- 新计数 `auditAnchorProbeBytes` 单独记复核读的字节（每次 ≤8KB、与文件大小无关），`auditAnchorIndexBytes` 仍只表示解析扫描量——"文件未变不重扫""追加只读新增字节"两条增量断言不受影响。
+- 反向验证（不是猜的）：把复核条件改成恒假，`TestAnchorIndexDetectsSameSizeRewrite` 与接口层用例同时失败（`bad_mac=0`、响应 `intact:true`）；恢复后全 PASS。
+
+### Tests
+- 新增 `audit_anchor_samesize_test.go` 6 条：常驻进程（不 reset 索引、不重启）改末行 `at` 且字节数不变，必须当场报 `bad_mac=1`、首处第 3 行；把 `mtime` 用 `Chtimes` 设回原值也必须靠末行复核发现，且复核只读一个尾部窗口；改完再正常追加一条也必须重算出被改的行；正常追加只走一个尾部窗口复核、解析只读新增字节；只 `touch`（mtime 变、内容不变）允许重扫但不得出现假阳性；接口层第一次 `intact=true`、改写后第二次必须 `intact=false` 且带 `"bad_mac":1`。
+
+### Notes
+- 引用：[stat(2)](https://man7.org/linux/man-pages/man2/stat.2.html)（`st_mtime` 是"最后修改时间"，可由 `utime(2)`/`utimensat(2)` 设置，不是内容指纹——所以只信 mtime 不够，必须复核末行原文）、[RFC 5848 §8.7](https://www.rfc-editor.org/rfc/rfc5848#section-8.7)（完整性判断以对内容复算摘要能否验通为准）。
+- 遗留（下一轮候选）：中段同尺寸改写（改中间某条锚点的字段、字节数不变）在常驻进程里仍要等重启才可见——索引只对末行做廉价复核，中段要分块摘要或滚动哈希，得先定"每请求允许读多少"再谈。
+
 ## [v5.5.35] - 2026-12-04
 
 ### Fixed
