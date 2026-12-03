@@ -27,6 +27,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -67,12 +68,30 @@ func auditAnchorPath() string {
 	return filepath.Join(appDir(), "state", "audit-anchor.jsonl")
 }
 
+// errAuditKeyShape：密钥文件存在但内容不是 32 字节。单独成值，便于日志与测试判别。
+var errAuditKeyShape = errors.New("audit key file exists but is not 32 bytes")
+
 // auditKey 惰性加载/生成 32 字节密钥（0600）。失败返回错误，调用方降级为旧链。
+//
+// v5.5.39：只有密钥文件**确实不存在**时才生成。文件存在但读不了、或长度不是 32 字节，
+// 一律报错不覆盖——那种情况说明"这台机器曾经有过密钥"，覆盖写等于静默轮换：
+// 旧密钥丢了，此前所有 HMAC 条目永久不可验，证据链被自己的初始化逻辑销毁。
+// 轮换密钥必须是显式的运维动作（先归档旧钥），不能是"读失败就重新生成"的副作用。
 func auditKey() ([]byte, error) {
 	auditKeyOnce.Do(func() {
 		p := auditKeyPath()
-		if b, err := os.ReadFile(p); err == nil && len(b) == 32 {
-			auditKeyVal = b
+		b, rerr := os.ReadFile(p)
+		if rerr == nil {
+			if len(b) == 32 {
+				auditKeyVal = b
+				return
+			}
+			auditKeyErr = fmt.Errorf("审计密钥文件已存在但长度异常（%d 字节，应为 32），拒绝覆盖：%w", len(b), errAuditKeyShape)
+			return
+		}
+		if !os.IsNotExist(rerr) {
+			// 权限不足、是目录、IO 错误：都不是"首次启动"，不能靠生成新钥掩盖
+			auditKeyErr = fmt.Errorf("审计密钥文件不可读，拒绝重建：%w", rerr)
 			return
 		}
 		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
