@@ -21,8 +21,10 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"sync"
@@ -200,17 +202,26 @@ type auditAnchorStat struct {
 	BreaksDeclared int64 `json:"breaks_declared"`
 	BadLines       int64 `json:"bad_lines"`
 	FirstBreakLine int64 `json:"first_break_line,omitempty"`
+
+	// ReadError 非空表示"锚点文件在、但读不了"（打不开/stat 失败/读到一半失败）。
+	// v5.5.34：此前这种情况与"文件不存在"共用 ok=false，验签只能看到 Exists=false，
+	// 于是把"证据不可用"当成"没有锚点"，照样回 intact=true。
+	ReadError string `json:"read_error,omitempty"`
+	readErr   error  // 与 ReadError 同源，留给调用方用 %w 包装
 }
 
-// anchorEvidenceTrusted 锚点文件自身是否可信：没有未声明断裂、也没有坏行。
+// anchorEvidenceTrusted 锚点文件自身是否可信：读得到、没有未声明断裂、也没有坏行。
 // 写侧声明的中断（breaks_declared）是已知事实，不算不可信。
 func (s auditAnchorStat) anchorEvidenceTrusted() bool {
-	return s.ChainBreaks == 0 && s.BadLines == 0
+	return s.ReadError == "" && s.ChainBreaks == 0 && s.BadLines == 0
 }
 
 // untrustedProblem 把"锚点文件不可信"讲成人能直接采取行动的一句话。
 func (s auditAnchorStat) untrustedProblem() string {
-	parts := make([]string, 0, 2)
+	parts := make([]string, 0, 3)
+	if s.ReadError != "" {
+		parts = append(parts, fmt.Sprintf("无法读取（%s）", s.ReadError))
+	}
 	if s.ChainBreaks > 0 {
 		parts = append(parts, fmt.Sprintf("未声明的 prev 断裂 %d 处（首处第 %d 个锚点行）", s.ChainBreaks, s.FirstBreakLine))
 	}
@@ -222,17 +233,26 @@ func (s auditAnchorStat) untrustedProblem() string {
 }
 
 // auditAnchorLoadLocked 打开锚点文件并把索引按需推进到文件末尾。调用方必须持有
-// auditAnchorSnapMu。ok=false 表示文件不存在、为空或读失败。
-func auditAnchorLoadLocked() (*auditAnchorSnap, int64, bool) {
+// auditAnchorSnapMu。返回值三态（v5.5.34）：
+//   - snap!=nil：读到东西了；
+//   - snap==nil, err==nil：文件不存在或为空——5.5.6 之前的旧库没有锚点，属于已知状态；
+//   - snap==nil, err!=nil：文件在但读不了——证据不可用，调用方必须按"不可信"处理。
+func auditAnchorLoadLocked() (*auditAnchorSnap, int64, error) {
 	p := auditAnchorPath()
 	f, err := os.Open(p)
 	if err != nil {
-		return nil, 0, false
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, 0, nil
+		}
+		return nil, 0, fmt.Errorf("打开锚点文件失败：%w", err)
 	}
 	defer f.Close()
 	st, err := f.Stat()
-	if err != nil || st.Size() <= 0 {
-		return nil, 0, false
+	if err != nil {
+		return nil, 0, fmt.Errorf("读取锚点文件状态失败：%w", err)
+	}
+	if st.Size() <= 0 {
+		return nil, 0, nil
 	}
 	size := st.Size()
 
@@ -243,23 +263,28 @@ func auditAnchorLoadLocked() (*auditAnchorSnap, int64, bool) {
 	if c.idx.valid < size {
 		off, err := c.idx.extend(f, c.idx.valid, size)
 		if err != nil {
+			// 读失败后缓存不可信（可能读了一半），直接丢掉重来
 			auditAnchorSnapCache = nil
-			return nil, 0, false
+			return nil, 0, fmt.Errorf("读取锚点文件失败：%w", err)
 		}
 		c.idx.valid = off
 	}
 	c.size, c.mod = size, st.ModTime()
 	auditAnchorSnapCache = c
-	return c, size, true
+	return c, size, nil
 }
 
 // auditAnchorStats 返回锚点文件当前规模。TailBytes 是末尾未成行的半行字节数。
-// 与 snapshot 共用一份增量索引，不额外扫盘。
+// 与 snapshot 共用一份增量索引，不额外扫盘。读不了时 Exists=true + ReadError 说明原因，
+// 不能与"没有锚点文件"混为一谈。
 func auditAnchorStats() auditAnchorStat {
 	auditAnchorSnapMu.Lock()
 	defer auditAnchorSnapMu.Unlock()
-	c, size, ok := auditAnchorLoadLocked()
-	if !ok {
+	c, size, err := auditAnchorLoadLocked()
+	if err != nil {
+		return auditAnchorStat{Exists: true, ReadError: err.Error(), readErr: err}
+	}
+	if c == nil {
 		return auditAnchorStat{}
 	}
 	tail := size - c.idx.valid
@@ -278,8 +303,8 @@ func auditAnchorStats() auditAnchorStat {
 func auditAnchorSnapshot() (map[string]int, map[string]auditAnchorLine, bool) {
 	auditAnchorSnapMu.Lock()
 	defer auditAnchorSnapMu.Unlock()
-	c, _, ok := auditAnchorLoadLocked()
-	if !ok {
+	c, _, err := auditAnchorLoadLocked()
+	if err != nil || c == nil {
 		return nil, nil, false
 	}
 	days := make(map[string]int, len(c.idx.days))

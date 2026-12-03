@@ -104,6 +104,10 @@ func (agentCheckAdapter) Run(name string) (string, error) {
 		}
 		// 锚点规模一起报：链验通过不代表锚点在长大，"无界增长"要看数字。
 		a := auditAnchorStats()
+		if a.readErr != nil {
+			// v5.5.34：锚点文件在但读不了，等于证据不可用——不能当成"没有锚点"报健康
+			return "", fmt.Errorf("锚点文件不可读：该日链只验了 HMAC，尾部截断与整日删除无从判断：%w", a.readErr)
+		}
 		return fmt.Sprintf("date=%s verified=%d broken=%d anchor_exists=%v anchor_bytes=%d anchor_lines=%d anchor_days=%d anchor_tail=%d",
 			day, okN, badN, a.Exists, a.Bytes, a.Lines, a.Days, a.TailBytes), nil
 	case "caps.state":

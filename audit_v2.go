@@ -390,7 +390,7 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		"missingDays":    missing,
 		"anchor":         anchorStat,
 	}
-	if !anchored {
+	if !anchored && anchorStat.ReadError == "" {
 		resp["note"] = "该日无锚点（5.5.6 之前的旧文件）：只有 HMAC 链可验，尾部截断不可检出"
 	}
 	switch {
@@ -406,9 +406,8 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		// "正常窗口"，尾部截断与整日删除都失去证据——不能再说 intact。
 		resp["problem"] = anchorStat.untrustedProblem()
 	}
-	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d missing=%d %s",
-		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, len(missing), msg))
-	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v missing=%d %s", day, total, intact, len(missing), msg))
+	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d anchor_read_err=%v missing=%d %s",
+		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.ReadError != "", len(missing), msg))
 	kernel.WriteJSON(w, resp)
 }
 

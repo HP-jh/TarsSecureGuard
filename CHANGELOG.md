@@ -8,6 +8,22 @@
 
 ## [Unreleased]
 
+## [v5.5.34] - 2026-12-04
+
+### Fixed
+- **锚点文件"在但读不了"被当成"没有锚点"**：`auditAnchorLoadLocked` 用一个 `ok=false` 同时表示"文件不存在/为空"（5.5.6 之前的旧库，属已知状态）和"读失败"（打不开、stat 失败、`ReadAt` 出错）。验签侧只看到 `anchor.Exists=false`，于是把"证据不可用"和"本来就没有锚点"混为一谈，回 `intact=true` 并给一条"该日无锚点"的 note。攻击者只要让锚点文件读不出来（例如把文件换成目录、改权限导致打不开），尾部截断与整日删除的证据就整体消失，而接口仍然报完好。
+- 修法：`auditAnchorLoadLocked` 改为三态返回（读到 / 不存在为空 / 读失败），读失败带上原因；`auditAnchorStat` 新增 `read_error`；`anchorEvidenceTrusted()` 与 `untrustedProblem()` 把读失败算作不可信，`problem` 直接写"无法读取（…）"。
+- `/api/admin/audit/verify`：读失败时 `anchorChainOk=false`、`intact=false`，且不再输出"该日无锚点"的 note（读不了不等于没有锚点）。
+- `audit.chain` 只读检查器同口径：锚点读不了时直接报错，不再拿 HMAC 链的 verified 计数报健康。
+- 顺带：删掉 v5.5.33 遗留的重复验签日志（同一次请求打两条，一条带锚点计数一条不带），统一为一条并加 `anchor_read_err`。
+
+### Tests
+- 新增 `audit_anchor_unreadable_test.go` 4 条：用目录冒充锚点文件（Open 成功、Stat 有大小、`ReadAt` 返回 EISDIR）稳定复现读失败——统计报 `read_error` 且不可信；文件不存在仍是"旧库没有锚点"不误报；接口层链本身完好但锚点读不了时必须 `intact=false` + `anchorChainOk=false` + problem 含"无法读取"且无"该日无锚点"note；`audit.chain` 必须报错。
+
+### Notes
+- 引用：[NIST SP 800-92](https://csrc.nist.gov/pubs/sp/800/92/final)（日志完整性依赖证据本身可用；证据不可用不能等同于"没有证据"）、[RFC 5848 §8.3](https://www.rfc-editor.org/rfc/rfc5848#section-8.3)（"在校验通过前不应假定消息是真实的"——验不了就是验不了，不能当通过）。
+- 遗留（下一轮候选）：`auditV3MissingDays` 走 `auditAnchorSnapshot()`，读失败时仍返回空集（`intact` 已因此为 false，但 `missingDays` 明细为空）；锚点 MAC 真伪仍只有 CLI 带 `-key` 才验（等索引缓存 MAC）。
+
 ## [v5.5.33] - 2026-12-04
 
 ### Fixed
