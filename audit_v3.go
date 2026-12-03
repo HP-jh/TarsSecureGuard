@@ -146,8 +146,14 @@ func auditV3Checkpoint(day string, seq int, root string) {
 	defer auditAnchorMu.Unlock()
 
 	prev := ""
-	if last, ok := auditAnchorLastLocked(); ok {
+	if last, ok, aborted := auditAnchorLastLocked(); ok {
 		prev = last.Mac
+	} else if aborted != "" {
+		// 读不到锚点末条：不能留空 prev（空 prev 会被当成新链起点，等于悄悄重置锚点链），
+		// 也不拿旧锚点续链。写一个中断标记，让锚点链在验证时显形断开。
+		h := sha256.Sum256([]byte("anchor-tail-aborted:" + aborted))
+		prev = "aborted:" + hex.EncodeToString(h[:])
+		logMsg(fmt.Sprintf("[AUDIT-V3] 锚点末条读取中止（%s）：本条锚点以中断标记续链，验签会在锚点链断开处报错", aborted))
 	}
 	l := auditAnchorLine{Day: day, Seq: seq, Root: root, At: time.Now().Format(time.RFC3339Nano), Prev: prev}
 	l.Mac = auditAnchorMac(key, l)
@@ -203,15 +209,18 @@ func auditAnchorLineFromTail(buf []byte, truncated bool) (auditAnchorLine, bool)
 // v5.5.21：旧实现每次审计写入都用 bufio.Scanner 把整个锚点文件从头扫到尾。
 // 锚点每写一条审计就追一行，于是总成本是 O(n²)——审计到百万条时，每次写都要
 // 扫几十到几百 MB。现在改成读文件尾部窗口，命中就返回，退化为 O(1) 读取。
-func auditAnchorLastLocked() (auditAnchorLine, bool) {
+//
+// v5.5.32：第三个返回值是"兜底扫描被中止"的原因（超长行 / 读错误）。非空时 ok
+// 必为 false——不允许把"读到的那条"当成文件末条，尾部截断检出正是靠末条锚点。
+func auditAnchorLastLocked() (auditAnchorLine, bool, string) {
 	f, err := os.Open(auditAnchorPath())
 	if err != nil {
-		return auditAnchorLine{}, false
+		return auditAnchorLine{}, false, ""
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil || st.Size() <= 0 {
-		return auditAnchorLine{}, false
+		return auditAnchorLine{}, false, ""
 	}
 	size := st.Size()
 	win := int64(auditAnchorTailWindow)
@@ -223,15 +232,15 @@ func auditAnchorLastLocked() (auditAnchorLine, bool) {
 		buf := make([]byte, size-start)
 		n, rerr := f.ReadAt(buf, start)
 		if rerr != nil && rerr != io.EOF {
-			return auditAnchorLine{}, false
+			return auditAnchorLine{}, false, ""
 		}
 		buf = buf[:n]
 		auditAnchorTailBytes.Add(int64(n))
 		if l, ok := auditAnchorLineFromTail(buf, start > 0); ok {
-			return l, true
+			return l, true, ""
 		}
 		if start == 0 {
-			return auditAnchorLine{}, false
+			return auditAnchorLine{}, false, ""
 		}
 		if win >= auditAnchorTailMax {
 			return auditAnchorScanLast(f)
@@ -241,10 +250,15 @@ func auditAnchorLastLocked() (auditAnchorLine, bool) {
 }
 
 // auditAnchorScanLast 是尾读的兜底：全量扫描取末条（v5.5.20 及之前的实现）。
-func auditAnchorScanLast(f *os.File) (auditAnchorLine, bool) {
+//
+// v5.5.32：全量扫同样会撞到超长行（>1MB）或读错误，旧实现不看 sc.Err()，循环中止后
+// 把"最后一条读到的"当末条返回。后果是尾部截断检出被削弱：锚点明明记到 seq=100，
+// 读不到就报成 seq=80，日志被截到 90 条时反而落在"锚点落后属正常窗口"里。
+// 现在中止即返回原因，调用方据此写中断标记，而不是拿旧锚点续链。
+func auditAnchorScanLast(f *os.File) (auditAnchorLine, bool, string) {
 	var last auditAnchorLine
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return last, false
+		return last, false, ""
 	}
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
@@ -258,7 +272,10 @@ func auditAnchorScanLast(f *os.File) (auditAnchorLine, bool) {
 			last = l
 		}
 	}
-	return last, last.Mac != ""
+	if rerr := sc.Err(); rerr != nil {
+		return auditAnchorLine{}, false, rerr.Error()
+	}
+	return last, last.Mac != "", ""
 }
 
 // auditV3AnchorLast 返回指定日期的最后一条锚点。

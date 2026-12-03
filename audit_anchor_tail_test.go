@@ -73,7 +73,7 @@ func TestAnchorTailLastReadsTailOnly(t *testing.T) {
 
 	auditAnchorMu.Lock()
 	auditAnchorTailBytes.Store(0)
-	l, ok := auditAnchorLastLocked()
+	l, ok, _ := auditAnchorLastLocked()
 	read := auditAnchorTailBytes.Load()
 	auditAnchorMu.Unlock()
 
@@ -99,7 +99,7 @@ func TestAnchorTailLongLineGrowsWindow(t *testing.T) {
 		t.Fatal(err)
 	}
 	auditAnchorMu.Lock()
-	l, ok := auditAnchorLastLocked()
+	l, ok, _ := auditAnchorLastLocked()
 	auditAnchorMu.Unlock()
 	if !ok || l.Seq != 2 {
 		t.Fatalf("want seq=2 behind oversized line, got ok=%v seq=%d", ok, l.Seq)
@@ -109,7 +109,7 @@ func TestAnchorTailLongLineGrowsWindow(t *testing.T) {
 func TestAnchorTailEmptyAndShort(t *testing.T) {
 	auditSandbox(t)
 	p := auditAnchorPathVar
-	if _, ok := auditAnchorLastLocked(); ok {
+	if _, ok, _ := auditAnchorLastLocked(); ok {
 		t.Fatal("missing anchor file must report not-found")
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
@@ -118,14 +118,14 @@ func TestAnchorTailEmptyAndShort(t *testing.T) {
 	if err := os.WriteFile(p, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := auditAnchorLastLocked(); ok {
+	if _, ok, _ := auditAnchorLastLocked(); ok {
 		t.Fatal("empty anchor file must report not-found")
 	}
 	if err := os.WriteFile(p, []byte(anchorLine(1, "a1")), 0600); err != nil {
 		t.Fatal(err)
 	}
 	// 没有尾换行的单行文件也要能读出来（旧 scanner 同样可读）。
-	l, ok := auditAnchorLastLocked()
+	l, ok, _ := auditAnchorLastLocked()
 	if !ok || l.Seq != 1 {
 		t.Fatalf("single line without trailing newline: ok=%v seq=%d", ok, l.Seq)
 	}

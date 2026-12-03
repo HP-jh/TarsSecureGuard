@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.5.32] - 2026-12-04
+
+### Fixed
+- **锚点兜底扫描会把旧锚点当末条，削弱尾部截断检出**：尾读窗口涨到 1MB 还找不到有效锚点时，`auditAnchorScanLast` 退回全量扫（v5.5.20 的实现）。全量扫同样会撞超长行（>1MB）或读错误，旧实现不看 `sc.Err()`，循环中止后把"最后一条读到的"当末条返回。锚点明明记到 `seq=100`，读不到就报成 `seq=80`——日志被截到 90 条时正好落进 `auditV3CheckAnchor` 的"锚点落后属正常窗口"分支，本该报的截断反倒检不出。
+- 修法：`auditAnchorScanLast` 与 `auditAnchorLastLocked` 增加中止原因返回值，命中 `sc.Err()` 即 `ok=false` + 原因，绝不再拿旧锚点冒充末条。
+- `auditV3Checkpoint` 拿不到末条时不写空 `prev`（空 `prev` 会被当成新链起点，等于悄悄重置锚点链），改写 `prev="aborted:"+sha256(原因)` 的中断标记，让锚点链在验签里显形断开；同时落一条日志说明。
+
+### Tests
+- 新增 `audit_anchor_scan_abort_test.go` 4 条：兜底扫撞 1.5MB 行必须报中止且不声称拿到末条、干净文件仍取末条 seq=2、造一个 >2MB 的文件真正走到兜底再中止、中止后 `auditV3Checkpoint` 写出 `"prev":"aborted:` 标记。
+- `audit_anchor_tail_test.go` 的 5 处调用同步改成三返回值，语义不变（正常尾读路径仍 O(1)，测试断言未动）。
+
+### Notes
+- 引用：[Go `bufio.Scanner` 文档](https://pkg.go.dev/bufio#Scanner)（"Scanning stops unrecoverably at EOF, the first I/O error, or a token too large to fit"）、[CWE-754](https://cwe.mitre.org/data/definitions/754.html)（异常路径被当成正常路径）。
+- 遗留（下一轮候选）：`auditAnchorDaysOfRaw` 同根未改——全量扫按日取最大 seq，中止会让 `missingDays` 少算（整日删除可能漏报），改它要动 `auditV3MissingDays` 的签名与调用方，单独一轮做。
+
 ## [v5.5.31] - 2026-12-04
 
 ### Fixed
