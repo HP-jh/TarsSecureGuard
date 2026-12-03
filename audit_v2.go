@@ -274,6 +274,11 @@ func auditV2Verify(day string) (int, int, string) {
 	defer f.Close()
 	prev := auditV2Genesis
 	seq := 0
+	// v5.5.38：验签是读路径，密钥只读不造。auditKey() 在密钥缺失时会"顺手生成一把新的"，
+	// 用在这里等于：密钥一丢（删了/写坏），一次验签就静默换钥，随后所有历史 HMAC 条目
+	// 全部"hash 不匹配"——把"密钥不可用"误报成"内容被篡改"。改成只读 + 明确诊断。
+	var verifyKey []byte
+	keyTried := false
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), auditV2MaxLineBytes)
 	lineNo := 0
@@ -296,11 +301,17 @@ func auditV2Verify(day string) (int, int, string) {
 		case "":
 			want = auditV3HashLegacy(e)
 		case auditAlgHMAC:
-			key, kerr := auditKey()
-			if kerr != nil {
-				return seq, e.Seq, "HMAC 密钥不可用，无法验证本条（state/audit-hmac.key）"
+			if !keyTried {
+				// 只在本日确实有 HMAC 条目时才碰密钥文件：纯旧链验签保持零 IO。
+				verifyKey, _ = auditKeyReadOnly()
+				keyTried = true
 			}
-			want = auditV3HashEntry(e, key)
+			if len(verifyKey) != 32 {
+				// 密钥缺失 ≠ 内容被改：这两件事的报告必须能分开，否则恢复密钥后
+				// 运维会以为审计文件被动过。
+				return seq, e.Seq, "HMAC 密钥不可用：state/audit-hmac.key 不存在或不是 32 字节，本条无法验证（属密钥缺失，不是内容被篡改）；恢复密钥后请重验"
+			}
+			want = auditV3HashEntry(e, verifyKey)
 			if e.Seq != seq+1 {
 				return seq, e.Seq, fmt.Sprintf("seq 不连续：期望 %d 实际 %d（中间被删除）", seq+1, e.Seq)
 			}
