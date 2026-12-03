@@ -362,7 +362,10 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		day = time.Now().Format("2006-01-02")
 	}
 	total, broken, msg := auditV2Verify(day)
+	anchorStat := auditAnchorStats()      // v5.5.29：锚点文件规模，增长趋势可视化
 	_, anchored := auditV3AnchorLast(day) // v5.5.6：是否已锚定
+	// v5.5.33：锚点文件自身也要验——未声明的 prev 断裂 / 坏行说明锚点证据被改过
+	anchorTrusted := anchorStat.anchorEvidenceTrusted()
 	present := auditV2ListDates()
 	if present == nil {
 		present = []string{} // 空集也要出 []，别让客户端收到 null
@@ -378,26 +381,33 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 			dayMissing, dayAnchorSeq = true, m.AnchorSeq
 		}
 	}
-	intact := broken == 0 && total > 0 && !dayMissing
+	intact := broken == 0 && total > 0 && !dayMissing && anchorTrusted
 	resp := map[string]interface{}{
 		"date": day, "total": total, "intact": intact,
 		"anchored":       anchored,
+		"anchorChainOk":  anchorTrusted,
 		"availableDates": present,
 		"missingDays":    missing,
-		"anchor":         auditAnchorStats(), // v5.5.29：锚点文件规模，增长趋势可视化
+		"anchor":         anchorStat,
 	}
 	if !anchored {
 		resp["note"] = "该日无锚点（5.5.6 之前的旧文件）：只有 HMAC 链可验，尾部截断不可检出"
 	}
-	if dayMissing {
+	switch {
+	case broken != 0:
+		resp["brokenAtSeq"] = broken
+		resp["problem"] = msg
+	case dayMissing:
 		// 整日被删：链本身"每天从 genesis 重起"，删掉一天不会有任何断点——只能靠锚点抓
 		resp["problem"] = fmt.Sprintf("该日审计文件缺失：锚点记录该日至少写了 %d 条，目录里没有 audit-%s.jsonl", dayAnchorSeq, day)
 		resp["missing"] = true
+	case !anchorTrusted:
+		// 锚点文件被插入/删除过行：末日锚点可能被换成更早的一条，seq 落后会被当成
+		// "正常窗口"，尾部截断与整日删除都失去证据——不能再说 intact。
+		resp["problem"] = anchorStat.untrustedProblem()
 	}
-	if broken != 0 {
-		resp["brokenAtSeq"] = broken
-		resp["problem"] = msg
-	}
+	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d missing=%d %s",
+		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, len(missing), msg))
 	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v missing=%d %s", day, total, intact, len(missing), msg))
 	kernel.WriteJSON(w, resp)
 }

@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.5.33] - 2026-12-04
+
+### Fixed
+- **锚点文件被改过，HTTP 验签看不见**：v5.5.22 的增量索引只取"每日最大 seq / 末日锚点"，解析不了的行默默跳过，锚点之间 `prev` 是否等于上一条 `mac` 根本没看。攻击者删掉锚点文件中间一行后，末日锚点可能退回更早的一条，`auditV3CheckAnchor` 的"锚点落后属正常窗口"分支恰好把它当成正常窗口，尾部截断照样报 `intact=true`。独立验签器（`cmd/tsg-audit-verify -anchor`）一直校这条串联，网关内置接口是唯一的缺口。
+- 修法：索引 `ingest` 时顺带核对串联——`prev != 上一条 mac` 记一处未声明断裂（记首个断裂所在的有效锚点行号），解析不了的行与非空垃圾行计入坏行；`auditAnchorStat` 增加 `chain_breaks` / `breaks_declared` / `bad_lines` / `first_break_line`。
+- `/api/admin/audit/verify` 新增 `anchorChainOk`；锚点文件不可信时 `intact` 改判 false 并给出 `problem`（"锚点文件自身不完整……请用 tsg-audit-verify -anchor 复核"）。验签日志同步带 `anchor_breaks`/`bad_lines`。
+- 不误报两类合法情形：v5.5.32 写侧声明的 `prev="aborted:…"` 中断只计 `breaks_declared`，不算篡改；5.5 早期"整份文件都没串联"的旧锚点按旧格式容忍，只有出现过串联后再冒空 `prev` 才算插入。
+
+### Tests
+- 新增 `audit_anchor_chain_health_test.go` 8 条：写侧自产链可信；删中间一行报断裂且首处在第 2 行；`aborted:` 声明中断不算篡改；旧格式未串联文件不误报；新链里插旧格式行级联报 2 处断裂；坏行计数；超长垃圾行计入坏行且不算有效行；接口层删一行锚点后必须 `intact=false` + `anchorChainOk=false`（旧实现在此场景回 true）。
+
+### Notes
+- 引用：[NIST SP 800-92](https://csrc.nist.gov/pubs/sp/800/92/final)（日志完整性依赖可信的完整性证据，证据自身被改必须能被发现）、[RFC 6962 §3](https://www.rfc-editor.org/rfc/rfc6962#section-3)（只追加日志的验证不能只看头部值，还要校链的连续性）。
+- 遗留（下一轮候选）：`anchorChainOk` 只校不带密钥的 `prev` 串联，MAC 真伪仍只有 CLI 带 `-key` 才验（网关侧验 MAC 需要每次全量重算，等索引缓存 MAC 方案再动）；`auditAnchorDaysOfRaw` 读取中止仍会让 `missingDays` 少算。
+
 ## [v5.5.32] - 2026-12-04
 
 ### Fixed

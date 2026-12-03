@@ -21,6 +21,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -41,18 +42,33 @@ var auditAnchorIndexBytes atomic.Int64
 
 // auditAnchorIndex 是锚点文件的解析结果。valid 是已解析到的字节偏移，必落在
 // 换行之后（半行不算）。
+//
+// v5.5.33：索引顺带记录锚点文件"自身完不完整"——每条锚点的 prev 是否等于上一条的
+// mac（断裂意味着中间被插入/删除/换行），以及有多少行根本解析不了。旧索引对这些
+// 只是默默跳过，于是 HTTP 验签对"锚点文件被改过"完全无感：末日锚点被换成更早的
+// 一条时，seq 落后会被当成"正常窗口"，尾部截断照样报 intact。
 type auditAnchorIndex struct {
 	days  map[string]int
 	last  map[string]auditAnchorLine
 	valid int64
 	lines int64 // 已解析的有效锚点行数（空行/坏行不计），用于规模观测
+
+	prevMac    string // 上一条有效锚点的 mac（跨日全局串联）
+	chained    bool   // 是否见过带 prev 的锚点（区分 5.5 早期未串联的旧文件）
+	breaks     int64  // 未声明的 prev 不连续次数
+	declared   int64  // 写侧明说的中断（prev="aborted:…"），不算篡改
+	legacy     int64  // 旧格式：全文件都没串联过时的空 prev
+	bad        int64  // 非空但解析不了/缺 day 的行
+	firstBreak int64  // 首个断裂落在第几个有效锚点行（1 起）
+	skipping   bool   // 正在丢弃一条超长垃圾行
 }
 
 func newAuditAnchorIndex() auditAnchorIndex {
 	return auditAnchorIndex{days: map[string]int{}, last: map[string]auditAnchorLine{}}
 }
 
-// ingest 把一条锚点行并入索引：每日保留最大 seq，同时保留该日最后出现的那条。
+// ingest 把一条锚点行并入索引：每日保留最大 seq，同时保留该日最后出现的那条，
+// 并顺带核对锚点链的 prev 串联是否连续。
 func (ix *auditAnchorIndex) ingest(line string) {
 	line = strings.TrimSpace(line)
 	if line == "" {
@@ -60,9 +76,37 @@ func (ix *auditAnchorIndex) ingest(line string) {
 	}
 	var l auditAnchorLine
 	if json.Unmarshal([]byte(line), &l) != nil || l.Day == "" {
+		ix.bad++
 		return
 	}
 	ix.lines++
+	switch {
+	case l.Prev == ix.prevMac:
+		// 正常串联；文件首行 prev=="" 且 prevMac=="" 的"创世"情形也走这里
+	case strings.HasPrefix(l.Prev, "aborted:"):
+		// v5.5.32 写侧声明式中断：写的时候就读不到末条，断在这里是已知事实，不是篡改
+		ix.declared++
+	case l.Prev == "":
+		// 5.5 早期的锚点没有串联字段。整份文件都没串联过时按旧格式容忍；
+		// 一旦出现过串联，再冒出一条空 prev，就是"往新链里插了一条旧格式行"。
+		if ix.chained {
+			ix.breaks++
+			if ix.firstBreak == 0 {
+				ix.firstBreak = ix.lines
+			}
+		} else {
+			ix.legacy++
+		}
+	default:
+		ix.breaks++
+		if ix.firstBreak == 0 {
+			ix.firstBreak = ix.lines
+		}
+	}
+	if l.Prev != "" {
+		ix.chained = true
+	}
+	ix.prevMac = l.Mac
 	if l.Seq > ix.days[l.Day] {
 		ix.days[l.Day] = l.Seq
 	}
@@ -95,11 +139,22 @@ func (ix *auditAnchorIndex) extend(f *os.File, off, size int64) (int64, error) {
 			if i < 0 {
 				break
 			}
-			ix.ingest(string(data[:i]))
+			if ix.skipping {
+				// 前半截是丢掉的那条超长行，行尾一到就恢复
+				ix.skipping = false
+			} else {
+				ix.ingest(string(data[:i]))
+			}
 			data = data[i+1:]
 		}
 		pending = data
 		if len(pending) > indexMaxPendingBytes {
+			// 单行超过半行缓冲上限：判为垃圾行丢掉，但要计入 bad（v5.5.33），
+			// 否则"锚点文件里塞一条超长行"在 verify 里完全不可见。
+			if !ix.skipping {
+				ix.bad++
+				ix.skipping = true
+			}
 			pending = nil
 		}
 	}
@@ -130,12 +185,40 @@ func resetAuditAnchorIndex() {
 // auditAnchorStat 是锚点文件的规模快照，只读、不改文件。
 // 存在的意义：锚点每写一条审计就追一行，"无界增长"一直只是注释里的风险描述，
 // 报出字节/条数/天数后，压缩或轮转才有决策依据。
+//
+// v5.5.33：除规模外还报"锚点文件自身完不完整"——chain_breaks 是未声明的 prev
+// 断裂（中间被插入/删除），bad_lines 是解析不了的行。两者非零时锚点证据不可信，
+// 尾部截断/整日删除都可能被掩盖。
 type auditAnchorStat struct {
 	Exists    bool  `json:"exists"`
 	Bytes     int64 `json:"bytes"`
 	Lines     int64 `json:"lines"`
 	Days      int   `json:"days"`
 	TailBytes int64 `json:"tail_bytes"`
+
+	ChainBreaks    int64 `json:"chain_breaks"`
+	BreaksDeclared int64 `json:"breaks_declared"`
+	BadLines       int64 `json:"bad_lines"`
+	FirstBreakLine int64 `json:"first_break_line,omitempty"`
+}
+
+// anchorEvidenceTrusted 锚点文件自身是否可信：没有未声明断裂、也没有坏行。
+// 写侧声明的中断（breaks_declared）是已知事实，不算不可信。
+func (s auditAnchorStat) anchorEvidenceTrusted() bool {
+	return s.ChainBreaks == 0 && s.BadLines == 0
+}
+
+// untrustedProblem 把"锚点文件不可信"讲成人能直接采取行动的一句话。
+func (s auditAnchorStat) untrustedProblem() string {
+	parts := make([]string, 0, 2)
+	if s.ChainBreaks > 0 {
+		parts = append(parts, fmt.Sprintf("未声明的 prev 断裂 %d 处（首处第 %d 个锚点行）", s.ChainBreaks, s.FirstBreakLine))
+	}
+	if s.BadLines > 0 {
+		parts = append(parts, fmt.Sprintf("无法解析的坏行 %d 条", s.BadLines))
+	}
+	return "锚点文件自身不完整：" + strings.Join(parts, "、") +
+		"；锚点证据不可信，尾部截断与整日删除可能被掩盖，请用 tsg-audit-verify -anchor 复核"
 }
 
 // auditAnchorLoadLocked 打开锚点文件并把索引按需推进到文件末尾。调用方必须持有
@@ -183,7 +266,11 @@ func auditAnchorStats() auditAnchorStat {
 	if tail < 0 {
 		tail = 0
 	}
-	return auditAnchorStat{Exists: true, Bytes: size, Lines: c.idx.lines, Days: len(c.idx.days), TailBytes: tail}
+	return auditAnchorStat{
+		Exists: true, Bytes: size, Lines: c.idx.lines, Days: len(c.idx.days), TailBytes: tail,
+		ChainBreaks: c.idx.breaks, BreaksDeclared: c.idx.declared, BadLines: c.idx.bad,
+		FirstBreakLine: c.idx.firstBreak,
+	}
 }
 
 // auditAnchorSnapshot 返回锚点索引的副本。ok=false 表示文件不存在或读失败。
