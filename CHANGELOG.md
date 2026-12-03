@@ -8,6 +8,23 @@
 
 ## [Unreleased]
 
+## [v5.5.35] - 2026-12-04
+
+### Fixed
+- **锚点只校 prev 串联，挡不住"重写整条链"**：v5.5.33 的串联核对能抓"中间行被直接删掉"，但 `prev` 是明文——攻击者删掉一行后，把后续每条的 `prev` 改成前一条的 `mac`，再把 `seq` 顺延、`root` 照抄日志末条，串联就重新连续了，`chain_breaks=0`，接口照样回 `intact=true`。真正钉死锚点内容的是 `mac = HMAC(key, day|seq|root|at|prev)`；独立验签器带 `-key` 时一直校它，网关内置接口从来没校过。
+- 修法：锚点增量索引在 `ingest` 时逐行复算 `mac`，与当前密钥不符即计 `bad_mac`（记首处所在的有效锚点行号）；`auditAnchorStat` 新增 `mac_checked` / `bad_mac` / `first_bad_mac_line`，`anchorEvidenceTrusted()` 把 `bad_mac>0` 算作不可信，`problem` 写"N 条锚点 MAC 与当前密钥不符（首处第 k 个锚点行）"。
+- 密钥处理：新增 `auditKeyReadOnly()`，读路径只读密钥文件、绝不生成新密钥（否则密钥一被删就顺手造一把，旧锚点全被判不符，等于把"删密钥"变成重置信任）；索引缓存带密钥指纹，密钥换了就整份重扫，旧校验结果不作废会被沿用。
+- 没有密钥时 `mac_checked=false`、`bad_mac=0`——"没法验"不等于"验不过"，不误报；此时 HMAC 链本身也会因"密钥不可用"报断裂，`intact` 仍然是 false。
+- 验签日志加 `bad_mac` 与 `mac_checked`。
+
+### Tests
+- 新增 `audit_anchor_mac_verify_test.go` 5 条：写侧自产锚点 `mac_checked=true` 且全对；改最后一条的 `at`（串联连续、root 与日志一致，只有 MAC 能发现）报 `bad_mac=1`、首处第 3 行；无密钥时不报 MAC 不符且仍可信；换掉密钥后索引整份重扫、每条都报不符；接口层改 `at` 后 `intact=false` 且响应带 `"bad_mac":1`。
+- 全包 `go test .` 17.1s 通过（既有合成锚点夹具在没有密钥的现场不会误报）。
+
+### Notes
+- 引用：[RFC 2104 §3](https://www.rfc-editor.org/rfc/rfc2104#section-3)（HMAC 覆盖消息本身，接收端复算密钥相关摘要才能判真伪）、[RFC 5848 §8.7](https://www.rfc-editor.org/rfc/rfc5848#section-8.7)（完整性判断以签名/摘要能否验通为准，串联顺序本身不构成证据）。
+- 遗留（下一轮候选）：密钥仍只有一把、无 epoch，换密钥会把历史锚点全判不符（需要"按 epoch 单向演化"再谈轮换）；`auditV3MissingDays` 在读失败时 `missingDays` 明细仍为空；`auditAnchorDaysOfRaw` 中止仍会少算按日最大 seq。
+
 ## [v5.5.34] - 2026-12-04
 
 ### Fixed

@@ -93,6 +93,16 @@ func auditKey() ([]byte, error) {
 	return auditKeyVal, auditKeyErr
 }
 
+// auditKeyReadOnly 只读密钥文件，绝不生成（v5.5.35）。
+// 验签读路径用它：密钥缺失说明"没法验"，而不是"顺手造一把新密钥"。
+func auditKeyReadOnly() ([]byte, bool) {
+	b, err := os.ReadFile(auditKeyPath())
+	if err != nil || len(b) != 32 {
+		return nil, false
+	}
+	return b, true
+}
+
 // auditV3Body 规范化序列化（Hash 清空、Alg 参与）。
 func auditV3Body(e AuditV2Entry) []byte {
 	e.Hash = ""

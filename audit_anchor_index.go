@@ -20,6 +20,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -63,6 +65,15 @@ type auditAnchorIndex struct {
 	bad        int64  // 非空但解析不了/缺 day 的行
 	firstBreak int64  // 首个断裂落在第几个有效锚点行（1 起）
 	skipping   bool   // 正在丢弃一条超长垃圾行
+
+	// v5.5.35：锚点自身的 HMAC 也要验。只校 prev 串联是挡不住"重写整条链"的——
+	// 攻击者删掉一行后，可以把后续每条的 prev 改成前一条的 mac（都是明文），
+	// 串联就重新连续了。真正钉死内容的是 mac。
+	key         []byte // 当前校验用的 32 字节密钥（读不到时为 nil，表示"没法验"）
+	keyFp       string // 密钥指纹，密钥换了必须整份重扫，旧校验结果作废
+	macChecked  bool   // 本次索引是否真的按密钥验过 mac
+	badMac      int64  // mac 与当前密钥不符的行数
+	firstBadMac int64  // 首处 mac 不符落在第几个有效锚点行（1 起）
 }
 
 func newAuditAnchorIndex() auditAnchorIndex {
@@ -107,6 +118,12 @@ func (ix *auditAnchorIndex) ingest(line string) {
 	}
 	if l.Prev != "" {
 		ix.chained = true
+	}
+	if ix.key != nil && l.Mac != auditAnchorMac(ix.key, l) {
+		ix.badMac++
+		if ix.firstBadMac == 0 {
+			ix.firstBadMac = ix.lines
+		}
 	}
 	ix.prevMac = l.Mac
 	if l.Seq > ix.days[l.Day] {
@@ -208,12 +225,16 @@ type auditAnchorStat struct {
 	// 于是把"证据不可用"当成"没有锚点"，照样回 intact=true。
 	ReadError string `json:"read_error,omitempty"`
 	readErr   error  // 与 ReadError 同源，留给调用方用 %w 包装
+
+	MacChecked      bool  `json:"mac_checked"`
+	BadMac          int64 `json:"bad_mac"`
+	FirstBadMacLine int64 `json:"first_bad_mac_line,omitempty"`
 }
 
 // anchorEvidenceTrusted 锚点文件自身是否可信：读得到、没有未声明断裂、也没有坏行。
 // 写侧声明的中断（breaks_declared）是已知事实，不算不可信。
 func (s auditAnchorStat) anchorEvidenceTrusted() bool {
-	return s.ReadError == "" && s.ChainBreaks == 0 && s.BadLines == 0
+	return s.ReadError == "" && s.ChainBreaks == 0 && s.BadLines == 0 && s.BadMac == 0
 }
 
 // untrustedProblem 把"锚点文件不可信"讲成人能直接采取行动的一句话。
@@ -227,6 +248,9 @@ func (s auditAnchorStat) untrustedProblem() string {
 	}
 	if s.BadLines > 0 {
 		parts = append(parts, fmt.Sprintf("无法解析的坏行 %d 条", s.BadLines))
+	}
+	if s.BadMac > 0 {
+		parts = append(parts, fmt.Sprintf("%d 条锚点 MAC 与当前密钥不符（首处第 %d 个锚点行）", s.BadMac, s.FirstBadMacLine))
 	}
 	return "锚点文件自身不完整：" + strings.Join(parts, "、") +
 		"；锚点证据不可信，尾部截断与整日删除可能被掩盖，请用 tsg-audit-verify -anchor 复核"
@@ -256,10 +280,20 @@ func auditAnchorLoadLocked() (*auditAnchorSnap, int64, error) {
 	}
 	size := st.Size()
 
+	// 密钥只读、不生成：验签路径上不能因为"密钥文件不在"顺手造一把新密钥
+	// （那会把旧锚点全判成 MAC 不符，也会让攻击者删掉密钥就重置信任）。
+	key, haveKey := auditKeyReadOnly()
+	fp := ""
+	if haveKey {
+		sum := sha256.Sum256(key)
+		fp = hex.EncodeToString(sum[:8])
+	}
+
 	c := auditAnchorSnapCache
-	if c == nil || c.path != p || c.idx.valid > size {
+	if c == nil || c.path != p || c.idx.valid > size || c.idx.keyFp != fp {
 		c = &auditAnchorSnap{path: p, idx: newAuditAnchorIndex()}
 	}
+	c.idx.key, c.idx.keyFp, c.idx.macChecked = key, fp, haveKey
 	if c.idx.valid < size {
 		off, err := c.idx.extend(f, c.idx.valid, size)
 		if err != nil {
@@ -295,6 +329,7 @@ func auditAnchorStats() auditAnchorStat {
 		Exists: true, Bytes: size, Lines: c.idx.lines, Days: len(c.idx.days), TailBytes: tail,
 		ChainBreaks: c.idx.breaks, BreaksDeclared: c.idx.declared, BadLines: c.idx.bad,
 		FirstBreakLine: c.idx.firstBreak,
+		MacChecked:     c.idx.macChecked, BadMac: c.idx.badMac, FirstBadMacLine: c.idx.firstBadMac,
 	}
 }
 

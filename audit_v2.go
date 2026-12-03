@@ -406,8 +406,8 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		// "正常窗口"，尾部截断与整日删除都失去证据——不能再说 intact。
 		resp["problem"] = anchorStat.untrustedProblem()
 	}
-	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d anchor_read_err=%v missing=%d %s",
-		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.ReadError != "", len(missing), msg))
+	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d bad_mac=%d mac_checked=%v anchor_read_err=%v missing=%d %s",
+		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.BadMac, anchorStat.MacChecked, anchorStat.ReadError != "", len(missing), msg))
 	kernel.WriteJSON(w, resp)
 }
 

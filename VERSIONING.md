@@ -139,7 +139,7 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 
 ## v5.x 当前状态
 
-> 2026-12-04：现行对外版本 **v5.5.34**（PATCH，可用性/正确性：锚点文件"在但读不了"不再退化成"没有锚点"，验签与 audit.chain 检查器同步 fail-closed），不是 v6.0.0。
+> 2026-12-04：现行对外版本 **v5.5.35**（PATCH，安全：锚点自身 HMAC 进网关验签，重写 prev 串联也挡不住了——mac 不符就报不可信），不是 v6.0.0。
 > 代码四处版本源已统一：`runtime_globals.go`、`crownext/security/engine.go`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。
 
 | 版本 | 状态 | 内容 |
@@ -175,7 +175,8 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 | v5.5.21 | 已提交 | 审计锚点末行改尾部窗口读，写入路径由 O(n²) 降到 O(1) |
 | v5.5.22 | 已提交 | 锚点增量索引：verify 三遍全扫变一遍，后续只读新增字节 |
 | v5.5.23 | 已提交 | 多步 shell 计划按 step_id 分令牌（cap_tokens），缺令牌与写错键 fail-closed |
-| **v5.5.34** | **当前** | 锚点文件读失败 fail-closed：`read_error` 与"文件不存在"分开，锚点读不了时验签不再回 intact=true、`audit.chain` 不再报健康 |
+| **v5.5.35** | **当前** | 锚点自身 HMAC 进网关验签：索引按密钥逐行校 mac（增量缓存、密钥换指纹自动重扫），`bad_mac` 非零即不可信 |
+| v5.5.34 | 已提交 | 锚点文件读失败 fail-closed：`read_error` 与"文件不存在"分开，锚点读不了时验签不再回 intact=true、`audit.chain` 不再报健康 |
 | v5.5.33 | 已提交 | 锚点文件自身完整性进 HTTP 验签：索引记录 prev 断裂与坏行，`anchorChainOk` 与 `intact` 同步改判 |
 | v5.5.32 | 已提交 | 锚点尾读兜底扫描 fail-closed：超长行/读错误报中止，不再把"读到的那条"当末条，续链改用中断标记 |
 | v5.5.31 | 已提交 | 审计写路径 fail-closed：续链种子遇超长行/读错误，链头改为中断标记，不再把新条目接在最后一条可读行上 |
