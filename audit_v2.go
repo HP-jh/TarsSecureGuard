@@ -414,6 +414,10 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	intact := broken == 0 && total > 0 && !dayMissing && anchorTrusted
+	// v5.5.41：写入签名状态单独暴露。intact 只回答"历史链有没有断"，回答不了
+	// "今天新写的条目还能不能被验"——密钥在运行中失效后，新条目降级旧链，
+	// 链本身完好（intact=true），但那些条目已不含 MAC。
+	signing, signingWhy := auditSigningState()
 	resp := map[string]interface{}{
 		"date": day, "total": total, "intact": intact,
 		"anchored":       anchored,
@@ -422,6 +426,10 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		"missingDays":    missing,
 		"anchor":         anchorStat,
 		"deepCheck":      deep,
+		"signing":        signing,
+	}
+	if signingWhy != "" {
+		resp["signingReason"] = signingWhy
 	}
 	if !anchored && anchorStat.ReadError == "" {
 		resp["note"] = "该日无锚点（5.5.6 之前的旧文件）：只有 HMAC 链可验，尾部截断不可检出"
@@ -439,8 +447,8 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		// "正常窗口"，尾部截断与整日删除都失去证据——不能再说 intact。
 		resp["problem"] = anchorStat.untrustedProblem()
 	}
-	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d bad_mac=%d mac_checked=%v anchor_read_err=%v deep=%v deep_bytes=%d missing=%d %s",
-		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.BadMac, anchorStat.MacChecked, anchorStat.ReadError != "", deep, anchorStat.DeepBytes, len(missing), msg))
+	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d bad_mac=%d mac_checked=%v anchor_read_err=%v deep=%v deep_bytes=%d missing=%d signing=%s %s",
+		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.BadMac, anchorStat.MacChecked, anchorStat.ReadError != "", deep, anchorStat.DeepBytes, len(missing), signing, msg))
 	kernel.WriteJSON(w, resp)
 }
 

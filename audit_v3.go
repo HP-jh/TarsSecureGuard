@@ -82,6 +82,47 @@ var (
 	auditKeyGoneOnce  sync.Once
 )
 
+// 审计写入签名状态（v5.5.41）。
+// v5.5.40 让写入路径在密钥失效时降级，但"现在到底还在不在签名"只写进一条
+// warn-once 日志：验签接口照样回 intact=true（历史链确实没坏），运维看不出
+// "今天新写的条目已经不可验"。状态要能被外部读出来，而不是只能 grep 日志。
+const (
+	auditSigningHmac     = "hmac"
+	auditSigningDegraded = "degraded"
+)
+
+var (
+	auditSigningDegradedFlag atomic.Bool
+	auditSigningWhy          atomic.Value // string：降级原因（人类可读，不含密钥）
+	auditKeyFpVal            atomic.Value // string：进程内已加载密钥的指纹
+)
+
+// auditKeyFingerprint 只取 sha256 前 4 字节，够区分"同一把/换过"，不泄露密钥。
+func auditKeyFingerprint(b []byte) string {
+	s := sha256.Sum256(b)
+	return hex.EncodeToString(s[:4])
+}
+
+// auditSigningState 只读探测当前写入签名状态，供验签接口与运维使用。
+// 不写文件、不生成密钥、不依赖"最近发生过一次写"——密钥在两次写之间被删，
+// 探测本身就要看得出来。
+func auditSigningState() (string, string) {
+	b, err := os.ReadFile(auditKeyPath())
+	if err != nil {
+		if os.IsNotExist(err) {
+			return auditSigningDegraded, "state/audit-hmac.key 不存在：HMAC 写入与锚点已停止，恢复同一把密钥后自动回切"
+		}
+		return auditSigningDegraded, "密钥文件不可读（权限或被换成目录）：HMAC 写入与锚点已停止"
+	}
+	if len(b) != 32 {
+		return auditSigningDegraded, "密钥文件长度异常（应为 32 字节）：HMAC 写入与锚点已停止，需人工处理该文件"
+	}
+	if fp, _ := auditKeyFpVal.Load().(string); fp != "" && fp != auditKeyFingerprint(b) {
+		return auditSigningDegraded, "密钥文件与进程内缓存钥不一致（运行中被替换）：不会用新钥签名，需人工确认后重启"
+	}
+	return auditSigningHmac, ""
+}
+
 // auditKeyForWrite 写入路径取密钥：先吃缓存，但按节流间隔复核"文件还在、内容没换"
 // （v5.5.40）。auditKeyOnce 的缓存会让"运行中密钥文件被删"继续用旧钥签名到重启为止，
 // 那些条目在重启后无法验证，而且现场看不到任何异常。每条审计 stat 一次太贵，节流到
@@ -98,7 +139,23 @@ func auditKeyForWrite() ([]byte, error) {
 	auditKeyCheckedAt.Store(now)
 	b, rerr := os.ReadFile(auditKeyPath())
 	if rerr == nil && len(b) == 32 && hmac.Equal(b, k) {
+		// v5.5.41：同一把密钥回到磁盘上就自动回切，并把"已恢复"记一次日志。
+		// 只有内容完全相同才算恢复；换成另一把是密钥轮换，不在运行中自动接受。
+		if auditSigningDegradedFlag.Swap(false) {
+			auditSigningWhy.Store("")
+			logMsg("[AUDIT-V3] 审计密钥已恢复：审计写入与锚点回到 HMAC 链")
+		}
 		return k, nil
+	}
+	auditSigningDegradedFlag.Store(true)
+	if rerr != nil {
+		if os.IsNotExist(rerr) {
+			auditSigningWhy.Store("密钥文件已被删除，本条及后续条目降级旧链")
+		} else {
+			auditSigningWhy.Store("密钥文件不可读，本条及后续条目降级旧链")
+		}
+	} else {
+		auditSigningWhy.Store("密钥文件内容与缓存钥不同（运行中被替换），本条不用旧钥签名")
 	}
 	auditKeyGoneOnce.Do(func() {
 		logMsg("[AUDIT-V3] 审计密钥文件在运行中失效（被删或被换）：审计写入降级旧链，直到密钥恢复")
@@ -122,6 +179,7 @@ func auditKey() ([]byte, error) {
 		if rerr == nil {
 			if len(b) == 32 {
 				auditKeyVal = b
+				auditKeyFpVal.Store(auditKeyFingerprint(b))
 				return
 			}
 			auditKeyErr = fmt.Errorf("审计密钥文件已存在但长度异常（%d 字节，应为 32），拒绝覆盖：%w", len(b), errAuditKeyShape)
@@ -146,6 +204,7 @@ func auditKey() ([]byte, error) {
 			return
 		}
 		auditKeyVal = k
+		auditKeyFpVal.Store(auditKeyFingerprint(k))
 	})
 	return auditKeyVal, auditKeyErr
 }

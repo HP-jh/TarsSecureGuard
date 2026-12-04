@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -32,6 +33,10 @@ func auditSandbox(t *testing.T) string {
 	auditKeyRecheckEvery = 0
 	auditKeyCheckedAt.Store(0)
 	auditKeyGoneOnce = sync.Once{}
+	// v5.5.41：签名状态是包级原子量，用例之间必须清干净
+	auditSigningDegradedFlag.Store(false)
+	auditSigningWhy = atomic.Value{}
+	auditKeyFpVal = atomic.Value{}
 	t.Cleanup(func() {
 		auditV2Mu.Lock()
 		if auditV2File != nil {
@@ -47,6 +52,9 @@ func auditSandbox(t *testing.T) string {
 		auditKeyRecheckEvery = time.Second
 		auditKeyCheckedAt.Store(0)
 		auditKeyGoneOnce = sync.Once{}
+		auditSigningDegradedFlag.Store(false)
+		auditSigningWhy = atomic.Value{}
+		auditKeyFpVal = atomic.Value{}
 	})
 	return d
 }

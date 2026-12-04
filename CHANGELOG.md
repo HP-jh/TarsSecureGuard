@@ -8,6 +8,18 @@
 
 ## [Unreleased]
 
+## [v5.5.41] - 2026-12-04
+
+### Added
+- **验签接口暴露"写入签名状态"。** `intact` 只回答"历史链有没有断"，回答不了"今天新写的条目还能不能被验"：密钥在运行中失效后新条目降级旧链，链本身完好、`intact` 仍为 true，运维看不出这批条目已经不含 MAC。新增只读探测 `auditSigningState()`（不写文件、不生成密钥），`GET /api/admin/audit/verify` 响应增加 `signing`（`hmac` / `degraded`），降级时附 `signingReason`；审计日志行加 `signing=`。
+- **同一把密钥恢复即自动回切，并留恢复日志。** 写入路径降级时置 `auditSigningDegradedFlag` 与原因；复核通过（文件仍在且内容与缓存钥 `hmac.Equal`）时清标记并记一条"审计密钥已恢复：审计写入与锚点回到 HMAC 链"。此前只有一条 warn-once 的"已降级"日志，恢复与否全靠猜。
+
+### Notes
+- 换钥（文件内容与缓存钥不同）仍不会运行中自动接受：`signingReason` 会写明"密钥文件与进程内缓存钥不一致（运行中被替换）"，需人工确认后重启——这是密钥轮换的 epoch 语义，不在本轮假装解决。
+- `intact` 语义未改：它只描述历史链完整性；"新条目是否已不含 MAC"由 `signing` 单独表达，避免把"降级写入"误报成"历史被篡改"。
+- 新增 5 条用例（`audit_signing_state_test.go`）：健康态、密钥被删、密钥被换、密钥截断、同钥恢复自动回切；反向验证把探测改成恒返回 `hmac` 后有 4 条立刻变红。
+- 依据：[NIST SP 800-92](https://csrc.nist.gov/pubs/sp/800/92/final)（日志管理须能识别"日志完整性机制当前是否生效"，而非只看历史是否可读）、[RFC 5424 §7](https://www.rfc-editor.org/rfc/rfc5424#section-7)（安全审计设施应有运行态可见性）。
+
 ## [v5.5.40] - 2026-12-04
 
 ### Fixed
