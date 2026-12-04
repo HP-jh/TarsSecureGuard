@@ -32,6 +32,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -217,6 +218,26 @@ func auditKeyReadOnly() ([]byte, bool) {
 		return nil, false
 	}
 	return b, true
+}
+
+// auditKeyInsecurePerm 检查密钥文件是否被"属主以外的人"可读（v5.5.42）。
+// HMAC 链的全部保证是"没有密钥就算不出 hash"，这条保证的前提是密钥只有属主能读。
+// 权限一旦宽到组内/所有人可读（0644、0640、0666…），密钥必须按已泄露处理：
+// 链本身也许算得通，但"任何人可伪造"已成立，不能再对外宣称 intact。
+// Windows 没有 POSIX 权限位（Mode().Perm() 是合成值），跳过，避免误报。
+func auditKeyInsecurePerm() string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	fi, err := os.Stat(auditKeyPath())
+	if err != nil {
+		return "" // 缺失/不可读由验签与 signing 各自报告，这里只管"能不能被别人读"
+	}
+	perm := fi.Mode().Perm()
+	if perm&0077 == 0 {
+		return ""
+	}
+	return fmt.Sprintf("审计密钥文件权限为 %04o（应为 0600）：同机其他用户可读到密钥，须按已泄露处理，HMAC 链不可信", uint32(perm))
 }
 
 // auditV3Body 规范化序列化（Hash 清空、Alg 参与）。

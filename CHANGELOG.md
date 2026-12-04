@@ -8,6 +8,18 @@
 
 ## [Unreleased]
 
+## [v5.5.42] - 2026-12-04
+
+### Security
+- **密钥文件权限宽于 0600，按已泄露处理。** HMAC 链的全部保证是"没有密钥就算不出 hash"，前提是密钥只有属主能读。此前只检查密钥"存在且 32 字节"，不看权限：文件被 `chmod 644`（备份脚本、打包、误操作都很常见）后同机任何用户都能读走密钥并离线伪造，验签却照样报 `intact:true`。新增 `auditKeyInsecurePerm()`：可执行位之外的组内/所有人权限（`perm&0077 != 0`）即判不可信，响应带 `keyPermIssue`（写明实际权限位与"应为 0600"），`intact` 随之为 false。
+- 判据只看当前权限、不粘滞：改回 0600 后下一次验签立刻恢复可信（有对照用例）。代码只 `stat` 不改权限——修权限是运维动作，不该由验签这种读路径代做。
+- Windows 没有 POSIX 权限位（`Mode().Perm()` 是合成值），该平台跳过检查，避免整片误报。
+
+### Notes
+- 为什么"不可信"而不是"拒绝服务"：密钥可被别人读，等于攻击者具备离线伪造能力，此时链算得通也不构成证据，故用 `intact=false` + 明确原因，而不是把接口打成 5xx。
+- 新增 4 条用例（`audit_key_perm_test.go`）：0600 正常、0644 判不可信、0640 组可读判不可信、0666→0600 恢复可信；反向验证把探测改成恒返回空串后 3 条立刻变红。
+- 依据：OpenSSH 对私钥权限的处理（组内/所有人可读即拒绝使用，`UNPROTECTED PRIVATE KEY FILE`）——[OpenSSH ssh 手册](https://man.openbsd.org/ssh#UNPROTECTED_PRIVATE_KEY_FILE)、[NIST SP 800-57 Pt.1 Rev.5](https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final)（密钥一旦可能泄露即视为受损）。
+
 ## [v5.5.41] - 2026-12-04
 
 ### Added
