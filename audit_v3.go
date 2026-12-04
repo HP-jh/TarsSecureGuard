@@ -71,6 +71,44 @@ func auditAnchorPath() string {
 // errAuditKeyShape：密钥文件存在但内容不是 32 字节。单独成值，便于日志与测试判别。
 var errAuditKeyShape = errors.New("audit key file exists but is not 32 bytes")
 
+// errAuditKeyGone：运行中密钥文件被删除或被换成另一把钥匙。
+var errAuditKeyGone = errors.New("audit key file disappeared or changed at runtime")
+
+// auditKeyRecheckEvery 写入路径复核密钥文件的节流间隔（测试可置 0 关闭节流）。
+var auditKeyRecheckEvery = time.Second
+
+var (
+	auditKeyCheckedAt atomic.Int64 // 上次复核密钥文件的 unixnano
+	auditKeyGoneOnce  sync.Once
+)
+
+// auditKeyForWrite 写入路径取密钥：先吃缓存，但按节流间隔复核"文件还在、内容没换"
+// （v5.5.40）。auditKeyOnce 的缓存会让"运行中密钥文件被删"继续用旧钥签名到重启为止，
+// 那些条目在重启后无法验证，而且现场看不到任何异常。每条审计 stat 一次太贵，节流到
+// 默认 1 秒——最坏情况下最多 1 秒内仍用缓存钥，之后立刻降级。
+func auditKeyForWrite() ([]byte, error) {
+	k, err := auditKey()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UnixNano()
+	if now-auditKeyCheckedAt.Load() < int64(auditKeyRecheckEvery) {
+		return k, nil
+	}
+	auditKeyCheckedAt.Store(now)
+	b, rerr := os.ReadFile(auditKeyPath())
+	if rerr == nil && len(b) == 32 && hmac.Equal(b, k) {
+		return k, nil
+	}
+	auditKeyGoneOnce.Do(func() {
+		logMsg("[AUDIT-V3] 审计密钥文件在运行中失效（被删或被换）：审计写入降级旧链，直到密钥恢复")
+	})
+	if rerr != nil {
+		return nil, fmt.Errorf("运行中密钥文件不可用，本条降级旧链：%w", rerr)
+	}
+	return nil, fmt.Errorf("运行中密钥文件内容已变化（%d 字节），本条不用旧钥签名：%w", len(b), errAuditKeyGone)
+}
+
 // auditKey 惰性加载/生成 32 字节密钥（0600）。失败返回错误，调用方降级为旧链。
 //
 // v5.5.39：只有密钥文件**确实不存在**时才生成。文件存在但读不了、或长度不是 32 字节，
@@ -167,7 +205,7 @@ func auditAnchorMac(key []byte, l auditAnchorLine) string {
 // auditV3Checkpoint 追加一条锚点。失败只记日志不阻断审计写入（可用性优先），
 // 但验证端会因"锚点缺失"给出降级提示。
 func auditV3Checkpoint(day string, seq int, root string) {
-	key, err := auditKey()
+	key, err := auditKeyForWrite() // v5.5.40：锚点同样不能拿失效的缓存钥签名
 	if err != nil {
 		return
 	}

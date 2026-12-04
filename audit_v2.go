@@ -197,7 +197,8 @@ func auditV2Write(action, tenant, group, user, ip, detail, trace string) {
 		PrevHash: auditV2PrevHash,
 	}
 	// v5.5.6：有密钥就走 HMAC 链，密钥不可用则降级为旧链（并只提示一次）
-	if key, kerr := auditKey(); kerr == nil {
+	// v5.5.40：用 auditKeyForWrite——它会在运行中复核密钥文件是否还在，别拿缓存钥签到重启
+	if key, kerr := auditKeyForWrite(); kerr == nil {
 		e.Alg = auditAlgHMAC
 		e.Hash = auditV3HashEntry(e, key)
 	} else {

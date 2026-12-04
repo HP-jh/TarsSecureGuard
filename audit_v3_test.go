@@ -28,6 +28,10 @@ func auditSandbox(t *testing.T) string {
 	auditAnchorPathVar = filepath.Join(d, "state", "audit-anchor.jsonl")
 	auditKeyOnce = sync.Once{}
 	auditKeyVal, auditKeyErr = nil, nil
+	// v5.5.40：测试默认关掉"运行中复核密钥"的 1 秒节流，让"删钥后下一次写立刻降级"可确定
+	auditKeyRecheckEvery = 0
+	auditKeyCheckedAt.Store(0)
+	auditKeyGoneOnce = sync.Once{}
 	t.Cleanup(func() {
 		auditV2Mu.Lock()
 		if auditV2File != nil {
@@ -40,6 +44,9 @@ func auditSandbox(t *testing.T) string {
 		auditKeyPathVar, auditAnchorPathVar = "", ""
 		auditKeyOnce = sync.Once{}
 		auditKeyVal, auditKeyErr = nil, nil
+		auditKeyRecheckEvery = time.Second
+		auditKeyCheckedAt.Store(0)
+		auditKeyGoneOnce = sync.Once{}
 	})
 	return d
 }
