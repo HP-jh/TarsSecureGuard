@@ -105,6 +105,37 @@ func TestFrontendCommandPaletteIsReal(t *testing.T) {
 	}
 }
 
+// 命令面板要覆盖全部页面，不是只索引侧栏那 7 个；页面标题也只能有一个数据源。
+func TestFrontendCommandPaletteCoversEveryPage(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`const PAGE_META = [`,
+		`const pages = PAGE_META.map(function(m) {`,
+		`const meta = PAGE_META.find(m => m.id === page)`,
+		`class="cmdk-group"`,
+		`'act-copy'`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("命令面板未覆盖全量页面：缺少 %q", want)
+		}
+	}
+	// 页面元数据条数必须 >= 24，且每条的 id 都能在渲染器表里找到
+	metaCount := strings.Count(html, "crumb: '")
+	if metaCount < 24 {
+		t.Errorf("PAGE_META 只有 %d 条，少于页面总数", metaCount)
+	}
+	for _, id := range []string{"models", "risk", "waf", "logs", "about", "persona", "mcp", "audit"} {
+		if !strings.Contains(html, "id: '"+id+"'") {
+			t.Errorf("PAGE_META 缺少页面 %s", id)
+		}
+		// 渲染器表里也要有同名键，否则点到就是占位页
+		if !strings.Contains(html, id+": render"+strings.ToUpper(id[:1])+id[1:]) &&
+			!strings.Contains(html, id+": render") {
+			t.Errorf("页面 %s 没有对应渲染器", id)
+		}
+	}
+}
+
 func TestFrontendScoreReadsAuditChain(t *testing.T) {
 	html := frontendIndex(t)
 	for _, want := range []string{
@@ -134,5 +165,26 @@ func TestFrontendIOSSurfaceRules(t *testing.T) {
 	}
 	if strings.Contains(html, "superellipse(") {
 		t.Error("superellipse 在常规半径下更方，已改回大半径圆弧")
+	}
+}
+
+// 弹窗必须是真的 iOS 抽屉：有抓手、能拖动、过阈值才关、Esc 可退。
+func TestFrontendSheetDismissable(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`class="sheet-wrap"`,
+		`class="sheet-grab"`,
+		`function initSheetDrag(wrap)`,
+		`SHEET_DISMISS_PX`,
+		`SHEET_DISMISS_V`,
+		`panel.setPointerCapture(pointerId)`,
+		`data-sheet-close`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("抽屉缺少 %q", want)
+		}
+	}
+	if strings.Contains(html, `dlg.style.display = 'flex'`) {
+		t.Error("密钥弹窗还是旧的 display=flex 写法，没接到 sheet")
 	}
 }
