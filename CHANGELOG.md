@@ -8,6 +8,19 @@
 
 ## [Unreleased]
 
+## [v5.5.44] - 2026-12-05
+
+### Security
+- **SSRF 判定补 IPv6 过渡形式。** 旧判据只看外层地址（回环/私网/链路本地/组播/未指定）。NAT64 `64:ff9b::/96`（RFC 6052）与本地前缀 `64:ff9b:1::/48`、6to4 `2002::/16`（RFC 3056）、Teredo `2001::/32`（RFC 4380）、IPv4 兼容 `::a.b.c.d`、ISATAP（`:5efe:` 结尾）这些前缀本身"全球可路由"，`net.IP.IsPrivate` 一律放行，但内核/转换网关会把包原样交给内嵌的 IPv4——`64:ff9b::7f00:1` 就是 127.0.0.1，`64:ff9b::a9fe:a9fe` 就是云元数据。
+- 判据改成两层：先按外层地址判，再解出内嵌 IPv4 复判一次（`ssrfBlockReason` / `ssrfEmbeddedIPv4`）。拒绝原因写明形式与内嵌地址（如"NAT64 嵌入 169.254.169.254（非公网地址 …）"），写进 `SSRF_BLOCKED` 审计与错误文案。
+- 重定向字面量预检同步复用同一判据：`Location: http://[64:ff9b::a9fe:a9fe]/…` 在跟随前就被拒，不等拨号。
+- 不破坏正常出站：NAT64/6to4 里内嵌的是公网地址（如 `64:ff9b::808:808`）照旧放行，IPv6-only 子网不受影响；例外通道语义不变（回环例外仍只放行回环，云元数据任何通道都拒）。
+
+### Notes
+- 这是 2026 年一整类被连续披露的绕过手法（SiYuan CVE-2026-74905、Cloudreve CVE-2026-79913、Dozzle、pyload-ng 同源），共同点都是"只判外层地址、不解内嵌 IPv4"。
+- 新增 5 条用例（`ssrf_transition_test.go`）：8 种过渡字面量拨号即拒、5 个公网过渡/普通地址放行、拒绝原因含形式名、例外通道边界、重定向字面量预检；反向验证把解码函数短路成恒返回 nil 后 4 条立刻变红。
+- 依据：[CVE-2026-79913 / GitLab Advisory（Cloudreve SSRF guard bypass，含 NAT64/6to4/兼容地址解码修复）](https://advisories.gitlab.com/golang/github.com/cloudreve/cloudreve/v4/CVE-2026-79913/)、[CVE-2026-74905 / VulnCheck（SiYuan SSRFSafeDialer 同缺口）](https://www.vulncheck.com/advisories/siyuan-before-ssrf-via-ipv6-transition-address-bypass)、[RFC 6052](https://www.rfc-editor.org/rfc/rfc6052)、[RFC 3056](https://www.rfc-editor.org/rfc/rfc3056)。
+
 ## [v5.5.43] - 2026-12-05
 
 ### Security
