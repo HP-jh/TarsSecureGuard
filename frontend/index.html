@@ -1644,6 +1644,16 @@ body.scrolled .topbar-left .breadcrumb { opacity: 1; display: block; }
 .input:focus, select.input:focus, textarea.input:focus { border-color: var(--c-accent-blue); box-shadow: 0 0 0 3.5px var(--c-accent-weak); }
 .form-label { font-size: 12.5px; font-weight: 500; color: var(--c-text-secondary); }
 
+/* 页面切换：同文档视图过渡（Chrome 111+/Safari 18+），老浏览器直接瞬时切 */
+#page-content { view-transition-name: page; }
+::view-transition-old(page) { animation: vtOut .16s ease both; }
+::view-transition-new(page) { animation: vtIn .32s var(--t-spring) both; }
+@keyframes vtOut { to { opacity: 0; transform: translateY(-6px) scale(.996); } }
+@keyframes vtIn { from { opacity: 0; transform: translateY(10px) scale(.996); } }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(page), ::view-transition-new(page) { animation: none !important; }
+}
+
 /* 底部抽屉（iOS sheet）：拖动跟手，松手过阈值才关 */
 .sheet-wrap { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .sheet-wrap[hidden] { display: none; }
@@ -2042,14 +2052,33 @@ const NAV_SECTIONS = [
 ];
 
 // ===================== Router =====================
-function navigateTo(pageId) {
+// 每个页面记住自己的滚动位置，切回来还在原处；页面切换优先走 View Transitions，
+// 不支持或用户要求减动效时退回瞬时替换（功能不受影响）。
+const pageScrollMemory = {};
+
+function applyRoute(pageId) {
   State.set('currentPage', pageId);
   renderNav();
   renderPage();
-  window.scrollTo(0, 0);
   // 关闭移动端侧边栏
   document.getElementById('sidebar').classList.remove('open');
   document.getElementById('sidebar-mask').style.display = 'none';
+}
+
+function navigateTo(pageId) {
+  const prev = State.get('currentPage');
+  if (prev && prev !== pageId) pageScrollMemory[prev] = window.scrollY;
+  const targetY = pageScrollMemory[pageId] || 0;
+  const canTransition = !!document.startViewTransition && !prefersReducedMotion && prev !== pageId;
+  if (!canTransition) {
+    applyRoute(pageId);
+    window.scrollTo(0, targetY);
+    return;
+  }
+  const vt = document.startViewTransition(function() { applyRoute(pageId); });
+  vt.finished.finally(function() { window.scrollTo(0, targetY); });
+  // 过渡期间先把位置落定，避免旧快照带着上一页的偏移
+  window.scrollTo(0, 0);
 }
 
 function toggleSidebar() {

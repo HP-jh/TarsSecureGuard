@@ -8,6 +8,16 @@
 
 ## [Unreleased]
 
+## [v5.5.50] - 2026-12-05
+
+### Added
+- 页面切换接同文档 View Transitions（`document.startViewTransition`）：旧页 0.16s 淡出上移、新页 0.32s 弹簧淡入；不支持的浏览器、或用户开了"减少动效"时直接瞬时切换，功能不受影响。
+- 每页记住自己的滚动位置：切走时记、切回时还，不用每次从顶部重新找。
+
+### Tests
+- 新增 `TestFrontendRouteTransitionsDegradeGracefully`：断言过渡命名、降级分支、滚动记忆都在，防止把降级路径删掉导致老浏览器白屏。
+
+
 ## [v5.5.49] - 2026-12-05
 
 ### Changed

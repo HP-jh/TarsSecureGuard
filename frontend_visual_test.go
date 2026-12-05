@@ -203,3 +203,23 @@ func TestFrontendTablesUseInsetGroupedStyle(t *testing.T) {
 		}
 	}
 }
+
+// 页面切换用 View Transitions，但要能不支持时瞬时降级，并且记住每页滚动位置。
+func TestFrontendRouteTransitionsDegradeGracefully(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`view-transition-name: page`,
+		`::view-transition-new(page)`,
+		`document.startViewTransition`,
+		`!prefersReducedMotion`,
+		`pageScrollMemory[pageId]`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("路由过渡缺少 %q", want)
+		}
+	}
+	// 降级分支必须还在：不支持 startViewTransition 时直接 applyRoute
+	if !strings.Contains(html, `applyRoute(pageId);`) {
+		t.Error("缺少无过渡时的降级路径")
+	}
+}
