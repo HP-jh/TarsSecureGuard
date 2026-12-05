@@ -188,3 +188,18 @@ func TestFrontendSheetDismissable(t *testing.T) {
 		t.Error("密钥弹窗还是旧的 display=flex 写法，没接到 sheet")
 	}
 }
+
+// 表格要按 iOS 内嵌分组列表来排：分组标题、44pt 行、内容内缩的分隔线。
+func TestFrontendTablesUseInsetGroupedStyle(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`.table-wrap tbody tr {`,
+		`background-size: calc(100% - 32px) 0.5px`,
+		`.table-wrap tbody tr:last-child { background-image: none; }`,
+		`.table-wrap thead th { padding: 10px 16px`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("表格仍是普通样式：缺少 %q", want)
+		}
+	}
+}

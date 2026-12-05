@@ -1692,6 +1692,28 @@ body.scrolled .topbar-left .breadcrumb { opacity: 1; display: block; }
 
 /* 表格：分组列表观感 */
 .table-wrap { border: 0.5px solid var(--c-border); border-radius: 18px; background: var(--c-card); overflow: hidden; }
+/* 表格按 iOS「内嵌分组列表」重排：44pt 行高、分隔线从内容 16px 处起、表头是分组标题 */
+.table-wrap table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.table-wrap thead th { padding: 10px 16px; font-size: 11px; font-weight: 590; letter-spacing: .01em; color: var(--c-text-muted); text-transform: none; background: transparent; border-bottom: 0.5px solid var(--c-border); white-space: nowrap; }
+.table-wrap tbody td { padding: 13px 16px; font-size: 14px; vertical-align: middle; }
+.table-wrap tbody tr {
+  background-color: transparent;
+  background-image: linear-gradient(var(--c-border), var(--c-border));
+  background-repeat: no-repeat;
+  background-position: 16px 100%;
+  background-size: calc(100% - 32px) 0.5px;
+  transition: background-color .16s var(--t-ios);
+}
+.table-wrap tbody tr:last-child { background-image: none; }
+.table-wrap tbody tr:hover { background-color: var(--c-fill); }
+.table-wrap tbody tr:active { background-color: var(--c-fill-strong); }
+/* 表格已经嵌在卡片里时不要再套一层边框，否则看起来像卡中卡 */
+#page-content .table-wrap { border: 0; border-radius: 0; background: transparent; }
+@media (max-width: 620px) {
+  .table-wrap thead th { padding: 9px 14px; }
+  .table-wrap tbody td { padding: 12px 14px; }
+  .table-wrap tbody tr { background-position: 14px 100%; background-size: calc(100% - 28px) 0.5px; }
+}
 th { font-size: 11px; text-transform: none; letter-spacing: .2px; color: var(--c-text-secondary); font-weight: 500; background: var(--c-card); }
 td { font-size: 13.5px; }
 tbody tr:hover { background: var(--c-fill); }

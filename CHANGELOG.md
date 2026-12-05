@@ -8,6 +8,16 @@
 
 ## [Unreleased]
 
+## [v5.5.49] - 2026-12-05
+
+### Changed
+- 表格按 Apple HIG「内嵌分组列表」重排：表头当分组标题（11px、弱色）、行高 44pt 以上、分隔线从内容内缩 16px 起（窄屏 14px）、末行不出分隔线，悬停/按下用 fill 层级而不是换边框。
+- 表格已经嵌在卡片里时不再套第二层边框（`#page-content .table-wrap`），避免"卡中卡"。
+
+### Tests
+- 新增 `TestFrontendTablesUseInsetGroupedStyle`：断言行分隔线尺寸、末行去线、表头内缩都在，防止退回普通 `<table>` 外观。
+
+
 ## [v5.5.48] - 2026-12-05
 
 ### Added
