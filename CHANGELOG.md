@@ -8,6 +8,18 @@
 
 ## [Unreleased]
 
+## [v5.5.52] - 2026-12-05
+
+### Added
+- 加载态换成骨架表格：`skeletonTable(rows, cols)` 生成 iOS 式整行占位（首列更粗），模型页与 WAF 页在接口回来之前先占位，不再是一行"加载中"或两根细线。
+- 系统外观三档适配：`prefers-reduced-transparency: reduce` 把侧栏/顶栏/面板/Toast 换成实色并关掉 blur，`prefers-contrast: more` 把边框、选中态、标签描边加深，`prefers-reduced-motion` 下骨架停掉 shimmer。
+- `?` 拉出「键盘快捷键」说明面板：复用同一个 iOS sheet（可拖拽关闭），列出 ⌘K、↑↓、↵、esc、?、/ 六条；`/` 直接聚焦顶栏搜索。
+
+### Tests
+- 新增 `TestFrontendRespectsSystemAppearance`：断言三段媒体查询与骨架函数都在。
+- 新增 `TestFrontendKeyboardShortcutsSheet`：断言面板结构、`?` 触发与复用 `openSheet`。
+
+
 ## [v5.5.50] - 2026-12-05
 
 ### Added

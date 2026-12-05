@@ -876,10 +876,34 @@ tbody tr:hover { background: rgba(88,166,255,.04); }
 
 /* === Skeleton Loading === */
 .skeleton {
-  border-radius: var(--r-sm);
-  background: linear-gradient(90deg, var(--c-bg-3) 25%, var(--c-bg-4) 50%, var(--c-bg-3) 75%);
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--c-fill) 25%, var(--c-fill-strong) 50%, var(--c-fill) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite linear;
+}
+.sk-table { padding: 6px 0; }
+.sk-row { display: grid; gap: 16px; align-items: center; min-height: 48px; padding: 0 16px; border-bottom: 0.5px solid var(--c-border); }
+.sk-row:last-child { border-bottom: 0; }
+.sk-row .skeleton { height: 12px; }
+.sk-row .sk-strong { height: 13px; }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; background: var(--c-fill); } }
+
+/* 系统开了「降低透明度」：材质条改成实色，不再透出背后的内容 */
+@media (prefers-reduced-transparency: reduce) {
+  .sidebar, .topbar, .cmdk-panel, .toast, .sheet-backdrop {
+    background: var(--c-card) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .cmdk-group { background: var(--c-card); backdrop-filter: none; }
+}
+
+/* 系统开了「增强对比度」：边框变实、选中态加描边、标签加边框 */
+@media (prefers-contrast: more) {
+  .card, .stat-card, .hero-panel, .table-wrap, .cmdk-panel, .sheet, .toast { border: 1px solid var(--c-text-muted); }
+  .nav-item.active { box-shadow: inset 0 0 0 1.5px var(--c-accent-blue); }
+  .tag { border: 1px solid currentColor; }
+  .topbar { border-bottom-color: var(--c-text-muted); }
 }
 
 /* === Empty State === */
@@ -1654,6 +1678,18 @@ body.scrolled .topbar-left .breadcrumb { opacity: 1; display: block; }
   ::view-transition-old(page), ::view-transition-new(page) { animation: none !important; }
 }
 
+/* 快捷键列表：两列表格式，右侧 kbd 键帽 */
+.shortcut-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.shortcut-list li { display: flex; align-items: center; gap: 6px; min-height: 44px; border-bottom: 0.5px solid var(--c-border); font-size: 14px; }
+.shortcut-list li:last-child { border-bottom: 0; }
+.shortcut-list li span { flex: 1; color: var(--c-text-primary); }
+.shortcut-list kbd {
+  min-width: 24px; height: 24px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center;
+  font-family: var(--font-sans); font-size: 12px; font-weight: 600; color: var(--c-text-secondary);
+  background: var(--c-fill); border-radius: 7px; box-shadow: inset 0 -1px 0 rgba(0,0,0,.12);
+}
+@media (max-width: 620px) { .shortcut-list li span { font-size: 13.5px; } }
+
 /* 底部抽屉（iOS sheet）：拖动跟手，松手过阈值才关 */
 .sheet-wrap { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .sheet-wrap[hidden] { display: none; }
@@ -1673,7 +1709,7 @@ body.scrolled .topbar-left .breadcrumb { opacity: 1; display: block; }
 .sheet-x { width: 28px; height: 28px; border: 0; border-radius: 14px; background: var(--c-fill); color: var(--c-text-secondary); font-size: 12px; }
 .sheet-x:hover { background: var(--c-fill-strong); }
 .sheet-x:focus { outline: none; }
-.sheet:focus, .sheet-x:focus-visible, .sheet .btn:focus-visible { outline: 2px solid var(--c-accent-blue); outline-offset: 2px; }
+.sheet-x:focus-visible, .sheet .btn:focus-visible, .shortcut-list kbd:focus-visible { outline: 2px solid var(--c-accent-blue); outline-offset: 2px; }
 .sheet-copy { font-size: 13.5px; line-height: 1.75; color: var(--c-text-secondary); margin-bottom: 16px; }
 .sheet-copy code { background: var(--c-fill); padding: 2px 6px; border-radius: 6px; font-family: var(--font-mono); font-size: 12.5px; }
 .sheet-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px; }
@@ -1835,6 +1871,26 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
       <button class="btn btn-ghost" onclick="keyDlgCancel()">取消</button>
       <button class="btn btn-primary" onclick="keyDlgSubmit()">确认</button>
     </div>
+  </div>
+</div>
+
+<div id="shortcuts" class="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+  <div class="sheet-backdrop" data-sheet-close></div>
+  <div class="sheet" tabindex="-1">
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <div class="sheet-head">
+      <h3 id="shortcuts-title">键盘快捷键</h3>
+      <button type="button" class="sheet-x" aria-label="关闭" onclick="closeShortcuts()">✕</button>
+    </div>
+    <ul class="shortcut-list">
+      <li><span>命令面板</span><kbd>⌘</kbd><kbd>K</kbd></li>
+      <li><span>选择上一项 / 下一项</span><kbd>↑</kbd><kbd>↓</kbd></li>
+      <li><span>执行选中项</span><kbd>↵</kbd></li>
+      <li><span>关闭面板 / 抽屉</span><kbd>esc</kbd></li>
+      <li><span>快捷键说明</span><kbd>?</kbd></li>
+      <li><span>聚焦搜索框</span><kbd>/</kbd></li>
+    </ul>
+    <div class="sheet-actions"><button class="btn btn-primary" onclick="closeShortcuts()">知道了</button></div>
   </div>
 </div>
 
@@ -2759,6 +2815,21 @@ window._sendChat = async function() {
   }
 };
 
+// 骨架表格：等接口时先占位，别让用户盯着一行"加载中"
+function skeletonTable(rows, cols) {
+  const widths = ['72%', '46%', '34%', '58%', '40%'];
+  let html = '<div class="sk-table" aria-hidden="true">';
+  for (let r = 0; r < rows; r++) {
+    html += '<div class="sk-row" style="grid-template-columns:repeat(' + cols + ',1fr)">';
+    for (let c = 0; c < cols; c++) {
+      const w = widths[(r + c) % widths.length];
+      html += '<div class="skeleton' + (c === 0 ? ' sk-strong' : '') + '" style="width:' + w + '"></div>';
+    }
+    html += '</div>';
+  }
+  return html + '</div>';
+}
+
 // ===================== Page: Models =====================
 function renderModels() {
   return `
@@ -2767,10 +2838,7 @@ function renderModels() {
         <div class="card-title"><span class="dot"></span>模型运行时</div>
         <div class="card-actions"><button class="btn btn-success btn-sm" onclick="window._loadModels()">刷新</button></div>
       </div>
-      <div id="models-list">
-        <div class="skeleton" style="width:80%;height:14px;margin:10px 0"></div>
-        <div class="skeleton" style="width:60%;height:14px;margin:10px 0"></div>
-      </div>
+      <div id="models-list">${skeletonTable(6, 3)}</div>
     </div>
   `;
 }
@@ -3015,7 +3083,7 @@ function renderWAF() {
         <div class="card-title"><span class="dot"></span>WAF 拦截日志</div>
         <div class="card-actions"><button class="btn btn-success btn-sm" onclick="window._loadWAF()">刷新</button></div>
       </div>
-      <div class="log-viewer" id="waf-logs" style="min-height:400px">加载中...</div>
+      <div class="log-viewer" id="waf-logs" style="min-height:400px">${skeletonTable(7, 2)}</div>
     </div>
   `;
 }
@@ -3962,6 +4030,23 @@ document.addEventListener('keydown', function(e) {
   if (!open) return;
   e.preventDefault();
   closeSheet(open);
+});
+
+function openShortcuts() { openSheet(document.getElementById('shortcuts')); }
+function closeShortcuts() { closeSheet(document.getElementById('shortcuts')); }
+window.openShortcuts = openShortcuts;
+window.closeShortcuts = closeShortcuts;
+
+// 全局快捷键：? 出说明，/ 聚焦顶栏搜索（输入框里不抢）
+document.addEventListener('keydown', function(e) {
+  const t = e.target;
+  const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key === '?') { e.preventDefault(); openShortcuts(); }
+  else if (e.key === '/') {
+    const btn = document.querySelector('.search-pill');
+    if (btn) { e.preventDefault(); btn.focus(); }
+  }
 });
 
 function askGatewayKey() {

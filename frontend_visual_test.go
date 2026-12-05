@@ -223,3 +223,35 @@ func TestFrontendRouteTransitionsDegradeGracefully(t *testing.T) {
 		t.Error("缺少无过渡时的降级路径")
 	}
 }
+
+// 系统偏好三件套要有对应分支，加载态要有骨架而不是一行"加载中"。
+func TestFrontendRespectsSystemAppearance(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`@media (prefers-reduced-transparency: reduce)`,
+		`@media (prefers-contrast: more)`,
+		`function skeletonTable(rows, cols)`,
+		`${skeletonTable(6, 3)}`,
+		`${skeletonTable(7, 2)}`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("系统外观适配缺少 %q", want)
+		}
+	}
+}
+
+// ? 要能拉出快捷键说明，且复用同一个 sheet 组件（不是再造一个弹窗）。
+func TestFrontendKeyboardShortcutsSheet(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`id="shortcuts"`,
+		`class="shortcut-list"`,
+		`function openShortcuts()`,
+		`e.key === '?'`,
+		`openSheet(document.getElementById('shortcuts'))`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("快捷键面板缺少 %q", want)
+		}
+	}
+}
