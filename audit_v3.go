@@ -240,6 +240,30 @@ func auditKeyInsecurePerm() string {
 	return fmt.Sprintf("审计密钥文件权限为 %04o（应为 0600）：同机其他用户可读到密钥，须按已泄露处理，HMAC 链不可信", uint32(perm))
 }
 
+// auditAnchorInsecurePerm 检查锚点文件权限是否宽于 0600（v5.5.43）。
+// 锚点是链外证据：它只写 day/seq/root，但尾部截断、整日删除这些"链自身完好"
+// 的篡改只有靠它才能抓到。权限一旦对属主以外开放，别人就能改写、追加或整份
+// 替换锚点，而 HMAC 链照样算得通——这种锚点不能再当 intact 的依据。
+// "属主以外可写"（0022）比"只可读"（0044）更严重，措辞分开便于处置。
+// Windows 没有 POSIX 权限位，跳过，避免误报。
+func auditAnchorInsecurePerm() string {
+	if runtime.GOOS == "windows" {
+		return ""
+	}
+	fi, err := os.Stat(auditAnchorPath())
+	if err != nil {
+		return "" // 缺失由 anchored/missingDays 报告，这里只管"别人能不能动"
+	}
+	perm := fi.Mode().Perm()
+	if perm&0077 == 0 {
+		return ""
+	}
+	if perm&0022 != 0 {
+		return fmt.Sprintf("审计锚点文件权限为 %04o（应为 0600）：属主以外可写入或替换锚点，尾部截断与整日删除的证据可被伪造", uint32(perm))
+	}
+	return fmt.Sprintf("审计锚点文件权限为 %04o（应为 0600）：属主以外可读锚点（含每日根哈希），证据链元信息已泄露", uint32(perm))
+}
+
 // auditV3Body 规范化序列化（Hash 清空、Alg 参与）。
 func auditV3Body(e AuditV2Entry) []byte {
 	e.Hash = ""

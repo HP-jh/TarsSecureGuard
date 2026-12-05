@@ -415,7 +415,10 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	// v5.5.42：密钥被属主以外的人可读，等于"谁都能伪造 HMAC"，链算得通也不算 intact。
 	permIssue := auditKeyInsecurePerm()
-	intact := broken == 0 && total > 0 && !dayMissing && anchorTrusted && permIssue == ""
+	// v5.5.43：锚点被属主以外的人可写/可读，等于"截断与整日删除的证据可被改"，
+	// 链算得通也不算 intact——锚点存在的意义就是补上链自身看不见的那部分。
+	anchorPermIssue := auditAnchorInsecurePerm()
+	intact := broken == 0 && total > 0 && !dayMissing && anchorTrusted && permIssue == "" && anchorPermIssue == ""
 	// v5.5.41：写入签名状态单独暴露。intact 只回答"历史链有没有断"，回答不了
 	// "今天新写的条目还能不能被验"——密钥在运行中失效后，新条目降级旧链，
 	// 链本身完好（intact=true），但那些条目已不含 MAC。
@@ -436,6 +439,9 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 	if permIssue != "" {
 		resp["keyPermIssue"] = permIssue
 	}
+	if anchorPermIssue != "" {
+		resp["anchorPermIssue"] = anchorPermIssue
+	}
 	if !anchored && anchorStat.ReadError == "" {
 		resp["note"] = "该日无锚点（5.5.6 之前的旧文件）：只有 HMAC 链可验，尾部截断不可检出"
 	}
@@ -453,9 +459,11 @@ func handleAuditVerify(w http.ResponseWriter, r *http.Request) {
 		resp["problem"] = anchorStat.untrustedProblem()
 	case permIssue != "":
 		resp["problem"] = permIssue
+	case anchorPermIssue != "":
+		resp["problem"] = anchorPermIssue
 	}
-	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d bad_mac=%d mac_checked=%v anchor_read_err=%v deep=%v deep_bytes=%d missing=%d signing=%s key_perm_bad=%v %s",
-		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.BadMac, anchorStat.MacChecked, anchorStat.ReadError != "", deep, anchorStat.DeepBytes, len(missing), signing, permIssue != "", msg))
+	auditLogT("AUDIT_V2_VERIFY", id.Tenant, "", id.Name, fmt.Sprintf("date=%s total=%d intact=%v anchor_breaks=%d bad_lines=%d bad_mac=%d mac_checked=%v anchor_read_err=%v deep=%v deep_bytes=%d missing=%d signing=%s key_perm_bad=%v anchor_perm_bad=%v %s",
+		day, total, intact, anchorStat.ChainBreaks, anchorStat.BadLines, anchorStat.BadMac, anchorStat.MacChecked, anchorStat.ReadError != "", deep, anchorStat.DeepBytes, len(missing), signing, permIssue != "", anchorPermIssue != "", msg))
 	kernel.WriteJSON(w, resp)
 }
 
