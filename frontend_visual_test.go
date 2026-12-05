@@ -31,8 +31,9 @@ func TestFrontendHeroScoreIsDerivedNotRandom(t *testing.T) {
 		t.Error("评分不允许用随机数：体检结论必须能对得上真实计数")
 	}
 	for _, want := range []string{
-		`function healthScore(d)`,
-		`rate * 60`,
+		`function healthScore(d, audit)`,
+		`w: 35, v: rate`,
+		`audit.intact ? 1 : 0`,
 		`function setGauge(score)`,
 		`api/status`,
 	} {
@@ -82,5 +83,56 @@ func TestFrontendTrendChartHasRenderer(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Errorf("趋势图缺少 %q：这张卡片可能又退回空白", want)
 		}
+	}
+}
+
+func TestFrontendCommandPaletteIsReal(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`id="cmdk"`,
+		`id="cmdk-input"`,
+		`role="listbox"`,
+		`function cmdkFilter(query)`,
+		`localStorage.setItem('tsg_cmdk_recent'`,
+		`if (e.key === 'ArrowDown')`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("命令面板缺少 %q", want)
+		}
+	}
+	if strings.Contains(html, "搜索功能开发中") {
+		t.Error("命令面板还停在 toast 占位")
+	}
+}
+
+func TestFrontendScoreReadsAuditChain(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`api/admin/audit/verify`,
+		`audit.intact ? 1 : 0`,
+		`audit.anchorPermIssue ? 0 : 1`,
+		`function healthScore(d, audit)`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("体检评分未接入审计链：缺少 %q", want)
+		}
+	}
+}
+
+func TestFrontendIOSSurfaceRules(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`--r-xl: 32px`,
+		`border-radius: 24px`,
+		`backdrop-filter: saturate(180%) blur(24px)`,
+		`function initTabThumbs()`,
+		`class="large-title"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("iOS 视觉层缺少 %q", want)
+		}
+	}
+	if strings.Contains(html, "superellipse(") {
+		t.Error("superellipse 在常规半径下更方，已改回大半径圆弧")
 	}
 }

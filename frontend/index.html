@@ -1350,6 +1350,399 @@ body::before {
   .page.active, .page.active > *, .page.active table tbody tr, .toast { animation: none !important; }
   .gauge-fill { transition: none !important; }
 }
+
+/* === v5.5.47 iOS 视觉层 ===
+   取向：连续曲率大圆角（corner-shape 超椭圆，不支持的浏览器退回普通圆角）、
+   大标题 + 半透明材质栏、分组卡片、胶囊按钮、弹簧曲线；不再用发光描边那套。
+   颜色取 iOS 系统色，浅色为 #f2f2f7 分组底，深色为 #000 底 + #1c1c1e 卡片。 */
+:root {
+  --c-bg-0: #f2f2f7;
+  --c-bg-1: #ffffff;
+  --c-bg-2: #ffffff;
+  --c-bg-3: #f2f2f7;
+  --c-bg-4: #e5e5ea;
+  --c-glass: rgba(255,255,255,.78);
+  --c-glass-hover: rgba(255,255,255,.94);
+  --c-border: rgba(60,60,67,.14);
+  --c-border-accent: rgba(0,122,255,.30);
+  --c-text-primary: #1c1c1e;
+  --c-text-secondary: rgba(60,60,67,.62);
+  --c-text-muted: rgba(60,60,67,.40);
+  --c-accent-blue: #007aff;
+  --c-accent-cyan: #32ade6;
+  --c-accent-purple: #af52de;
+  --c-accent-green: #34c759;
+  --c-accent-yellow: #ff9f0a;
+  --c-accent-red: #ff3b30;
+  --c-accent-pink: #ff2d55;
+  --c-accent-weak: rgba(0,122,255,.10);
+  --c-material: rgba(255,255,255,.72);
+  --c-fill: rgba(118,118,128,.10);
+  --c-fill-strong: rgba(118,118,128,.16);
+  --c-card: #ffffff;
+  --c-thumb: #ffffff;
+  --c-card-shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px -18px rgba(0,0,0,.35);
+  --r-sm: 11px; --r-md: 16px; --r-lg: 24px; --r-xl: 32px;
+  --t-spring: cubic-bezier(.34,1.42,.64,1);
+  --t-ios: cubic-bezier(.32,.72,0,1);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.05);
+  --shadow-md: 0 6px 20px -12px rgba(0,0,0,.28);
+  --shadow-lg: 0 24px 70px -30px rgba(0,0,0,.45);
+  --sidebar-w: 252px;
+  --topbar-h: 54px;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Helvetica Neue', 'Microsoft YaHei', system-ui, sans-serif;
+}
+:root[data-theme="dark"] {
+  --c-bg-0: #000000;
+  --c-bg-1: #1c1c1e;
+  --c-bg-2: #1c1c1e;
+  --c-bg-3: #2c2c2e;
+  --c-bg-4: #3a3a3c;
+  --c-glass: rgba(28,28,30,.78);
+  --c-glass-hover: rgba(44,44,46,.92);
+  --c-border: rgba(84,84,88,.52);
+  --c-border-accent: rgba(10,132,255,.42);
+  --c-text-primary: #f2f2f7;
+  --c-text-secondary: rgba(235,235,245,.62);
+  --c-text-muted: rgba(235,235,245,.38);
+  --c-accent-blue: #0a84ff;
+  --c-accent-cyan: #64d2ff;
+  --c-accent-purple: #bf5af2;
+  --c-accent-green: #30d158;
+  --c-accent-yellow: #ffd60a;
+  --c-accent-red: #ff453a;
+  --c-accent-pink: #ff375f;
+  --c-accent-weak: rgba(10,132,255,.16);
+  --c-material: rgba(28,28,30,.70);
+  --c-fill: rgba(118,118,128,.24);
+  --c-fill-strong: rgba(118,118,128,.32);
+  --c-card: #1c1c1e;
+  --c-thumb: #636366;
+  --c-card-shadow: 0 1px 2px rgba(0,0,0,.5), 0 18px 40px -30px rgba(0,0,0,.9);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,.5);
+  --shadow-md: 0 10px 30px -18px rgba(0,0,0,.9);
+  --shadow-lg: 0 30px 80px -30px rgba(0,0,0,.95);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --c-bg-0: #000000;
+    --c-bg-1: #1c1c1e;
+    --c-bg-2: #1c1c1e;
+    --c-bg-3: #2c2c2e;
+    --c-bg-4: #3a3a3c;
+    --c-glass: rgba(28,28,30,.78);
+    --c-glass-hover: rgba(44,44,46,.92);
+    --c-border: rgba(84,84,88,.52);
+    --c-border-accent: rgba(10,132,255,.42);
+    --c-text-primary: #f2f2f7;
+    --c-text-secondary: rgba(235,235,245,.62);
+    --c-text-muted: rgba(235,235,245,.38);
+    --c-accent-blue: #0a84ff;
+    --c-accent-cyan: #64d2ff;
+    --c-accent-purple: #bf5af2;
+    --c-accent-green: #30d158;
+    --c-accent-yellow: #ffd60a;
+    --c-accent-red: #ff453a;
+    --c-accent-pink: #ff375f;
+    --c-accent-weak: rgba(10,132,255,.16);
+    --c-material: rgba(28,28,30,.70);
+    --c-fill: rgba(118,118,128,.24);
+    --c-fill-strong: rgba(118,118,128,.32);
+    --c-card: #1c1c1e;
+    --c-thumb: #636366;
+    --c-card-shadow: 0 1px 2px rgba(0,0,0,.5), 0 18px 40px -30px rgba(0,0,0,.9);
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.5);
+    --shadow-md: 0 10px 30px -18px rgba(0,0,0,.9);
+    --shadow-lg: 0 30px 80px -30px rgba(0,0,0,.95);
+  }
+}
+
+/* 底：干净的系统分组底，去掉上一版的彩色光斑 */
+body { background: var(--c-bg-0); }
+body::before { display: none !important; }
+
+/* 圆角：实测 Chrome 的 superellipse 在常规半径下反而更"方"，
+   所以走大半径圆弧 + 内高光，视觉上更接近连续曲率的大圆角。 */
+.card, .stat-card, .hero-panel, .chat-messages, .table-wrap, .hub-card,
+.btn, .nav-item, .search-pill, .input, .tabs, .toast, .cmdk-panel,
+.cmdk-row, #key-dlg-panel {
+  corner-shape: round;
+}
+
+/* 侧栏：iPadOS 式半透明材质 + 发丝分隔 */
+.sidebar {
+  background: var(--c-material);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+  border-right: 0.5px solid var(--c-border);
+}
+.sidebar::after { display: none; }
+.sidebar-header { padding: 14px 16px; border-bottom: 0.5px solid var(--c-border); }
+.logo-mark {
+  width: 32px; height: 32px; border-radius: 9px;
+  background: linear-gradient(180deg, #2fa4ff, #007aff);
+  box-shadow: 0 6px 16px -10px rgba(0,122,255,.9);
+  animation: none;
+  font-size: 16px;
+}
+.logo-text h1 { font-size: 15px; font-weight: 650; letter-spacing: -.2px; color: var(--c-text-primary); background: none; -webkit-text-fill-color: currentColor; }
+.logo-text .version { font-size: 10px; letter-spacing: .4px; color: var(--c-text-muted); }
+.nav-section { padding: 6px 10px; }
+.nav-section-title { font-size: 11px; letter-spacing: .2px; text-transform: none; color: var(--c-text-muted); font-weight: 600; padding: 8px 10px 4px; }
+.nav-item {
+  min-height: 40px; padding: 8px 10px; border-radius: 12px; gap: 10px;
+  font-size: 14px; font-weight: 500; color: var(--c-text-primary);
+  transition: background var(--t-fast), transform var(--t-ios) .2s;
+}
+.nav-item:hover { background: var(--c-fill); transform: none; }
+.nav-item:active { transform: scale(.985); }
+.nav-item .nav-icon { width: 22px; height: 22px; border-radius: 6px; background: transparent; color: var(--c-text-secondary); }
+.nav-item:hover .nav-icon { background: transparent; }
+.nav-item .nav-icon svg { transition: transform .28s var(--t-spring); }
+.nav-item:hover .nav-icon svg { transform: translateY(-1px) scale(1.06); }
+.nav-item.active .nav-icon svg { transform: scale(1.04); }
+.nav-icon svg { width: 20px; height: 20px; stroke-width: 1.7; }
+.nav-item.active { background: var(--c-accent-weak); color: var(--c-accent-blue); font-weight: 600; box-shadow: none; }
+.nav-item.active .nav-icon { background: transparent; color: var(--c-accent-blue); box-shadow: none; }
+.nav-item.active::before { display: none; }
+.user-avatar { width: 30px; height: 30px; background: var(--c-fill-strong); color: var(--c-text-primary); font-weight: 600; }
+
+/* 顶栏：52pt 材质条，滚动后小标题淡入 */
+.topbar {
+  height: var(--topbar-h); padding: 0 20px;
+  background: color-mix(in srgb, var(--c-card) 88%, transparent);
+  backdrop-filter: saturate(180%) blur(30px);
+  -webkit-backdrop-filter: saturate(180%) blur(30px);
+  border-bottom: 0.5px solid var(--c-border);
+  box-shadow: none;
+}
+.topbar::after { display: none; }
+.topbar-left h2 {
+  font-size: 17px; font-weight: 590; letter-spacing: -.2px;
+  color: var(--c-text-primary); background: none; -webkit-text-fill-color: currentColor;
+  opacity: 0; transform: translateY(4px);
+  transition: opacity .22s var(--t-ios), transform .22s var(--t-ios);
+}
+body.scrolled .topbar { background: var(--c-card); }
+body.scrolled .topbar-left h2 { opacity: 1; transform: none; }
+.topbar-left .breadcrumb { font-size: 11px; color: var(--c-text-muted); }
+body:not(.scrolled) .topbar-left .breadcrumb { opacity: 0; transform: translateY(2px); }
+.topbar-left .breadcrumb { transition: opacity .2s var(--t-ios), transform .2s var(--t-ios); }
+body.scrolled .topbar-left .breadcrumb { opacity: 1; display: block; }
+
+.search-pill {
+  background: var(--c-fill); border: 0.5px solid transparent; color: var(--c-text-secondary);
+  min-height: 32px; border-radius: 10px; font-size: 13px;
+}
+.search-pill:hover { background: var(--c-fill-strong); transform: none; }
+.search-pill kbd { background: rgba(118,118,128,.18); border: 0; border-radius: 5px; font-size: 10px; color: var(--c-text-secondary); }
+.status-badge { border: 0; background: rgba(52,199,89,.14); min-height: 26px; padding: 3px 10px; font-weight: 600; font-size: 12px; }
+.status-badge.online { color: var(--c-accent-green); background: rgba(52,199,89,.14); }
+.status-badge.offline { color: var(--c-accent-red); background: rgba(255,59,48,.14); }
+.theme-btn { width: 32px; height: 32px; border-radius: 9px; border: 0.5px solid var(--c-border); background: var(--c-fill); }
+#st-lang { border-radius: 9px; min-height: 32px; background: var(--c-fill); border: 0.5px solid transparent; font-size: 12px; }
+
+/* 大标题（iOS Large Title），滚动时自然滚走，顶栏小标题接上 */
+.page-head { margin: 4px 0 18px; }
+.large-title { font-size: 34px; line-height: 1.18; font-weight: 700; letter-spacing: -.6px; color: var(--c-text-primary); }
+.page-sub { margin-top: 4px; font-size: 13px; color: var(--c-text-secondary); letter-spacing: .1px; }
+
+.page-content { padding: 22px 24px 40px; max-width: 1180px; }
+.page.active { animation: pageFade .34s var(--t-ios) both; }
+.page.active > * { animation: none; }
+.page.active .card, .page.active .stat-card { animation: cardIn .5s var(--t-spring) both; }
+.page.active .stat-card:nth-child(1), .page.active .card:nth-child(1) { animation-delay: .02s; }
+.page.active .stat-card:nth-child(2), .page.active .card:nth-child(2) { animation-delay: .05s; }
+.page.active .stat-card:nth-child(3), .page.active .card:nth-child(3) { animation-delay: .08s; }
+.page.active .stat-card:nth-child(4), .page.active .card:nth-child(4) { animation-delay: .11s; }
+@keyframes pageFade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes cardIn { from { opacity: 0; transform: translateY(10px) scale(.985) } to { opacity: 1; transform: none } }
+
+/* 分组卡片：白底、发丝描边、克制阴影 */
+.card, .stat-card {
+  background: var(--c-card);
+  border: 0.5px solid var(--c-border);
+  border-radius: 24px;
+  box-shadow: var(--c-card-shadow), inset 0 1px 0 rgba(255,255,255,.05);
+  backdrop-filter: none;
+  padding: 18px 18px;
+  transition: box-shadow .24s var(--t-ios), transform .24s var(--t-ios), border-color .24s var(--t-ios);
+}
+.card:hover, .stat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--c-border);
+  box-shadow: 0 2px 6px rgba(0,0,0,.06), 0 22px 44px -26px rgba(0,0,0,.42);
+}
+.card:active { transform: translateY(-1px) scale(.997); }
+.card:hover::before { opacity: 0; }
+.card-title { font-size: 15px; font-weight: 650; letter-spacing: -.1px; }
+.card-title .dot { width: 7px; height: 7px; background: var(--c-accent-blue); box-shadow: none; }
+.card-header { margin-bottom: 14px; }
+.card-actions .tag { font-weight: 500; }
+
+/* KPI：数字用系统字重，颜色仍按卡区分 */
+.stats-grid { gap: 12px; }
+.stat-card { padding: 16px 18px; }
+.stat-card::before {
+  left: 0; top: 16px; bottom: 16px; width: 4px; border-radius: 4px; opacity: 1;
+  background: var(--stat-c1, var(--c-accent-blue));
+}
+.stat-label { font-size: 12px; text-transform: none; letter-spacing: .1px; font-weight: 500; color: var(--c-text-secondary); margin-bottom: 6px; }
+.stat-value { font-size: 30px; font-weight: 700; letter-spacing: -.9px; background: none; -webkit-text-fill-color: currentColor; color: var(--c-text-primary); }
+#stat-rate { color: var(--stat-c1, var(--c-text-primary)); }
+.stat-sub { font-size: 11.5px; color: var(--c-text-muted); }
+
+/* 体检台：改成 iOS「健康」式白卡 + 大环，不再是一整块深蓝 */
+.hero-panel {
+  grid-template-columns: minmax(0,1fr) 208px;
+  gap: 20px; padding: 22px 24px; margin-bottom: 14px;
+  border: 0.5px solid var(--c-border); border-radius: 30px;
+  background: var(--c-card);
+  box-shadow: var(--c-card-shadow), inset 0 1px 0 rgba(255,255,255,.06);
+}
+.hero-panel::before, .hero-panel::after { display: none; }
+.hero-eyebrow { color: var(--c-accent-green); font-size: 11px; letter-spacing: .3px; text-transform: none; font-weight: 600; }
+.hero-title { margin-top: 10px; font-size: 26px; font-weight: 700; letter-spacing: -.7px; color: var(--c-text-primary); }
+.hero-desc { margin-top: 6px; font-size: 13px; line-height: 1.6; color: var(--c-text-secondary); max-width: 50ch; }
+.hero-actions { margin-top: 16px; gap: 10px; }
+.hero-chips { margin-top: 14px; gap: 7px; }
+.hero-chip {
+  font-size: 12px; color: var(--c-text-secondary); padding: 5px 10px; border-radius: 9px;
+  background: var(--c-fill); border: 0.5px solid transparent;
+}
+.hero-chip:hover { background: var(--c-fill-strong); border-color: transparent; }
+.hero-chip b { color: var(--c-text-primary); font-size: 12.5px; font-weight: 650; }
+.hero-ring { width: 200px; height: 200px; }
+.gauge-track { stroke: var(--c-fill-strong); stroke-width: 14; }
+.gauge-fill { stroke-width: 14; filter: none; transition: stroke-dashoffset 1.05s var(--t-ios), stroke .3s ease; }
+.gauge-score { font-size: 52px; font-weight: 700; letter-spacing: -2px; color: var(--c-text-primary); }
+.gauge-label { color: var(--c-text-secondary); letter-spacing: .6px; text-transform: none; font-size: 11.5px; }
+.hero-panel .btn-ghost { color: var(--c-text-primary); border: 0; background: var(--c-fill); }
+.hero-panel .btn-ghost:hover { background: var(--c-fill-strong); color: var(--c-text-primary); }
+
+/* 按钮：胶囊 + 按压回弹，主色就是系统蓝 */
+.btn {
+  border-radius: 14px; min-height: 38px; padding: 8px 16px;
+  font-size: 14px; font-weight: 590; letter-spacing: -.1px;
+  transition: transform .18s var(--t-spring), background var(--t-fast), opacity var(--t-fast);
+}
+.btn:active { transform: scale(.96); }
+.btn-primary { background: var(--c-accent-blue); color: #fff; box-shadow: none; }
+.btn-primary:hover { background: color-mix(in srgb, var(--c-accent-blue) 88%, #000); filter: none; box-shadow: none; }
+.btn-success { background: rgba(52,199,89,.14); color: var(--c-accent-green); border: 0; }
+.btn-success:hover { background: rgba(52,199,89,.22); }
+.btn-danger { background: rgba(255,59,48,.12); color: var(--c-accent-red); border: 0; }
+.btn-ghost { background: var(--c-fill); color: var(--c-text-primary); border: 0; }
+.btn-ghost:hover { background: var(--c-fill-strong); color: var(--c-text-primary); border: 0; }
+.btn-hero { background: var(--c-accent-blue); color: #fff; border-radius: 16px; min-height: 44px; padding: 10px 22px; font-size: 15px; box-shadow: none; }
+.btn-hero::before { display: none; }
+.btn-hero:hover { background: color-mix(in srgb, var(--c-accent-blue) 88%, #000); transform: translateY(-1px) scale(1.01); filter: none; }
+.btn .ripple { background: rgba(255,255,255,.28); }
+
+/* 表单：填充式输入框 */
+.input { background: var(--c-fill); border: 0.5px solid transparent; border-radius: 11px; min-height: 38px; font-size: 14px; }
+.input:focus, select.input:focus, textarea.input:focus { border-color: var(--c-accent-blue); box-shadow: 0 0 0 3.5px var(--c-accent-weak); }
+.form-label { font-size: 12.5px; font-weight: 500; color: var(--c-text-secondary); }
+
+/* 分段控件 */
+.tabs { position: relative; background: var(--c-fill); border: 0; border-radius: 12px; padding: 2px; gap: 2px; isolation: isolate; }
+.tab-thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 0; width: 0; z-index: 0;
+  background: var(--c-thumb); border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,.18);
+  transition: transform .36s var(--t-spring), width .36s var(--t-spring), opacity .2s;
+  pointer-events: none;
+}
+.tab { position: relative; z-index: 1; border-radius: 10px; padding: 6px 12px; font-size: 13px; font-weight: 500; background: transparent !important; transition: color var(--t-fast), transform .2s var(--t-spring); }
+.tab.active { color: var(--c-text-primary); box-shadow: none !important; font-weight: 590; }
+.tabs:not(:has(.tab-thumb)) .tab.active { background: var(--c-card) !important; box-shadow: 0 1px 3px rgba(0,0,0,.12) !important; }
+.tab:active { transform: scale(.96); }
+.tab:active { transform: scale(.97); }
+
+/* 表格：分组列表观感 */
+.table-wrap { border: 0.5px solid var(--c-border); border-radius: 18px; background: var(--c-card); overflow: hidden; }
+th { font-size: 11px; text-transform: none; letter-spacing: .2px; color: var(--c-text-secondary); font-weight: 500; background: var(--c-card); }
+td { font-size: 13.5px; }
+tbody tr:hover { background: var(--c-fill); }
+table tbody tr:nth-child(even) { background: transparent; }
+
+/* 开关：iOS 绿 */
+.switch-slider { background: var(--c-fill-strong); border-radius: 999px; }
+input:checked + .switch-slider { background: var(--c-accent-green); }
+
+/* Toast：通知条 */
+.toast {
+  border: 0.5px solid var(--c-border); border-left: 0.5px solid var(--c-border);
+  background: var(--c-material); backdrop-filter: saturate(180%) blur(20px);
+  border-radius: 14px; padding: 12px 16px; font-size: 13.5px;
+  box-shadow: var(--shadow-lg); animation: toastIn .42s var(--t-spring) both;
+}
+.toast.success { border-left-color: var(--c-accent-green); }
+.toast.error { border-left-color: var(--c-accent-red); }
+.toast.warning { border-left-color: var(--c-accent-yellow); }
+@keyframes toastIn { from { opacity: 0; transform: translateY(16px) scale(.96) } to { opacity: 1; transform: none } }
+
+/* 弹窗：iOS 底部抽屉（桌面居中），弹簧上浮 */
+#key-dlg { backdrop-filter: blur(14px) saturate(180%); background: rgba(0,0,0,.35) !important; }
+#key-dlg-panel {
+  border-radius: 26px !important; border: 0.5px solid var(--c-border) !important;
+  background: var(--c-card) !important; box-shadow: var(--shadow-lg) !important;
+  animation: sheetUp .46s var(--t-spring) both;
+}
+@keyframes sheetUp { from { opacity: 0; transform: translateY(26px) scale(.97) } to { opacity: 1; transform: none } }
+
+/* === 命令面板 === */
+.cmdk { position: fixed; inset: 0; z-index: 12000; display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; }
+.cmdk[hidden] { display: none; }
+.cmdk-backdrop { position: absolute; inset: 0; background: rgba(0,0,0,.34); backdrop-filter: blur(12px) saturate(160%); animation: fadeIn .22s ease both; }
+.cmdk-panel {
+  position: relative; width: min(620px, calc(100vw - 32px));
+  background: color-mix(in srgb, var(--c-card) 94%, transparent);
+  backdrop-filter: saturate(180%) blur(30px);
+  border: 0.5px solid var(--c-border); border-radius: 26px; overflow: hidden;
+  box-shadow: var(--shadow-lg);
+  animation: cmdkIn .38s var(--t-spring) both;
+}
+@keyframes cmdkIn { from { opacity: 0; transform: translateY(-10px) scale(.98) } to { opacity: 1; transform: none } }
+.cmdk-field { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 0.5px solid var(--c-border); color: var(--c-text-secondary); }
+.cmdk-field input { flex: 1; border: 0; outline: none; background: transparent; color: var(--c-text-primary); font-size: 17px; font-family: var(--font-sans); letter-spacing: -.2px; }
+.cmdk-field input::placeholder { color: var(--c-text-muted); }
+.cmdk-field kbd { font-size: 10.5px; padding: 2px 6px; border-radius: 5px; background: var(--c-fill); color: var(--c-text-muted); }
+.cmdk-list { max-height: 46vh; overflow-y: auto; padding: 6px; }
+.cmdk-group { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; color: var(--c-text-muted); letter-spacing: .2px; }
+.cmdk-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 10px; border: 0; background: transparent; border-radius: 10px;
+  text-align: left; font-size: 14px; color: var(--c-text-primary); cursor: pointer; font-family: var(--font-sans);
+  animation: rowIn .3s var(--t-spring) both;
+}
+@keyframes rowIn { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.cmdk-row .cmdk-ico svg { width: 16px; height: 16px; stroke-width: 1.8; }
+.cmdk-row .cmdk-ico { width: 26px; height: 26px; border-radius: 7px; background: var(--c-fill); display: flex; align-items: center; justify-content: center; color: var(--c-accent-blue); flex-shrink: 0; }
+.cmdk-row .cmdk-txt { flex: 1; min-width: 0; }
+.cmdk-row .cmdk-txt small { display: block; font-size: 11.5px; color: var(--c-text-muted); }
+.cmdk-row[aria-selected="true"], .cmdk-row:hover { background: var(--c-fill-strong); color: var(--c-text-primary); }
+.cmdk-row[aria-selected="true"] small, .cmdk-row:hover small { color: var(--c-text-secondary); }
+.cmdk-row[aria-selected="true"] .cmdk-ico, .cmdk-row:hover .cmdk-ico { background: var(--c-card); color: var(--c-accent-blue); }
+.cmdk-empty { padding: 26px 12px; text-align: center; font-size: 13px; color: var(--c-text-muted); }
+.cmdk-foot { display: flex; gap: 14px; padding: 9px 14px; border-top: 0.5px solid var(--c-border); font-size: 11px; color: var(--c-text-muted); }
+
+/* 小屏：抽屉从底部上来 */
+@media (max-width: 620px) {
+  .cmdk { padding-top: 0; align-items: flex-end; }
+  .cmdk-panel { width: 100%; border-radius: 22px 22px 0 0; animation: sheetUp .42s var(--t-spring) both; }
+  .page-content { padding: 16px 14px 32px; }
+  .large-title { font-size: 28px; }
+  .hero-panel { padding: 18px; }
+  .gauge-score { font-size: 44px; }
+}
+
+/* 动效总闸 */
+@media (prefers-reduced-motion: reduce) {
+  .cmdk-panel, .cmdk-backdrop, .cmdk-row, #key-dlg-panel, .toast, .page.active, .page.active .card, .page.active .stat-card { animation: none !important; }
+  .gauge-fill { transition: none !important; }
+  .nav-item, .btn, .tab { transition: none !important; }
+  .btn:active, .nav-item:active, .tab:active { transform: none !important; }
+}
 </style>
 </head>
 <body>
@@ -1373,6 +1766,21 @@ body::before {
       <button class="btn btn-ghost" onclick="keyDlgCancel()">取消</button>
       <button class="btn btn-primary" onclick="keyDlgSubmit()">确认</button>
     </div>
+  </div>
+</div>
+
+<!-- Command Palette (Ctrl/Cmd+K) -->
+<div class="cmdk" id="cmdk" hidden role="dialog" aria-modal="true" aria-label="命令面板">
+  <div class="cmdk-backdrop" onclick="closeCommandPalette()"></div>
+  <div class="cmdk-panel">
+    <div class="cmdk-field">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+      <input id="cmdk-input" type="text" placeholder="搜索页面或操作" autocomplete="off" spellcheck="false"
+             role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-label="搜索页面或操作">
+      <kbd>esc</kbd>
+    </div>
+    <div class="cmdk-list" id="cmdk-list" role="listbox" aria-label="命令结果"></div>
+    <div class="cmdk-foot"><span>↑↓ 选择</span><span>↵ 打开</span><span>esc 关闭</span></div>
   </div>
 </div>
 
@@ -1663,7 +2071,10 @@ function renderPage() {
   };
 
   const renderer = renderers[page] || renderPlaceholder;
-  content.innerHTML = renderer();
+  // iOS 大标题：滚动后由顶栏小标题接手
+  content.innerHTML = '<div class="page-head"><h1 class="large-title">' + title +
+    '</h1><p class="page-sub">' + crumb + '</p></div>' + renderer();
+  scheduleTabThumbs();
 
   // 页面加载后初始化
   const inits = {
@@ -1720,19 +2131,41 @@ function animateNumber(el, to, opts) {
   setTimeout(finish, dur + 120);
 }
 
-// 评分口径（写死在这里，方便解释）：成功率占 60 分，有可用模型 20 分，
-// 有明确防护模式 10 分，WAF 计数已上报 10 分。没有任何"惩罚项"是拍脑袋加的。
-function healthScore(d) {
+// 评分口径：五个可测维度按权重归一化（拿不到审计结果时不硬扣分，只把该项移出分母，
+// 免得后端旧版本没这个接口就显示成"不及格"）。权重合计 100：
+// 成功率 35 / 模型可用 10 / 防护模式 5 / WAF 计数上报 5 / 审计链完整 30 /
+// 锚点链与 MAC 校验 10 / 锚点权限无问题 5。
+function healthScore(d, audit) {
   const s = (d && d.stats) || {};
   const total = s.totalRequest || 0;
   const succ = s.successRequest || 0;
   const rate = total > 0 ? succ / total : 1;
   const modelsTotal = (typeof d.models_total === 'number') ? d.models_total : ((d && d.models) || []).length;
-  let score = rate * 60;
-  if (modelsTotal > 0) score += 20;
-  if (d && d.shield_mode) score += 10;
-  if (typeof s.wafBlockCount === 'number') score += 10;
-  return Math.max(0, Math.min(100, Math.round(score)));
+  const parts = [{ w: 35, v: rate }];
+  parts.push({ w: 10, v: modelsTotal > 0 ? 1 : 0 });
+  parts.push({ w: 5, v: (d && d.shield_mode) ? 1 : 0 });
+  parts.push({ w: 5, v: (typeof s.wafBlockCount === 'number') ? 1 : 0 });
+  if (audit) {
+    const anchor = audit.anchor || {};
+    parts.push({ w: 30, v: audit.intact ? 1 : 0 });
+    parts.push({ w: 10, v: (audit.anchorChainOk !== false && anchor.mac_checked) ? 1 : 0 });
+    parts.push({ w: 5, v: audit.anchorPermIssue ? 0 : 1 });
+  }
+  const tw = parts.reduce((a, p) => a + p.w, 0);
+  const got = parts.reduce((a, p) => a + p.w * p.v, 0);
+  return Math.round(Math.max(0, Math.min(100, (got / tw) * 100)));
+}
+
+function todayStr() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+}
+
+// 审计校验可能失败（无权限 / 旧版本 / 链文件缺失），失败就返回 null，由评分口径决定降级方式
+async function fetchAudit() {
+  try { return await API.get('/api/admin/audit/verify?date=' + todayStr()); }
+  catch (e) { return null; }
 }
 
 function setGauge(score) {
@@ -1747,20 +2180,34 @@ function setGauge(score) {
   if (num) animateNumber(num, pct, { dur: 1100, from: 0 });
 }
 
-function updateHero(d) {
+function updateHero(d, audit) {
   const s = (d && d.stats) || {};
   const total = s.totalRequest || 0;
   const succ = s.successRequest || 0;
   const rate = total > 0 ? ((succ / total) * 100).toFixed(1) : '100.0';
   const modelsTotal = (typeof d.models_total === 'number') ? d.models_total : ((d && d.models) || []).length;
-  const score = healthScore(d);
+  const score = healthScore(d, audit);
   setGauge(score);
+
+  const anchor = (audit && audit.anchor) || {};
+  const auditText = !audit ? '不可用' : (audit.intact ? '完整' : '异常');
+  const anchorText = !audit ? '—' : (audit.anchorPermIssue ? '权限异常' : (audit.anchored ? '已锚定' : '未锚定'));
 
   const desc = document.getElementById('hero-desc');
   if (desc) {
-    desc.textContent = score >= 85
-      ? '防护、审计与模型通道都在线，当前没有需要立刻处理的项。'
-      : (score >= 70 ? '主体防护正常，有个别指标值得复查。' : '有需要关注的项，建议先去「安全与审计」看看。');
+    if (!audit) {
+      desc.textContent = '运行状态正常，但审计链校验没拿到结果（可能无权限或链尚未建立）。';
+    } else if (!audit.intact) {
+      desc.textContent = '审计链校验未通过，先看「安全与审计」里的断点与缺失日期。';
+    } else if (audit.anchorPermIssue) {
+      desc.textContent = '审计锚点可被他人改写，尾部截断与整日删除的证据有伪造风险。';
+    } else if (score >= 85) {
+      desc.textContent = '防护、审计与模型通道都在线，当前没有需要立刻处理的项。';
+    } else if (score >= 70) {
+      desc.textContent = '主体防护正常，有个别指标值得复查。';
+    } else {
+      desc.textContent = '有需要关注的项，建议先去「安全与审计」看看。';
+    }
   }
   const chips = document.getElementById('hero-chips');
   if (chips) {
@@ -1768,7 +2215,8 @@ function updateHero(d) {
       '<span class="hero-chip"><b>' + rate + '%</b> 成功率</span>',
       '<span class="hero-chip"><b>' + modelsTotal + '</b> 模型在线</span>',
       '<span class="hero-chip"><b>' + (s.wafBlockCount || 0) + '</b> WAF 拦截</span>',
-      '<span class="hero-chip"><b>' + (d.shield_mode || 'normal') + '</b> 防护模式</span>',
+      '<span class="hero-chip"><b>' + auditText + '</b> 审计链</span>',
+      '<span class="hero-chip"><b>' + anchorText + '</b> 锚点</span>',
     ].join('');
   }
 }
@@ -1786,8 +2234,9 @@ async function runQuickScan() {
   }
   try {
     const d = await API.get('/api/status');
-    updateHero(d);
-    const score = healthScore(d);
+    const audit = await fetchAudit();
+    updateHero(d, audit);
+    const score = healthScore(d, audit);
     toast('体检完成：安全评分 ' + score + '（基于刚拉取的运行状态）', score >= 85 ? 'success' : 'warning');
   } catch (e) {
     toast('体检失败：' + ((e && e.message) || '无法连接后端'), 'error');
@@ -2027,7 +2476,7 @@ function renderDashboard() {
 
 async function initDashboard() {
   try {
-    const data = await API.get('/api/status');
+    const [data, audit] = await Promise.all([API.get('/api/status'), fetchAudit()]);
     const s = data.stats || {};
     const total = s.totalRequest || 0;
     const succ = s.successRequest || 0;
@@ -2036,7 +2485,15 @@ async function initDashboard() {
     animateNumber(document.getElementById('stat-total'), total, { dur: 900 });
     pushTrend(total);
     if (rate === '—') document.getElementById('stat-rate').textContent = '—';
-    else animateNumber(document.getElementById('stat-rate'), parseFloat(rate), { dur: 900, decimals: 1, suffix: '%' });
+    else {
+      animateNumber(document.getElementById('stat-rate'), parseFloat(rate), { dur: 900, decimals: 1, suffix: '%' });
+      // 成功率语义色：99% 以上绿，95% 以上橙，其余红（0% 不该是绿色）
+      const rateCard = document.getElementById('stat-rate') && document.getElementById('stat-rate').closest('.stat-card');
+      if (rateCard) {
+        const v = parseFloat(rate);
+        rateCard.style.setProperty('--stat-c1', v >= 99 ? 'var(--c-accent-green)' : (v >= 95 ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)'));
+      }
+    }
     document.getElementById('stat-ok-sub').textContent = succ + ' 成功';
     animateNumber(document.getElementById('stat-waf'), s.wafBlockCount || 0, { dur: 900 });
 
@@ -2044,7 +2501,7 @@ async function initDashboard() {
     const modelsTotal = (typeof data.models_total === 'number') ? data.models_total : models.length;
     animateNumber(document.getElementById('stat-models'), modelsTotal, { dur: 700 });
     document.getElementById('stat-models-sub').textContent = modelsTotal + ' 个可用模型';
-    updateHero(data);
+    updateHero(data, audit);
 
     // 系统信息
     const uptime = s.uptime || 0;
@@ -2958,12 +3415,151 @@ document.addEventListener('pointerdown', function(e) {
   setTimeout(function() { dot.remove(); }, 650);
 });
 
-// ===================== Command Palette =====================
+// ===================== Command Palette（Ctrl/Cmd+K）=====================
+// 页面入口 + 少量动作，全部走键盘：↑↓ 选择、↵ 执行、esc 关闭。
+// 不做"假搜索"——没有匹配就明确显示空结果。
+const cmdk = { rows: [], index: 0, opener: null, open: false };
+
+function cmdkActions() {
+  return [
+    { id: 'act-refresh', label: '刷新运行状态', hint: '重新拉取 /api/status 并重算体检分数', icon: '↻', run: async () => {
+        try { const d = await API.get('/api/status'); updateHero(d); toast('状态已刷新', 'success'); }
+        catch (e) { toast('刷新失败：' + ((e && e.message) || '后端不可达'), 'error'); }
+      } },
+    { id: 'act-theme', label: '切换主题', hint: '跟随系统 / 浅色 / 深色', icon: '◐', run: () => cycleTheme() },
+    { id: 'act-key', label: '录入 API Key', hint: '打开密钥弹窗', icon: '⌘', run: () => askGatewayKey() },
+    { id: 'act-audit', label: '查看审计链', hint: '安全与审计 / 链校验', icon: '⛓', page: 'security_hub' },
+  ];
+}
+
+function cmdkAllItems() {
+  const pages = [];
+  for (const section of NAV_SECTIONS) {
+    for (const item of section.items) {
+      pages.push({ id: 'page-' + item.id, label: item.label, hint: '页面 · ' + section.title, icon: ICONS[item.icon] || '›', page: item.id });
+    }
+  }
+  return pages.concat(cmdkActions());
+}
+
+function cmdkScore(query, item) {
+  const q = query.trim().toLowerCase();
+  if (!q) return 1;
+  const hay = (item.label + ' ' + item.hint).toLowerCase();
+  if (hay.indexOf(q) >= 0) return 100 - hay.indexOf(q);
+  // 子序列匹配，容忍跳字（"安审" -> "安全与审计"）
+  let i = 0;
+  for (const ch of hay) { if (ch === q[i]) i++; if (i === q.length) break; }
+  return i === q.length ? 10 : 0;
+}
+
+function cmdkFilter(query) {
+  const items = cmdkAllItems();
+  const scored = items.map(it => ({ it, s: cmdkScore(query, it) }))
+    .filter(x => x.s > 0)
+    .sort((a, b) => b.s - a.s)
+    .map(x => x.it);
+  if (!query.trim()) {
+    let recent = [];
+    try { recent = JSON.parse(localStorage.getItem('tsg_cmdk_recent') || '[]'); } catch (e) { recent = []; }
+    const head = recent.map(id => items.find(it => it.id === id)).filter(Boolean);
+    const rest = scored.filter(it => head.indexOf(it) < 0);
+    return head.concat(rest);
+  }
+  return scored;
+}
+
+function cmdkRender() {
+  const list = document.getElementById('cmdk-list');
+  const input = document.getElementById('cmdk-input');
+  if (!list || !input) return;
+  const q = input.value;
+  cmdk.rows = cmdkFilter(q);
+  if (!cmdk.rows.length) {
+    list.innerHTML = '<div class="cmdk-empty">没有匹配的页面或操作</div>';
+    return;
+  }
+  if (cmdk.index >= cmdk.rows.length) cmdk.index = 0;
+  list.innerHTML = cmdk.rows.map((it, i) => (
+    '<button type="button" class="cmdk-row" role="option" id="cmdk-opt-' + i + '"' +
+    ' data-index="' + i + '" aria-selected="' + (i === cmdk.index) + '"' +
+    ' style="animation-delay:' + Math.min(i * 18, 140) + 'ms"' +
+    ' onclick="cmdkRun(' + i + ')" onmouseenter="cmdkHover(' + i + ')">' +
+      '<span class="cmdk-ico">' + it.icon + '</span>' +
+      '<span class="cmdk-txt">' + it.label + '<small>' + it.hint + '</small></span>' +
+      '<span class="cmdk-enter">↵</span>' +
+    '</button>'
+  )).join('');
+  const active = document.getElementById('cmdk-opt-' + cmdk.index);
+  if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+}
+
+function cmdkMove(delta) {
+  if (!cmdk.rows.length) return;
+  cmdk.index = (cmdk.index + delta + cmdk.rows.length) % cmdk.rows.length;
+  cmdkRender();
+}
+
+function cmdkHover(i) {
+  if (cmdk.index === i) return;
+  cmdk.index = i;
+  const list = document.getElementById('cmdk-list');
+  if (!list) return;
+  list.querySelectorAll('.cmdk-row').forEach(r => r.setAttribute('aria-selected', String(Number(r.dataset.index) === i)));
+}
+
+function cmdkRun(i) {
+  const item = cmdk.rows[i === undefined ? cmdk.index : i];
+  if (!item) return;
+  try {
+    const recent = JSON.parse(localStorage.getItem('tsg_cmdk_recent') || '[]').filter(id => id !== item.id);
+    recent.unshift(item.id);
+    localStorage.setItem('tsg_cmdk_recent', JSON.stringify(recent.slice(0, 4)));
+  } catch (e) { /* 隐私模式禁用存储时忽略 */ }
+  closeCommandPalette();
+  if (item.page) navigateTo(item.page);
+  else if (item.run) item.run();
+}
+
 function openCommandPalette() {
-  // 简单实现：使用 toast 提示，不走原生 prompt
-  toast('搜索功能开发中', 'info');
+  const el = document.getElementById('cmdk');
+  const input = document.getElementById('cmdk-input');
+  if (!el || !input) return;
+  cmdk.opener = document.activeElement;
+  cmdk.index = 0;
+  cmdk.open = true;
+  el.hidden = false;
+  input.value = '';
+  cmdkRender();
+  requestAnimationFrame(() => input.focus());
 }
 window.openCommandPalette = openCommandPalette;
+window.closeCommandPalette = closeCommandPalette;
+window.cmdkRun = cmdkRun;
+window.cmdkHover = cmdkHover;
+
+function closeCommandPalette() {
+  const el = document.getElementById('cmdk');
+  if (!el || el.hidden) return;
+  el.hidden = true;
+  cmdk.open = false;
+  if (cmdk.opener && cmdk.opener.focus) cmdk.opener.focus();
+  cmdk.opener = null;
+}
+
+(document.getElementById('cmdk-input') || { addEventListener: function() {} }).addEventListener('input', function() {
+  cmdk.index = 0;
+  cmdkRender();
+});
+
+document.addEventListener('keydown', function(e) {
+  if (!cmdk.open) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); cmdkMove(1); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); cmdkMove(-1); }
+  else if (e.key === 'Enter') { e.preventDefault(); cmdkRun(); }
+  else if (e.key === 'Escape') { e.preventDefault(); closeCommandPalette(); }
+  else if (e.key === 'Tab') { e.preventDefault(); }
+}, true);
 
 // Ctrl+K 快捷键
 document.addEventListener('keydown', function(e) {
@@ -2980,6 +3576,50 @@ document.addEventListener('keydown', function(e) {
     }
   }
 });
+
+// ===================== 分段控件滑块 =====================
+// 纯 CSS 没法把选中的"药丸"从旧位置滑到新位置，这里补一帧测量：
+// 每次页面渲染后把 .tab-thumb 摆到 .tab.active 下面，切换时由 transition 自己滑过去。
+let tabThumbFrame = 0;
+function initTabThumbs() {
+  document.querySelectorAll('.tabs').forEach(function(tabs) {
+    let thumb = tabs.querySelector('.tab-thumb');
+    if (!thumb) {
+      thumb = document.createElement('span');
+      thumb.className = 'tab-thumb';
+      tabs.insertBefore(thumb, tabs.firstChild);
+    }
+    const active = tabs.querySelector('.tab.active');
+    if (!active) { thumb.style.opacity = '0'; return; }
+    if (!active.offsetWidth) {
+      thumb.style.opacity = '0';
+      setTimeout(initTabThumbs, 120); // 首帧布局未就绪时再量一次
+      return;
+    }
+    thumb.style.opacity = '1';
+    thumb.style.width = active.offsetWidth + 'px';
+    thumb.style.transform = 'translateX(' + active.offsetLeft + 'px)';
+  });
+}
+function scheduleTabThumbs() {
+  if (tabThumbFrame) return;
+  tabThumbFrame = requestAnimationFrame(function() { tabThumbFrame = 0; initTabThumbs(); });
+}
+document.addEventListener('click', function(e) {
+  const t = e.target && e.target.closest ? e.target.closest('.tab') : null;
+  if (t) scheduleTabThumbs();
+});
+window.addEventListener('resize', scheduleTabThumbs);
+
+// ===================== 滚动状态（顶栏小标题接手大标题）=====================
+let scrollFrame = 0;
+window.addEventListener('scroll', function() {
+  if (scrollFrame) return;
+  scrollFrame = requestAnimationFrame(function() {
+    document.body.classList.toggle('scrolled', window.scrollY > 28);
+    scrollFrame = 0;
+  });
+}, { passive: true });
 
 // ===================== Utility Functions =====================
 function escHtml(s) {
