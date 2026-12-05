@@ -963,7 +963,7 @@ tbody tr:hover { background: rgba(88,166,255,.04); }
 
 /* === Chart === */
 .chart-container { position: relative; height: 200px; }
-.chart-container canvas { width: 100%; height: 100%; display: block; }
+.chart-container canvas { width: 100%; height: 100%; max-width: 100%; display: block; }
 .chart-tooltip {
   position: absolute;
   pointer-events: none;
@@ -1143,6 +1143,213 @@ body { background: var(--c-bg-0); }
 .tab.active { background: var(--c-accent-weak); color: var(--c-accent-blue); font-weight: 600; }
 .tab:hover { color: var(--c-text-primary); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+/* === v5.5.46 视觉层：借 360 安全卫士的"体检台"语言（不逐像素对齐）===
+   三个取向：一眼看到健康度（大圆仪表 + 结论一句话）、有层次的表面（顶光/描边/彩色轨道）、
+   动效服务于状态变化（扫光表示在跑，数字/仪表只在数据变时动）。 */
+:root {
+  --g-brand: linear-gradient(135deg, #2b8cff, #12d6c0);
+  --g-brand-soft: linear-gradient(135deg, rgba(43,140,255,.18), rgba(18,214,192,.10));
+  --g-hero: radial-gradient(130% 150% at 12% 0%, #123a6b 0%, #0f2447 48%, #0a1730 100%);
+  --c-hero-line: rgba(96,186,255,.26);
+}
+
+/* 背景：一层极淡的双色光，比 v5.4 的纯色更"有空气" */
+body::before {
+  display: block !important;
+  background:
+    radial-gradient(38% 26% at 2% -6%, rgba(43,140,255,.16), transparent 70%),
+    radial-gradient(30% 24% at 100% -4%, rgba(18,214,192,.10), transparent 70%);
+}
+
+/* 侧栏：品牌渐变只在边线上，正文仍靠排版，不压读数 */
+.sidebar { background: linear-gradient(180deg, var(--c-bg-2), var(--c-bg-1) 42%, var(--c-bg-0)); }
+.sidebar::after {
+  content: ''; position: absolute; top: 0; right: 0; bottom: 0; width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(43,140,255,.45), rgba(18,214,192,.28), transparent);
+  pointer-events: none;
+}
+.logo-mark {
+  background: var(--g-brand);
+  background-size: 180% 180%;
+  animation: logoShift 9s ease infinite;
+  box-shadow: 0 8px 22px -10px rgba(43,140,255,.85), inset 0 1px 0 rgba(255,255,255,.35);
+}
+.nav-item { border-radius: 10px; transition: transform var(--t-fast), background var(--t-fast), color var(--t-fast), box-shadow var(--t-fast); }
+.nav-item:hover { transform: translateX(2px); }
+.nav-item .nav-icon {
+  width: 24px; height: 24px; border-radius: 7px;
+  background: rgba(255,255,255,.045);
+  transition: background var(--t-fast), color var(--t-fast);
+}
+.nav-item:hover .nav-icon { background: rgba(255,255,255,.08); }
+.nav-item.active {
+  background: var(--g-brand-soft);
+  color: #d9f0ff;
+  box-shadow: inset 0 0 0 1px rgba(43,140,255,.30), 0 10px 24px -18px rgba(43,140,255,1);
+}
+.nav-item.active .nav-icon { background: var(--g-brand); color: #04121f; box-shadow: 0 6px 16px -10px rgba(18,214,192,.9); }
+.nav-item.active::before { width: 3px; background: var(--g-brand); box-shadow: 0 0 14px rgba(18,214,192,.75); }
+
+/* 顶栏：底下一条渐变发丝线，滚动时仍有层次 */
+.topbar { position: sticky; }
+.topbar::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(43,140,255,.55), rgba(18,214,192,.45), transparent);
+  pointer-events: none;
+}
+.search-pill { transition: border-color var(--t-fast), color var(--t-fast), background var(--t-fast), transform var(--t-fast); }
+.search-pill:hover { transform: translateY(-1px); }
+
+/* 页面切换：整页轻推一下，子块依次浮起（只在进页面时跑一次） */
+.page.active { animation: pageIn .42s cubic-bezier(.2,.75,.2,1) both; }
+.page.active > * { animation: rise .5s cubic-bezier(.2,.75,.2,1) both; }
+.page.active > *:nth-child(1) { animation-delay: .02s; }
+.page.active > *:nth-child(2) { animation-delay: .07s; }
+.page.active > *:nth-child(3) { animation-delay: .12s; }
+.page.active > *:nth-child(4) { animation-delay: .17s; }
+.page.active > *:nth-child(5) { animation-delay: .21s; }
+.page.active > *:nth-child(n+6) { animation-delay: .25s; }
+@keyframes pageIn { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) } to { opacity: 1; transform: none } }
+
+/* 卡片：顶部顶光 + 悬停描边发亮，像 360 的功能磁贴 */
+.card, .stat-card {
+  background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.012)), var(--c-glass);
+  border-color: rgba(255,255,255,.075);
+  transition: transform var(--t-normal), box-shadow var(--t-normal), border-color var(--t-normal);
+}
+.card:hover, .stat-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(43,140,255,.34);
+  box-shadow: 0 22px 46px -30px rgba(0,0,0,.95), 0 0 0 1px rgba(43,140,255,.16);
+}
+/* 每张 KPI 左侧一条色彩轨道，用已有 --stat-c1/c2，不新增配置 */
+.stat-card::before {
+  content: ''; position: absolute; left: 0; top: 14%; bottom: 14%; width: 3px; border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, var(--stat-c1, #58a6ff), var(--stat-c2, #39c5cf));
+  opacity: .85;
+}
+
+/* === 体检台（仪表盘首屏） === */
+.hero-panel {
+  position: relative; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0,1fr) 220px; gap: 24px; align-items: center;
+  padding: 26px 30px; margin-bottom: var(--s-5);
+  border-radius: 18px; border: 1px solid var(--c-hero-line);
+  background: var(--g-hero);
+  box-shadow: 0 30px 70px -50px #0b3f78, inset 0 1px 0 rgba(255,255,255,.08);
+}
+.hero-panel::before {
+  content: ''; position: absolute; top: -45%; left: -35%; width: 55%; height: 200%;
+  background: linear-gradient(100deg, transparent, rgba(122,205,255,.12), transparent);
+  transform: rotate(9deg); animation: heroSweep 8s ease-in-out infinite; pointer-events: none;
+}
+.hero-panel::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image:
+    linear-gradient(rgba(120,190,255,.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120,190,255,.055) 1px, transparent 1px);
+  background-size: 38px 38px;
+  -webkit-mask-image: radial-gradient(70% 90% at 26% 18%, #000, transparent);
+  mask-image: radial-gradient(70% 90% at 26% 18%, #000, transparent);
+}
+@keyframes heroSweep { 0%,100% { transform: translateX(-15%) rotate(9deg) } 50% { transform: translateX(240%) rotate(9deg) } }
+
+.hero-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 1.6px; text-transform: uppercase;
+  color: #8fd0ff;
+}
+.hero-title { margin-top: 8px; font-size: 23px; font-weight: 800; color: #fff; letter-spacing: .4px; }
+.hero-desc { margin-top: 7px; font-size: 12.5px; line-height: 1.75; color: #a8c8e6; max-width: 54ch; }
+.hero-actions { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+.hero-panel .btn-ghost { color: #cfe8ff; border-color: rgba(140,200,255,.38); background: rgba(255,255,255,.04); }
+.hero-panel .btn-ghost:hover { color: #fff; border-color: rgba(160,215,255,.7); background: rgba(255,255,255,.09); }
+.hero-chips { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.hero-chip {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  font-size: 11px; color: #c7e6ff; padding: 4px 11px; border-radius: var(--r-full);
+  background: rgba(255,255,255,.06); border: 1px solid rgba(120,200,255,.2);
+  transition: background var(--t-fast), border-color var(--t-fast);
+}
+.hero-chip:hover { background: rgba(255,255,255,.10); border-color: rgba(120,200,255,.4); }
+.hero-chip b { color: #fff; font-size: 12px; }
+
+.btn-hero {
+  border-radius: var(--r-full); padding: 10px 24px; min-height: 42px;
+  background: var(--g-brand); color: #05131f; font-weight: 800; letter-spacing: .5px;
+  box-shadow: 0 14px 30px -16px rgba(18,214,192,.95);
+}
+.btn-hero::before {
+  content: ''; position: absolute; inset: -3px; border-radius: inherit;
+  border: 1px solid rgba(18,214,192,.55); animation: haloPulse 2.6s ease-out infinite; pointer-events: none;
+}
+.btn-hero:hover { transform: translateY(-2px) scale(1.015); filter: brightness(1.05); }
+@keyframes haloPulse { 0% { opacity: .75; transform: scale(1) } 70% { opacity: 0; transform: scale(1.10) } 100% { opacity: 0 } }
+
+.hero-ring { position: relative; width: 200px; height: 200px; justify-self: center; }
+.gauge { width: 200px; height: 200px; transform: rotate(-90deg); overflow: visible; }
+.gauge-track { fill: none; stroke: rgba(255,255,255,.09); stroke-width: 12; }
+.gauge-fill {
+  fill: none; stroke: #2fd48a; stroke-width: 12; stroke-linecap: round;
+  transition: stroke-dashoffset 1.25s cubic-bezier(.2,.8,.2,1), stroke .4s ease;
+  filter: drop-shadow(0 0 12px rgba(18,214,192,.5));
+}
+.gauge-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.gauge-score { font-size: 46px; font-weight: 800; line-height: 1; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -1.5px; }
+.gauge-label { font-size: 10.5px; letter-spacing: 2.4px; text-transform: uppercase; color: #8fb4d6; }
+.hero-panel.scanning .gauge-fill { opacity: .55; }
+.hero-panel.scanning .gauge-score { animation: pulse 1s ease-in-out infinite; }
+.hero-panel.scanning .hero-eyebrow { color: #ffd479; }
+
+/* 按钮：按下溅一圈，主按钮保留扫光 */
+.btn .ripple {
+  position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
+  background: rgba(255,255,255,.4); transform: scale(0); opacity: .8;
+  animation: rippleGo .62s ease-out forwards; pointer-events: none;
+}
+@keyframes rippleGo { to { transform: scale(2.8); opacity: 0 } }
+.btn-primary { background: var(--g-brand); color: #05131f; box-shadow: 0 10px 24px -16px rgba(18,214,192,.95); }
+.btn-primary:hover { filter: brightness(1.05); box-shadow: 0 14px 30px -16px rgba(43,140,255,.9); }
+
+/* 表格行进入时的轻微淡入（配合页面切换） */
+.page.active table tbody tr { animation: rise .38s ease both; }
+.page.active table tbody tr:nth-child(1) { animation-delay: .06s; }
+.page.active table tbody tr:nth-child(2) { animation-delay: .1s; }
+.page.active table tbody tr:nth-child(3) { animation-delay: .14s; }
+
+/* Toast：从右侧推入，离开仍然利落 */
+.toast { animation: toastIn .34s cubic-bezier(.2,.9,.25,1) both; }
+@keyframes toastIn { from { opacity: 0; transform: translateX(26px) scale(.98) } to { opacity: 1; transform: none } }
+
+@media (max-width: 620px) {
+  .topbar { padding: 0 var(--s-4); gap: var(--s-2); }
+  .topbar-right { gap: 6px; }
+  #uptime-display, .topbar-left .breadcrumb { display: none; }
+  .hero-panel { padding: 18px; gap: 14px; }
+  .hero-title { font-size: 19px; }
+  .hero-actions .btn { flex: 1 1 auto; justify-content: center; }
+  .hero-chip { font-size: 10.5px; padding: 3px 9px; }
+  .stats-grid { gap: 10px; }
+  .stat-card { padding: 12px 14px; }
+  .stat-value { font-size: 20px; }
+}
+
+@media (max-width: 900px) {
+  .hero-panel { grid-template-columns: 1fr; padding: 22px; }
+  .hero-ring { order: -1; width: 168px; height: 168px; }
+  .gauge { width: 168px; height: 168px; }
+  .hero-title { font-size: 20px; }
+  .page.active > * { animation: none; }
+}
+
+/* 动效总闸：系统要求减弱就整体停，不做"半缩" */
+@media (prefers-reduced-motion: reduce) {
+  .hero-panel::before, .btn-hero::before, .logo-mark { animation: none !important; }
+  .page.active, .page.active > *, .page.active table tbody tr, .toast { animation: none !important; }
+  .gauge-fill { transition: none !important; }
+}
 </style>
 </head>
 <body>
@@ -1381,8 +1588,8 @@ function renderNav() {
     for (const item of section.items) {
       const active = item.id === current ? ' active' : '';
       const badge = item.badge ? `<span class="nav-badge">${item.badge}</span>` : '';
-      const current = active ? ' aria-current="page"' : '';
-      html += `<button type="button" class="nav-item${active}"${current} onclick="window._nav('${item.id}')"><span class="nav-icon">${ICONS[item.icon] || ''}</span>${item.label}${badge}</button>`;
+      const ariaCurrent = active ? ' aria-current="page"' : '';
+      html += `<button type="button" class="nav-item${active}"${ariaCurrent} onclick="window._nav('${item.id}')"><span class="nav-icon">${ICONS[item.icon] || ''}</span>${item.label}${badge}</button>`;
     }
     html += '</div>';
   }
@@ -1474,8 +1681,277 @@ function renderPage() {
 }
 
 // ===================== Page: Dashboard =====================
+// ===================== Dashboard: 体检台与数字动效 =====================
+// 动效只服务"状态变化"：数字从旧值滚到新值，仪表环从满格扫到实际分；
+// 系统开了"减弱动态"就一步到位，不播任何中间帧。
+const prefersReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+function animateNumber(el, to, opts) {
+  if (!el) return;
+  const target = Number(to);
+  if (!isFinite(target)) { el.textContent = '—'; return; }
+  const o = opts || {};
+  const dur = prefersReducedMotion ? 0 : (o.dur || 800);
+  const decimals = o.decimals || 0;
+  const suffix = o.suffix || '';
+  const fmt = (n) => (decimals ? n.toFixed(decimals) : Math.round(n).toLocaleString()) + suffix;
+  // 轮询每 5s 刷一次：值没变就直接落字，不重播动画
+  if (el.dataset.val === String(target)) { el.textContent = fmt(target); return; }
+  el.dataset.val = String(target);
+
+  const prevText = parseFloat(String(el.textContent).replace(/[^\d.-]/g, ''));
+  let startVal = (o.from !== undefined) ? o.from : (isFinite(prevText) ? prevText : 0);
+  // 计数器不该出现负数：读到的旧值若是脏的，就从 0 起
+  if (target >= 0 && (!isFinite(startVal) || startVal < 0)) startVal = 0;
+  if (!dur) { el.textContent = fmt(target); return; }
+
+  let done = false;
+  const finish = () => { if (!done) { done = true; el.textContent = fmt(target); } };
+  const t0 = performance.now();
+  const frame = (t) => {
+    if (done) return;
+    const p = Math.min(1, Math.max(0, (t - t0) / dur));
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = fmt(startVal + (target - startVal) * eased);
+    if (p < 1) requestAnimationFrame(frame); else finish();
+  };
+  requestAnimationFrame(frame);
+  // rAF 在后台标签/无头浏览器里可能不调度，用定时器兜底落终值
+  setTimeout(finish, dur + 120);
+}
+
+// 评分口径（写死在这里，方便解释）：成功率占 60 分，有可用模型 20 分，
+// 有明确防护模式 10 分，WAF 计数已上报 10 分。没有任何"惩罚项"是拍脑袋加的。
+function healthScore(d) {
+  const s = (d && d.stats) || {};
+  const total = s.totalRequest || 0;
+  const succ = s.successRequest || 0;
+  const rate = total > 0 ? succ / total : 1;
+  const modelsTotal = (typeof d.models_total === 'number') ? d.models_total : ((d && d.models) || []).length;
+  let score = rate * 60;
+  if (modelsTotal > 0) score += 20;
+  if (d && d.shield_mode) score += 10;
+  if (typeof s.wafBlockCount === 'number') score += 10;
+  return Math.max(0, Math.min(100, Math.round(score)));
+}
+
+function setGauge(score) {
+  const fill = document.getElementById('gauge-fill');
+  const num = document.getElementById('gauge-score-num');
+  if (!fill) return;
+  const C = 2 * Math.PI * 82;
+  const pct = Math.max(0, Math.min(100, score));
+  fill.style.stroke = pct >= 85 ? '#2fd48a' : (pct >= 70 ? '#39a9ff' : '#f2b23c');
+  fill.style.strokeDasharray = C.toFixed(1);
+  fill.style.strokeDashoffset = (C * (1 - pct / 100)).toFixed(1);
+  if (num) animateNumber(num, pct, { dur: 1100, from: 0 });
+}
+
+function updateHero(d) {
+  const s = (d && d.stats) || {};
+  const total = s.totalRequest || 0;
+  const succ = s.successRequest || 0;
+  const rate = total > 0 ? ((succ / total) * 100).toFixed(1) : '100.0';
+  const modelsTotal = (typeof d.models_total === 'number') ? d.models_total : ((d && d.models) || []).length;
+  const score = healthScore(d);
+  setGauge(score);
+
+  const desc = document.getElementById('hero-desc');
+  if (desc) {
+    desc.textContent = score >= 85
+      ? '防护、审计与模型通道都在线，当前没有需要立刻处理的项。'
+      : (score >= 70 ? '主体防护正常，有个别指标值得复查。' : '有需要关注的项，建议先去「安全与审计」看看。');
+  }
+  const chips = document.getElementById('hero-chips');
+  if (chips) {
+    chips.innerHTML = [
+      '<span class="hero-chip"><b>' + rate + '%</b> 成功率</span>',
+      '<span class="hero-chip"><b>' + modelsTotal + '</b> 模型在线</span>',
+      '<span class="hero-chip"><b>' + (s.wafBlockCount || 0) + '</b> WAF 拦截</span>',
+      '<span class="hero-chip"><b>' + (d.shield_mode || 'normal') + '</b> 防护模式</span>',
+    ].join('');
+  }
+}
+
+// "一键体检"不做假扫描：重新拉一次 /api/status，按当前真实计数重算评分。
+async function runQuickScan() {
+  const panel = document.getElementById('hero-panel');
+  const btn = document.getElementById('hero-scan-btn');
+  if (!panel || panel.classList.contains('scanning')) return;
+  panel.classList.add('scanning');
+  if (btn) { btn.disabled = true; btn.textContent = '体检中…'; }
+  const fill = document.getElementById('gauge-fill');
+  if (fill && !prefersReducedMotion) {
+    fill.style.strokeDashoffset = (2 * Math.PI * 82).toFixed(1);
+  }
+  try {
+    const d = await API.get('/api/status');
+    updateHero(d);
+    const score = healthScore(d);
+    toast('体检完成：安全评分 ' + score + '（基于刚拉取的运行状态）', score >= 85 ? 'success' : 'warning');
+  } catch (e) {
+    toast('体检失败：' + ((e && e.message) || '无法连接后端'), 'error');
+  } finally {
+    setTimeout(function() {
+      panel.classList.remove('scanning');
+      if (btn) { btn.disabled = false; btn.textContent = '一键体检'; }
+    }, 650);
+  }
+}
+window.runQuickScan = runQuickScan;
+
+
+// ===================== Dashboard: 请求趋势（5s 采样增量）=====================
+// 原先这张卡片只有 <canvas> 没有绘制代码，一直空白。这里用真实计数器做差分：
+// 每次轮询把 totalRequest 的增量记一个点，最多留 30 个（约 2.5 分钟）。
+// 没有数据时明确写"采样中"，不用假曲线撑场面。
+const trend = { samples: [], max: 30, last: null, raf: 0 };
+
+function pushTrend(total) {
+  if (typeof total !== 'number' || !isFinite(total)) return;
+  if (trend.last === null) { trend.last = total; drawTrend(); return; }
+  const delta = Math.max(0, total - trend.last);
+  trend.last = total;
+  trend.samples.push(delta);
+  if (trend.samples.length > trend.max) trend.samples.shift();
+  drawTrend();
+}
+
+function drawTrend() {
+  const canvas = document.getElementById('trend-chart');
+  if (!canvas || !canvas.getContext) return;
+  const wrap = canvas.parentElement;
+  const w = Math.max(1, wrap.clientWidth);
+  const h = Math.max(1, wrap.clientHeight);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+
+  const padL = 8, padR = 8, padT = 12, padB = 22;
+  const iw = w - padL - padR, ih = h - padT - padB;
+  const data = trend.samples;
+
+  // 网格：4 条横线，用当前文字色，低透明度
+  const gridColor = getComputedStyle(document.documentElement).getPropertyValue('--c-border').trim() || 'rgba(139,148,158,.2)';
+  ctx.strokeStyle = gridColor;
+  ctx.globalAlpha = .55;
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const y = padT + (ih / 3) * i;
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  if (data.length < 2) {
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--c-text-muted').trim() || '#8b949e';
+    ctx.font = '12px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('采样中 · 每 5 秒记一次请求增量', w / 2, padT + ih / 2);
+    return;
+  }
+
+  const peak = Math.max(1, ...data);
+  const maxV = Math.max(4, peak); // 给个下限，别让 1 个请求就把图撑满一整屏
+  // 采样少的时候用实际点数铺满宽度，别把折线挤在左边缘
+  const denom = Math.max(1, data.length - 1);
+  const xAt = (i) => padL + (iw * i) / denom;
+  const yAt = (v) => padT + ih - (ih * v) / maxV;
+
+  const paint = (progress) => {
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalAlpha = .55;
+    ctx.strokeStyle = gridColor;
+    for (let i = 0; i <= 3; i++) {
+      const y = padT + (ih / 3) * i;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    const upto = Math.max(2, Math.round(data.length * progress));
+    const pts = data.slice(0, upto);
+
+    // 面积
+    const grad = ctx.createLinearGradient(0, padT, 0, padT + ih);
+    grad.addColorStop(0, 'rgba(43,140,255,.34)');
+    grad.addColorStop(1, 'rgba(18,214,192,.02)');
+    ctx.beginPath();
+    ctx.moveTo(xAt(0), padT + ih);
+    pts.forEach((v, i) => ctx.lineTo(xAt(i), yAt(v)));
+    ctx.lineTo(xAt(pts.length - 1), padT + ih);
+    ctx.closePath();
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // 折线
+    const line = ctx.createLinearGradient(padL, 0, w - padR, 0);
+    line.addColorStop(0, '#2b8cff');
+    line.addColorStop(1, '#12d6c0');
+    ctx.beginPath();
+    pts.forEach((v, i) => { i ? ctx.lineTo(xAt(i), yAt(v)) : ctx.moveTo(xAt(i), yAt(v)); });
+    ctx.strokeStyle = line;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // 末端点
+    const lx = xAt(pts.length - 1), ly = yAt(pts[pts.length - 1]);
+    ctx.beginPath(); ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#12d6c0'; ctx.fill();
+    ctx.beginPath(); ctx.arc(lx, ly, 7, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(18,214,192,.18)'; ctx.fill();
+
+    // 轴标：只看最大值与采样窗口
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--c-text-muted').trim() || '#8b949e';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('峰值 ' + peak + '/5s', padL, h - 6);
+    ctx.textAlign = 'right';
+    ctx.fillText(pts.length + ' 个采样点', w - padR, h - 6);
+  };
+
+  if (prefersReducedMotion) { paint(1); return; }
+  if (trend.raf) cancelAnimationFrame(trend.raf);
+  const t0 = performance.now();
+  const step = (t) => {
+    const p = Math.min(1, (t - t0) / 480);
+    paint(p);
+    if (p < 1) trend.raf = requestAnimationFrame(step); else trend.raf = 0;
+  };
+  trend.raf = requestAnimationFrame(step);
+}
+
+window.addEventListener('resize', function() { drawTrend(); });
+
 function renderDashboard() {
   return `
+    <section class="hero-panel" id="hero-panel" aria-label="安全体检">
+      <div class="hero-left">
+        <div class="hero-eyebrow"><span class="live-dot"></span>实时防护中</div>
+        <h3 class="hero-title">网关安全体检</h3>
+        <p class="hero-desc" id="hero-desc">正在读取运行状态…</p>
+        <div class="hero-actions">
+          <button class="btn btn-hero" id="hero-scan-btn" onclick="runQuickScan()">一键体检</button>
+          <button class="btn btn-ghost" onclick="window._nav('security_hub')">查看防护详情</button>
+        </div>
+        <div class="hero-chips" id="hero-chips"></div>
+      </div>
+      <div class="hero-ring">
+        <svg class="gauge" viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="gauge-track" cx="100" cy="100" r="82"></circle>
+          <circle class="gauge-fill" id="gauge-fill" cx="100" cy="100" r="82" stroke-dasharray="515.2" stroke-dashoffset="515.2"></circle>
+        </svg>
+        <div class="gauge-center">
+          <div class="gauge-score" id="gauge-score-num">0</div>
+          <div class="gauge-label">安全评分</div>
+        </div>
+      </div>
+    </section>
+
     <div class="stats-grid">
       <div class="stat-card" style="--stat-c1:#58a6ff;--stat-c2:#39c5cf;--stat-tint:rgba(88,166,255,.08)">
         <div class="stat-label">总请求数</div>
@@ -1557,15 +2033,18 @@ async function initDashboard() {
     const succ = s.successRequest || 0;
     const rate = total > 0 ? ((succ / total) * 100).toFixed(1) + '%' : '—';
 
-    document.getElementById('stat-total').textContent = total.toLocaleString();
-    document.getElementById('stat-rate').textContent = rate;
+    animateNumber(document.getElementById('stat-total'), total, { dur: 900 });
+    pushTrend(total);
+    if (rate === '—') document.getElementById('stat-rate').textContent = '—';
+    else animateNumber(document.getElementById('stat-rate'), parseFloat(rate), { dur: 900, decimals: 1, suffix: '%' });
     document.getElementById('stat-ok-sub').textContent = succ + ' 成功';
-    document.getElementById('stat-waf').textContent = (s.wafBlockCount || 0).toLocaleString();
+    animateNumber(document.getElementById('stat-waf'), s.wafBlockCount || 0, { dur: 900 });
 
     const models = data.models || [];
     const modelsTotal = (typeof data.models_total === 'number') ? data.models_total : models.length;
-    document.getElementById('stat-models').textContent = modelsTotal;
+    animateNumber(document.getElementById('stat-models'), modelsTotal, { dur: 700 });
     document.getElementById('stat-models-sub').textContent = modelsTotal + ' 个可用模型';
+    updateHero(data);
 
     // 系统信息
     const uptime = s.uptime || 0;
@@ -2464,6 +2943,20 @@ function toast(message, type) {
   setTimeout(() => { el.classList.add('hiding'); setTimeout(() => el.remove(), 300); }, 3500);
 }
 window.toast = toast;
+
+// 按钮涟漪：纯装饰，减动效环境直接不挂
+document.addEventListener('pointerdown', function(e) {
+  if (prefersReducedMotion) return;
+  const btn = e.target && e.target.closest ? e.target.closest('.btn') : null;
+  if (!btn || btn.disabled) return;
+  const r = btn.getBoundingClientRect();
+  const dot = document.createElement('span');
+  dot.className = 'ripple';
+  dot.style.left = (e.clientX - r.left) + 'px';
+  dot.style.top = (e.clientY - r.top) + 'px';
+  btn.appendChild(dot);
+  setTimeout(function() { dot.remove(); }, 650);
+});
 
 // ===================== Command Palette =====================
 function openCommandPalette() {
