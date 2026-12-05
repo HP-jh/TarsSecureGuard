@@ -8,6 +8,19 @@
 
 ## [Unreleased]
 
+## [v5.5.45] - 2026-12-05
+
+### Changed
+- 前端可访问性一轮（`frontend/index.html`）：侧栏导航项由 `<div onclick>` 改为 `<button type="button">`，当前页带 `aria-current="page"`，侧栏 `<nav>` 补 `aria-label`；搜索入口同样由 div 改为 button 并加 `aria-label`；主内容区补 `role="main" tabindex="-1"`。
+
+### Fixed
+- `#toast-container` 补 `role="status" aria-live="polite"`：此前所有操作反馈对读屏用户完全静默。
+- 密钥弹窗补 `role="dialog" aria-modal="true" aria-labelledby="key-dlg-title"`；打开时聚焦密钥输入框、关闭（`closeKeyDialog()`）时把焦点还给触发元素；新增 Esc 关闭。
+- 导航项改按钮后补 `button.nav-item` 样式重置（`width:100%`、去边框、`font:inherit`、左对齐），视觉与原先一致。
+
+### Tests
+- 新增 `frontend_ui_a11y_test.go` 4 条：toast 播报、导航可达性与 `aria-current`、弹窗语义与 Esc/焦点归还、搜索入口与 main 地标。反向验证（撤掉 aria-live / 把导航改回 div / 去掉 aria-modal）3 条转红，还原即绿。
+
 ## [v5.5.44] - 2026-12-05
 
 ### Security

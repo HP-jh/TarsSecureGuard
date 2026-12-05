@@ -139,6 +139,8 @@ v4.0 重构之后，v4.x 进入**有序迭代期**，每个 minor 版本有明�
 
 ## v5.x 当前状态
 
+> 2026-12-05：现行对外版本 **v5.5.45**（PATCH，前端：导航/搜索入口改为原生 button、toast 加 aria-live、密钥弹窗补 dialog 语义与 Esc 关闭及焦点归还），不是 v6.0.0。
+>
 > 2026-12-05：现行对外版本 **v5.5.44**（PATCH，网络：SSRF 判定补 IPv6 过渡形式——NAT64/6to4/Teredo/兼容/ISATAP 内嵌的 IPv4 再判一次，堵住"64:ff9b::7f00:1 打到 127.0.0.1"这类绕过），不是 v6.0.0。
 > 代码四处版本源已统一：`runtime_globals.go`、`crownext/security/engine.go`、`src-tauri/Cargo.toml`、`src-tauri/tauri.conf.json`。
 

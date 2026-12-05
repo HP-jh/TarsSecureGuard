@@ -213,6 +213,14 @@ body::before {
   min-height: 36px;
 }
 
+button.nav-item {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: left;
+}
+
 .nav-item .nav-icon {
   width: 18px; height: 18px;
   flex-shrink: 0;
@@ -1140,12 +1148,12 @@ body { background: var(--c-bg-0); }
 <body>
 
 <!-- Toast Container -->
-<div class="toast-container" id="toast-container"></div>
+<div class="toast-container" id="toast-container" role="status" aria-live="polite" aria-atomic="false"></div>
 
 <!-- Key Dialog (密钥引导弹窗，替代原生 prompt) -->
-<div id="key-dlg" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);align-items:center;justify-content:center">
-  <div style="background:var(--c-bg-2);border:1px solid var(--c-border-accent);border-radius:var(--r-lg);padding:var(--s-6);max-width:420px;width:90%;box-shadow:var(--shadow-lg)">
-    <h3 style="font-size:16px;font-weight:700;margin-bottom:var(--s-3)">🔑 密钥录入</h3>
+<div id="key-dlg" role="dialog" aria-modal="true" aria-labelledby="key-dlg-title" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);align-items:center;justify-content:center">
+  <div id="key-dlg-panel" tabindex="-1" style="background:var(--c-bg-2);border:1px solid var(--c-border-accent);border-radius:var(--r-lg);padding:var(--s-6);max-width:420px;width:90%;box-shadow:var(--shadow-lg)">
+    <h3 id="key-dlg-title" style="font-size:16px;font-weight:700;margin-bottom:var(--s-3)">🔑 密钥录入</h3>
     <p style="font-size:13px;color:var(--c-text-secondary);line-height:1.7;margin-bottom:var(--s-4)">
       你的「门禁卡」就是 API Key，它写在 <code style="background:var(--c-bg-3);padding:2px 6px;border-radius:4px;font-family:var(--font-mono)">gateway-key.txt</code> 里。<br>
       打开它，把内容<strong>粘贴</strong>到下面即可。
@@ -1175,7 +1183,7 @@ body { background: var(--c-bg-0); }
       </div>
     </div>
 
-    <nav class="sidebar-nav" id="sidebar-nav">
+    <nav class="sidebar-nav" id="sidebar-nav" aria-label="主导航">
       <!-- 导航由 JS 动态渲染 -->
     </nav>
 
@@ -1202,11 +1210,11 @@ body { background: var(--c-bg-0); }
         </div>
       </div>
       <div class="topbar-right">
-        <div class="search-pill" onclick="openCommandPalette()" title="搜索页面 (Ctrl+K)">
+        <button type="button" class="search-pill" onclick="openCommandPalette()" title="搜索页面 (Ctrl+K)" aria-label="搜索页面">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
           <span>搜索</span>
           <kbd>Ctrl K</kbd>
-        </div>
+        </button>
         <div class="status-badge online" id="status-badge">
           <span class="status-dot"></span>
           <span id="status-text">运行中</span>
@@ -1223,7 +1231,7 @@ body { background: var(--c-bg-0); }
     </header>
 
     <!-- Page Content -->
-    <div class="page-content" id="page-content">
+    <div class="page-content" id="page-content" role="main" tabindex="-1">
       <!-- 页面由 JS 动态渲染 -->
     </div>
   </div>
@@ -1373,7 +1381,8 @@ function renderNav() {
     for (const item of section.items) {
       const active = item.id === current ? ' active' : '';
       const badge = item.badge ? `<span class="nav-badge">${item.badge}</span>` : '';
-      html += `<div class="nav-item${active}" onclick="window._nav('${item.id}')"><span class="nav-icon">${ICONS[item.icon] || ''}</span>${item.label}${badge}</div>`;
+      const current = active ? ' aria-current="page"' : '';
+      html += `<button type="button" class="nav-item${active}"${current} onclick="window._nav('${item.id}')"><span class="nav-icon">${ICONS[item.icon] || ''}</span>${item.label}${badge}</button>`;
     }
     html += '</div>';
   }
@@ -2468,6 +2477,14 @@ document.addEventListener('keydown', function(e) {
   if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
     e.preventDefault();
     openCommandPalette();
+    return;
+  }
+  if (e.key === 'Escape') {
+    const dlg = document.getElementById('key-dlg');
+    if (dlg && dlg.style.display !== 'none') {
+      e.preventDefault();
+      keyDlgCancel();
+    }
   }
 });
 
@@ -2585,9 +2602,23 @@ function humanErrMsg(code) {
 window.humanErrMsg = humanErrMsg;
 
 // ===================== Key Dialog (替代 prompt) =====================
+let keyDlgReturnFocus = null;
+
 function askGatewayKey() {
   const dlg = document.getElementById('key-dlg');
-  if (dlg) dlg.style.display = 'flex';
+  if (!dlg || dlg.style.display === 'flex') return;
+  keyDlgReturnFocus = document.activeElement;
+  dlg.style.display = 'flex';
+  const input = document.getElementById('key-dlg-input');
+  if (input) input.focus();
+}
+
+function closeKeyDialog() {
+  const dlg = document.getElementById('key-dlg');
+  if (!dlg || dlg.style.display === 'none') return;
+  dlg.style.display = 'none';
+  if (keyDlgReturnFocus && keyDlgReturnFocus.focus) keyDlgReturnFocus.focus();
+  keyDlgReturnFocus = null;
 }
 
 function keyDlgSubmit() {
@@ -2596,16 +2627,14 @@ function keyDlgSubmit() {
     State.set('apiKey', input.value.trim());
     localStorage.setItem('tsg_api_key', input.value.trim());
     input.value = '';
-    const dlg = document.getElementById('key-dlg');
-    if (dlg) dlg.style.display = 'none';
+    closeKeyDialog();
     toast(currentLang() === 'zh' ? '密钥已保存，正在重试...' : 'Key saved. Retrying...', 'success');
     renderPage(); // 重试当前页面
   }
 }
 
 function keyDlgCancel() {
-  const dlg = document.getElementById('key-dlg');
-  if (dlg) dlg.style.display = 'none';
+  closeKeyDialog();
 }
 window.askGatewayKey = askGatewayKey;
 window.keyDlgSubmit = keyDlgSubmit;
