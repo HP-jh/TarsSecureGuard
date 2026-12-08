@@ -255,3 +255,34 @@ func TestFrontendKeyboardShortcutsSheet(t *testing.T) {
 		}
 	}
 }
+
+// 手机窄屏：390pt 下首屏不能横向溢出，体检台必须真的收成一列。
+// 有个坑：v5.5.47 层的 .hero-panel 把 grid-template-columns 又声明成两列，
+// 与 900 断点同优先级、写在后面，直接把断点里的单列盖掉了 —— 390 下 hero
+// 仍是 206px+208px，右侧按钮和 chips 被挤出屏幕。所以这里既断言单列存在，
+// 也断言它出现在两列声明之后。
+func TestFrontendMobileNarrowLayout(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`content="width=device-width, initial-scale=1.0, viewport-fit=cover"`,
+		`@supports (padding-top: env(safe-area-inset-top))`,
+		`padding-bottom: calc(40px + env(safe-area-inset-bottom))`,
+		`.tabs { width: 100%; }`,
+		`if (tabs.scrollWidth > tabs.clientWidth + 1)`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("窄屏适配缺少 %q", want)
+		}
+	}
+	twoCol := strings.Index(html, "grid-template-columns: minmax(0,1fr) 208px;")
+	oneCol := strings.Index(html, ".hero-panel { grid-template-columns: minmax(0,1fr); padding: 20px 18px; gap: 16px; }")
+	if twoCol < 0 {
+		t.Fatal("找不到 v5.5.47 层的双列声明，断言失效")
+	}
+	if oneCol < 0 {
+		t.Fatal("找不到窄屏单列声明")
+	}
+	if oneCol < twoCol {
+		t.Error("窄屏单列写在双列之前，会被后者按顺序盖掉，390 下 hero 又变回两列")
+	}
+}

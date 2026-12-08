@@ -8,6 +8,21 @@
 
 ## [Unreleased]
 
+## [v5.5.54] - 2026-12-08
+
+### Fixed
+- 手机窄屏（390pt）体检台右侧被裁：`@media (max-width:900px)` 里的 `grid-template-columns: 1fr` 被 v5.5.47 视觉层后写的 `.hero-panel { grid-template-columns: minmax(0,1fr) 208px }` 按顺序盖掉，于是 390 下仍是 206px+208px 双列，「查看防护详情」和几枚 chips 直接被挤出屏幕。现在在两列声明之后再声明一次单列，并断言顺序，防止下轮又被盖回去。
+- 窄屏顶栏「中文」按钮、体检台第二枚按钮与全部 chips 不再贴边溢出：`width=device-width` 补上 `viewport-fit=cover` 后，用 `env(safe-area-inset-*)` 给顶栏、内容区底部、抽屉底部留出刘海拔与 Home 指示条的位置。
+
+### Changed
+- 窄屏体检台更紧凑：环 136px、按钮恢复并排（各占一半、46pt 触控高度），整卡高度从 482pt 收到 428pt，首屏能多看到一档 KPI。
+- 窄屏分段控件铺满整行并可横向滑动：`flex: 0 0 auto` 不压缩文字，选中项若滑出可视区，脚本只滚控件容器把它带回来，不带动整页滚动。
+
+### Tests
+- 新增 `TestFrontendMobileNarrowLayout`：断言 viewport-fit、安全区变量、分段控件铺满与自动滚入逻辑都存在，并断言窄屏单列声明出现在双列声明之后（这是本轮 bug 的根因）。
+- 实测：390×844 视口下遍历 24 个页面，`documentElement.scrollWidth` 全部等于 390，无横向溢出。
+
+
 ## [v5.5.53] - 2026-12-05
 
 ### Fixed
