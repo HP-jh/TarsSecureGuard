@@ -311,3 +311,29 @@ func TestFrontendRowSwipeActions(t *testing.T) {
 		t.Error("模型页没有改成带 swipe-row 的分组列表")
 	}
 }
+
+// 系统通知：只用系统自带通道（Web Notification），桌面和手机同一条 API。
+// 这里锁住「权限申请 → 开关 → 发送 → 告警心跳」这条链，避免以后被改成假弹 toast。
+func TestFrontendSystemNotifications(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`id="notify-toggle"`,
+		`id="notify-state"`,
+		`function sendSystemNotice(title, body, tag)`,
+		`new Notification(title, { body: body, tag: tag })`,
+		`Notification.requestPermission()`,
+		`function notifyThrottled(key)`,
+		`function startNotifyWatch()`,
+		`setInterval(notifyTick, 10000)`,
+		`navigator.setAppBadge`,
+		`window._sendTestNotice`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("系统通知缺少 %q", want)
+		}
+	}
+	// 不能在后台偷偷用第三方推送端点
+	if strings.Contains(html, "firebase") || strings.Contains(html, "onesignal") {
+		t.Error("通知只允许走系统自带通道，不能接第三方推送服务")
+	}
+}

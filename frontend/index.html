@@ -1920,6 +1920,8 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
 .row-act:active { transform: scale(.94); }
 .row-act-accent { color: #fff; background: var(--c-accent-blue, #0a84ff); }
 .row-act-accent:hover { background: #0a84ff; }
+.notify-state.ok { color: var(--c-accent-green, #30d158); }
+.notify-state.warn { color: #ff9f0a; }
 .detail-list { display: flex; flex-direction: column; gap: 2px; }
 .detail-row {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
@@ -2363,6 +2365,7 @@ function renderPage() {
     risk: initRisk,
     logs: initLogs,
     waf: initWAF,
+    settings: initSettings,
   };
   if (inits[page]) setTimeout(inits[page], 50);
 }
@@ -3446,6 +3449,20 @@ function renderSettings() {
       </div>
     </div>
     <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>系统通知</div>
+        <div class="card-actions"><button class="btn btn-ghost btn-sm" onclick="window._sendTestNotice()">发送测试通知</button></div>
+      </div>
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <div class="text-sm" style="font-weight:600">WAF 拦截 / 请求失败 / 网关掉线</div>
+          <div class="text-xs notify-state muted" id="notify-state">正在检测本机通知权限…</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="notify-toggle" onchange="window._toggleNotify(this)"><span class="switch-slider"></span></label>
+      </div>
+      <p class="text-xs text-muted" style="margin:0">走系统自带的通知通道：桌面浏览器和桌面客户端都进系统通知中心，手机浏览器用同一条 API（需 HTTPS 或本机访问才会授权）。页面切到后台也照发。</p>
+    </div>
+    <div class="card">
       <div class="card-header"><div class="card-title"><span class="dot"></span>模型供应商密钥</div>
         <button class="btn btn-ghost btn-sm" onclick="initSettings()">刷新</button></div>
       <p class="text-xs text-muted" style="margin-bottom:var(--s-4)">这里的密钥只写入本机 config.json，不会回显明文；也可以继续用同名环境变量。保存后模型页状态会变为可用。</p>
@@ -3454,7 +3471,128 @@ function renderSettings() {
   `;
 }
 
+// ===================== v5.5.56 系统通知 =====================
+// 只借系统自带的通道（Web Notification）：浏览器、桌面客户端、手机浏览器都是同一条 API，
+// 桌面进 Windows/macOS 通知中心，手机进下拉通知栏。不引入任何推送服务，也不发到外部。
+const NOTIFY_PREF_KEY = 'tsg_notify_enabled';
+const NOTIFY_GAP_MS = 60000;
+const notifySentAt = {};
+let notifyBaseline = null;
+let notifyOfflineStreak = 0;
+
+function notifySupported() { return typeof window.Notification === 'function'; }
+function notifyPermission() { return notifySupported() ? Notification.permission : 'unsupported'; }
+function notifyEnabled() {
+  try { return localStorage.getItem(NOTIFY_PREF_KEY) === '1'; } catch (_) { return false; }
+}
+function setNotifyEnabled(on) {
+  try { localStorage.setItem(NOTIFY_PREF_KEY, on ? '1' : '0'); } catch (_) {}
+  updateNotifyUi();
+}
+// 同一类告警 60 秒内只推一次，避免轮询把通知栏刷屏
+function notifyThrottled(key) {
+  const now = Date.now();
+  if (notifySentAt[key] && now - notifySentAt[key] < NOTIFY_GAP_MS) return true;
+  notifySentAt[key] = now;
+  return false;
+}
+function sendSystemNotice(title, body, tag) {
+  if (!notifyEnabled() || notifyPermission() !== 'granted') return false;
+  try {
+    const n = new Notification(title, { body: body, tag: tag });
+    if (typeof n.addEventListener === 'function') n.addEventListener('click', function() { try { window.focus(); } catch (_) {} });
+    setTimeout(function() { try { n.close(); } catch (_) {} }, 12000);
+    if (navigator.setAppBadge) { try { navigator.setAppBadge(); } catch (_) {} }
+    return true;
+  } catch (e) { return false; }
+}
+window._sendTestNotice = function() {
+  if (!notifyEnabled()) { toast('先打开上面的开关再发测试通知', 'error'); return; }
+  if (notifyPermission() !== 'granted') { toast('系统还没授权通知，请先允许', 'error'); return; }
+  sendSystemNotice('TarsSecureGuard', '这是一条测试通知：能看到它，说明系统通知链路已经通了。', 'tsg-test');
+};
+window._toggleNotify = async function(el) {
+  if (!el.checked) { setNotifyEnabled(false); return; }
+  if (!notifySupported()) {
+    el.checked = false; setNotifyEnabled(false);
+    toast('当前环境不支持系统通知', 'error'); return;
+  }
+  let perm = notifyPermission();
+  if (perm === 'default') {
+    try { perm = await Notification.requestPermission(); } catch (_) { perm = Notification.permission; }
+  }
+  if (perm !== 'granted') {
+    el.checked = false; setNotifyEnabled(false); updateNotifyUi();
+    toast('系统没有授权通知，需要在浏览器或系统设置里手动允许', 'error');
+    return;
+  }
+  setNotifyEnabled(true);
+  sendSystemNotice('TarsSecureGuard', '系统通知已开启：WAF 拦截、请求失败、成功率跌破和网关掉线会推到这里。', 'tsg-on');
+};
+function updateNotifyUi() {
+  const el = document.getElementById('notify-state');
+  if (!el) return;
+  const perm = notifyPermission();
+  const toggle = document.getElementById('notify-toggle');
+  if (toggle && toggle.checked !== notifyEnabled()) toggle.checked = notifyEnabled();
+  let txt = '', cls = 'muted';
+  if (!notifySupported()) { txt = '当前环境不支持系统通知（需要现代浏览器或桌面客户端）'; }
+  else if (perm === 'denied') { txt = '系统已拒绝通知：请在浏览器标签页或系统设置里允许'; cls = 'warn'; }
+  else if (notifyEnabled() && perm === 'granted') { txt = '已开启：告警进系统通知中心，页面切到后台也照发'; cls = 'ok'; }
+  else { txt = '已关闭：打开后走系统自带的通知通道'; }
+  el.textContent = txt;
+  el.className = 'notify-state ' + cls;
+}
+// 心跳：10 秒一拍，只在开启通知且已授权时真的发请求
+async function notifyTick() {
+  if (!notifyEnabled() || notifyPermission() !== 'granted') return;
+  let d = null;
+  try { d = await API.get('/api/status'); }
+  catch (e) {
+    notifyOfflineStreak++;
+    if (notifyOfflineStreak >= 2 && !notifyThrottled('offline')) {
+      sendSystemNotice('网关连接中断', '已连续两次心跳失败，本机网关可能已退出或端口被占用。', 'tsg-offline');
+    }
+    return;
+  }
+  notifyOfflineStreak = 0;
+  const st = d.stats || {};
+  const snap = {
+    waf: typeof st.wafBlockCount === 'number' ? st.wafBlockCount : 0,
+    fail: typeof st.failRequest === 'number' ? st.failRequest : 0,
+    total: typeof st.totalRequest === 'number' ? st.totalRequest : 0,
+    succ: typeof st.successRequest === 'number' ? st.successRequest : 0,
+  };
+  const prev = notifyBaseline;
+  notifyBaseline = snap;
+  if (!prev) return; // 第一拍只记基线，别把历史拦截一股脑推过去
+  if (snap.waf > prev.waf && !notifyThrottled('waf')) {
+    sendSystemNotice('WAF 拦截了 ' + (snap.waf - prev.waf) + ' 个请求',
+      '累计拦截 ' + snap.waf + ' 次，点开 WAF 日志可看原始记录。', 'tsg-waf');
+  }
+  if (snap.fail > prev.fail && !notifyThrottled('fail')) {
+    sendSystemNotice('有 ' + (snap.fail - prev.fail) + ' 个请求失败',
+      '累计失败 ' + snap.fail + ' 次，建议去系统日志确认原因。', 'tsg-fail');
+  }
+  const rate = snap.total > 0 ? snap.succ / snap.total : 1;
+  if (snap.total >= 5 && rate < 0.5 && !notifyThrottled('rate')) {
+    sendSystemNotice('成功率跌破 50%',
+      '当前成功率 ' + (rate * 100).toFixed(1) + '%（' + snap.succ + '/' + snap.total + '）。', 'tsg-rate');
+  }
+}
+function startNotifyWatch() {
+  updateNotifyUi();
+  if (startNotifyWatch._timer) return;
+  startNotifyWatch._timer = setInterval(notifyTick, 10000);
+  document.addEventListener('visibilitychange', function() {
+    updateNotifyUi();
+    if (!document.hidden && notifyEnabled()) notifyTick();
+  });
+  setTimeout(notifyTick, 1500);
+}
+
 async function initSettings() {
+  updateNotifyUi(); // 设置页刚渲染出来，先把通知权限的真实状态填进去
   const box = document.getElementById('provider-list');
   if (!box) return;
   try {
@@ -4384,6 +4522,7 @@ document.addEventListener('DOMContentLoaded', async function() {
   initTheme();
   renderNav();
   renderPage();
+  startNotifyWatch(); // 开通系统通知后，页面在后台也能收到 WAF/失败/掉线告警
 
   // 加载初始状态 + 版本同步
   syncVerBadge();
