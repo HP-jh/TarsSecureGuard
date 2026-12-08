@@ -286,3 +286,28 @@ func TestFrontendMobileNarrowLayout(t *testing.T) {
 		t.Error("窄屏单列写在双列之前，会被后者按顺序盖掉，390 下 hero 又变回两列")
 	}
 }
+
+// 列表行操作：手指左滑和鼠标 hover 必须共用同一层按钮，
+// 否则手机和电脑会各长一套 UI。顺带锁住「阻尼/回弹」的实现方式（跟手变量 + 弹簧过渡）。
+func TestFrontendRowSwipeActions(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`.list-row { position: relative; overflow: hidden; touch-action: pan-y; }`,
+		`.list-row.dragging .row-actions`,
+		`transform: translateX(var(--swipe-tx, 100%))`,
+		`.list-row:hover .row-actions, .list-row.open .row-actions, .list-row:focus-within .row-actions`,
+		`const ROW_SWIPE_TRIGGER = 80`,
+		`if (tx < 0) tx = tx * 0.25;`,
+		`window._copyModelName`,
+		`window._openModelDetail`,
+		`id="model-detail"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("行操作缺少 %q", want)
+		}
+	}
+	// 模型页必须是分组列表而不是表格：table 行没法做跟手的操作层
+	if !strings.Contains(html, `class="list-group"`) || !strings.Contains(html, `class="list-row swipe-row"`) {
+		t.Error("模型页没有改成带 swipe-row 的分组列表")
+	}
+}

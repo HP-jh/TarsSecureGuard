@@ -1875,6 +1875,65 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
   .nav-item, .btn, .tab { transition: none !important; }
   .btn:active, .nav-item:active, .tab:active { transform: none !important; }
 }
+
+/* === v5.5.55 列表行操作：触屏左滑、桌面 hover/focus 共用同一层按钮 ===
+   既不是给表格再加一列，也不是只在移动端做手势：行内容在 .list-main 里整体位移，
+   .row-actions 浮在行右缘不跟着走，所以鼠标和手指看到的是同一套操作。 */
+.list-group { border-radius: 18px; overflow: hidden; background: var(--c-card); }
+.list-head {
+  display: grid; grid-template-columns: minmax(0,1fr) 72px 78px; gap: 8px;
+  padding: 10px 16px; font-size: 11px; font-weight: 590; letter-spacing: .01em;
+  color: var(--c-text-muted); border-bottom: 0.5px solid var(--c-border);
+}
+.list-row { position: relative; overflow: hidden; touch-action: pan-y; }
+.list-row::after {
+  content: ''; position: absolute; left: 16px; right: 0; bottom: 0; height: 0.5px;
+  background: var(--c-border); pointer-events: none;
+}
+.list-row:last-child::after { display: none; }
+.list-main {
+  display: grid; grid-template-columns: minmax(0,1fr) 72px 78px; gap: 8px; align-items: center;
+  min-height: 52px; padding: 12px 16px;
+  transition: background-color .16s var(--t-ios);
+}
+.list-row:hover .list-main { background: var(--c-fill); }
+.list-row.open .list-main, .list-row:active .list-main { background: var(--c-fill); }
+.list-main .tag { justify-self: start; }
+.list-title { font-size: 14px; font-weight: 590; color: var(--c-text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-actions {
+  position: absolute; top: 0; right: 0; bottom: 0; z-index: 2;
+  display: flex; align-items: center; gap: 6px; padding: 0 12px 0 14px;
+  background: linear-gradient(90deg, transparent, var(--c-card) 18%);
+  opacity: 0; transform: translateX(100%); pointer-events: none;
+  transition: opacity .18s var(--t-ios), transform .34s var(--t-spring);
+}
+/* 桌面 hover / 键盘 focus / 触屏滑开，都是同一层按钮从右缘滑进来 */
+.list-row:hover .row-actions, .list-row.open .row-actions, .list-row:focus-within .row-actions { opacity: 1; transform: none; pointer-events: auto; }
+/* 手指拖拽时由 JS 写 --swipe-tx/--swipe-p，跟手且不做过渡；超拉的部分按 0.25 阻尼 */
+.list-row.dragging .row-actions { opacity: var(--swipe-p, 0); transform: translateX(var(--swipe-tx, 100%)); transition: none; pointer-events: auto; }
+.row-act {
+  border: 0; border-radius: 9px; padding: 7px 11px; font-size: 12px; font-weight: 590;
+  color: var(--c-text-primary); background: var(--c-fill-strong); cursor: pointer; white-space: nowrap;
+  transition: transform .18s var(--t-spring), background-color .16s var(--t-ios);
+}
+.row-act:hover { filter: brightness(1.15); }
+.row-act:active { transform: scale(.94); }
+.row-act-accent { color: #fff; background: var(--c-accent-blue, #0a84ff); }
+.row-act-accent:hover { background: #0a84ff; }
+.detail-list { display: flex; flex-direction: column; gap: 2px; }
+.detail-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 10px 2px; border-bottom: 0.5px solid var(--c-border);
+  font-size: 13px; color: var(--c-text-secondary);
+}
+.detail-row:last-child { border-bottom: 0; }
+.detail-row b { font-weight: 590; color: var(--c-text-primary); text-align: right; word-break: break-all; }
+@media (max-width: 620px) {
+  .list-head, .list-main { grid-template-columns: minmax(0,1fr) 58px 66px; padding-left: 14px; padding-right: 14px; }
+  .list-title { font-size: 13.5px; }
+  .row-actions { padding-right: 10px; }
+  .row-act { padding: 7px 10px; font-size: 11.5px; }
+}
 </style>
 </head>
 <body>
@@ -1923,6 +1982,19 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
       <li><span>聚焦搜索框</span><kbd>/</kbd></li>
     </ul>
     <div class="sheet-actions"><button class="btn btn-primary" onclick="closeShortcuts()">知道了</button></div>
+  </div>
+</div>
+
+<div id="model-detail" class="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="model-detail-title" hidden>
+  <div class="sheet-backdrop" data-sheet-close></div>
+  <div class="sheet" tabindex="-1">
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <div class="sheet-head">
+      <h3 id="model-detail-title">模型详情</h3>
+      <button type="button" class="sheet-x" aria-label="关闭" onclick="closeModelDetail()">✕</button>
+    </div>
+    <div class="sheet-copy" id="model-detail-body"></div>
+    <div class="sheet-actions"><button class="btn btn-primary" onclick="closeModelDetail()">关闭</button></div>
   </div>
 </div>
 
@@ -2894,16 +2966,155 @@ window._loadModels = async function() {
       el.innerHTML = '<div class="empty-state"><div class="empty-icon">🤖</div><p>暂无可用模型<br>请在设置中配置云端 API Key 或启动本地模型</p></div>';
       return;
     }
-    el.innerHTML = `<div class="table-wrap"><table>
-      <thead><tr><th>模型</th><th>类型</th><th>状态</th></tr></thead>
-      <tbody>${models.map(m => `<tr>
-        <td><b>${escHtml(m.name || m.id || '—')}</b></td>
-        <td><span class="tag ${m.type === 'local' ? 'tag-cyan' : 'tag-purple'}">${m.type || '—'}</span></td>
-        <td><span class="tag ${m.status === 'online' ? 'tag-green' : 'tag-yellow'}">${m.status === 'online' ? '运行中' : '待命'}</span></td>
-      </tr>`).join('')}</tbody>
-    </table></div>`;
+    window.__modelsCache = models;
+    // v5.5.55：这页改成 iOS 分组列表（不再是 table），因为行操作要整行横移而表格行做不到
+    el.innerHTML = `<div class="list-group">
+      <div class="list-head"><span>模型</span><span>类型</span><span>状态</span></div>
+      ${models.map(function(m, i) {
+        const name = m.name || m.id || '—';
+        return `<div class="list-row swipe-row" data-index="${i}" data-name="${escHtml(name)}">
+          <div class="list-main">
+            <span class="list-title" title="${escHtml(name)}">${escHtml(name)}</span>
+            <span class="tag ${m.type === 'local' ? 'tag-cyan' : 'tag-purple'}">${escHtml(m.type || '—')}</span>
+            <span class="tag ${m.status === 'online' ? 'tag-green' : 'tag-yellow'}">${m.status === 'online' ? '运行中' : '待命'}</span>
+          </div>
+          <div class="row-actions">
+            <button type="button" class="row-act" onclick="window._copyModelName(this)">复制</button>
+            <button type="button" class="row-act row-act-accent" onclick="window._openModelDetail(this)">详情</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
   } catch(e) { toast('加载模型失败: ' + e.message, 'error'); }
 };
+
+// ===================== 列表行操作：触屏左滑 / 桌面 hover 共用一层按钮 =====================
+// 手势只接管「横向为主」的位移，纵向留给页面滚动；松手按位移阈值吸附或回弹（CSS 弹簧曲线）。
+const ROW_SWIPE_TRIGGER = 80;
+let rowSwipe = null;
+
+function rowActionsWidth(row) {
+  const p = row && row.querySelector('.row-actions');
+  return p ? Math.round(p.getBoundingClientRect().width) : 0;
+}
+// 让按钮层跟手：tx 是面板相对右缘的位移，0 = 完全展开；超拉的部分按 0.25 阻尼
+function setRowReveal(row, pos) {
+  const w = rowActionsWidth(row) || 1;
+  let tx = w + pos;
+  if (tx < 0) tx = tx * 0.25;
+  const p = Math.max(0, Math.min(1, 1 - tx / w));
+  row.style.setProperty('--swipe-tx', tx.toFixed(1) + 'px');
+  row.style.setProperty('--swipe-p', p.toFixed(3));
+}
+function clearRowReveal(row) {
+  if (!row) return;
+  row.classList.remove('open', 'dragging');
+  row.style.removeProperty('--swipe-tx');
+  row.style.removeProperty('--swipe-p');
+}
+function closeSwipeRow(row) { clearRowReveal(row); }
+function closeAllSwipeRows(except) {
+  document.querySelectorAll('.list-row.open').forEach(function(r) { if (r !== except) closeSwipeRow(r); });
+}
+window.closeAllSwipeRows = closeAllSwipeRows;
+
+document.addEventListener('pointerdown', function(e) {
+  if (e.button > 0) return;
+  const row = e.target.closest ? e.target.closest('.swipe-row') : null;
+  if (!row) { closeAllSwipeRows(); return; }
+  if (e.target.closest('.row-actions')) return; // 按到按钮本身就别当拖动了
+  closeAllSwipeRows(row);
+  rowSwipe = {
+    row: row, id: e.pointerId, x0: e.clientX, y0: e.clientY,
+    base: row.classList.contains('open') ? -rowActionsWidth(row) : 0,
+    active: false, pos: 0
+  };
+}, { passive: true });
+
+document.addEventListener('pointermove', function(e) {
+  const s = rowSwipe;
+  if (!s || e.pointerId !== s.id) return;
+  const dx = e.clientX - s.x0, dy = e.clientY - s.y0;
+  if (!s.active) {
+    // 先横后竖：横向位移没超过 8px，或纵向更大，就当滚动/点击，不抢手势
+    if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) + 4) return;
+    s.active = true;
+    s.row.classList.add('dragging');
+    try { s.row.setPointerCapture(e.pointerId); } catch (_) {}
+  }
+  const max = rowActionsWidth(s.row) + 10;
+  let pos = s.base + dx;
+  if (pos > 0) pos = pos * 0.32;                          // 已经合上还继续右拉：阻尼
+  else if (pos < -max) pos = -max + (pos + max) * 0.28;    // 拉过按钮区还继续左拉：阻尼
+  s.pos = pos;
+  setRowReveal(s.row, pos);
+  e.preventDefault();
+}, { passive: false });
+
+document.addEventListener('pointerup', function(e) {
+  const s = rowSwipe;
+  if (!s || e.pointerId !== s.id) return;
+  rowSwipe = null;
+  if (!s.active) return; // 没拖动成功就交给 click
+  s.row.classList.remove('dragging');
+  const max = Math.max(64, rowActionsWidth(s.row));
+  const opened = s.pos <= -Math.min(ROW_SWIPE_TRIGGER, max * 0.45) || (e.clientX - s.x0) <= -56;
+  s.row.classList.toggle('open', opened);
+  clearRowReveal(s.row);
+  if (opened) s.row.classList.add('open');
+});
+document.addEventListener('pointercancel', function() {
+  const s = rowSwipe;
+  if (!s) return;
+  rowSwipe = null;
+  closeSwipeRow(s.row);
+});
+// 页面一滚就把开着的行收回去，免得按钮悬在半空
+document.addEventListener('scroll', function() {
+  if (!rowSwipe) closeAllSwipeRows();
+}, { passive: true, capture: true });
+
+function copyToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
+  return new Promise(function(resolve, reject) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy') ? resolve() : reject(new Error('execCommand copy 失败')); }
+    catch (err) { reject(err); }
+    document.body.removeChild(ta);
+  });
+}
+window._copyModelName = function(btn) {
+  const row = btn.closest('.list-row');
+  const name = row ? (row.dataset.name || '') : '';
+  closeAllSwipeRows();
+  copyToClipboard(name)
+    .then(function() { toast('已复制模型名：' + name, 'success'); })
+    .catch(function() { toast('复制失败，请手动选中文本', 'error'); });
+};
+window._openModelDetail = function(btn) {
+  const row = btn.closest('.list-row');
+  const i = row ? Number(row.dataset.index) : -1;
+  const m = (window.__modelsCache || [])[i];
+  const body = document.getElementById('model-detail-body');
+  const title = document.getElementById('model-detail-title');
+  if (!body || !m) return;
+  const name = m.name || m.id || '—';
+  if (title) title.textContent = name;
+  let rows = '';
+  Object.keys(m).forEach(function(k) {
+    let v = m[k];
+    if (v !== null && typeof v === 'object') { try { v = JSON.stringify(v); } catch (_) { v = '…'; } }
+    rows += '<div class="detail-row"><span>' + escHtml(k) + '</span><b>' + escHtml(String(v)) + '</b></div>';
+  });
+  body.innerHTML = '<div class="detail-list">' + rows + '</div>';
+  closeAllSwipeRows();
+  openSheet(document.getElementById('model-detail'));
+};
+function closeModelDetail() { closeSheet(document.getElementById('model-detail')); }
+window.closeModelDetail = closeModelDetail;
 
 // ===================== Page: Security Center =====================
 function renderSec360() {
