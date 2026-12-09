@@ -253,8 +253,16 @@ else
 fi
 
 # ---------- 14. 限速与拦截审计（放最后：突发会打满窗口，污染后续用例） ----------
-n429=$(seq 1 130 | xargs -P 20 -I{} curl -s -o /dev/null -m 5 -w '%{http_code}\n' -A "$UA" -H "X-API-Key: $KEY" "$BASE/api/stats" | grep -c '^429$')
-[[ "$n429" -gt 0 ]] && pass "130 并发 /api/stats：429 $n429 次（限速以 429 呈现）" || fail "130 并发 /api/stats：无 429"
+# 次数必须超过「单 IP 总量」配额，否则"无 429"是配额没打满，不是限速失效。
+# 旧写法固定 130 次：默认配额 240/分，130 打不穿，之前靠前面用例偶然消耗余额才通过——
+# 顺序一变就假失败。这里改为读实际配额再发（无配置段时用默认 240）。
+quota=$(sed -n 's/.*"perIpTotal": *\([0-9][0-9]*\).*/\1/p' "$APP/config.json" 2>/dev/null | head -1)
+[ -z "$quota" ] && quota=240
+# config 里 0 = "用默认"，不是"零配额"
+[ "$quota" = "0" ] && quota=240
+burst=$((quota + 20))
+n429=$(seq 1 "$burst" | xargs -P 20 -I{} curl -s -o /dev/null -m 5 -w '%{http_code}\n' -A "$UA" -H "X-API-Key: $KEY" "$BASE/api/stats" | grep -c '^429$')
+[[ "$n429" -gt 0 ]] && pass "$burst 并发 /api/stats（配额 $quota）：429 $n429 次（限速以 429 呈现）" || fail "$burst 并发 /api/stats（配额 $quota）：无 429"
 grep -q '"action":"WAF_BLOCK"' "$APP"/audit/audit-*.jsonl 2>/dev/null && pass 'WAF 拦截进入防篡改审计链（原始 JSONL 可见）' || fail 'WAF 拦截未进审计链'
 sleep 11  # 等限速窗口自然回滚，避免污染下一次运行
 

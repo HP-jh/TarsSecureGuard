@@ -455,6 +455,10 @@ func initTools() {
 			},
 		},
 	}
+	// v5.5.61：注册表变了必须让白名单缓存失效。此前只在 config 热重载时失效，
+	// 若任何代码在 initTools 之前查过一次（例如防护面板/测试），缓存会停在空表，
+	// 之后所有内置工具都会被当成"未登记"丢掉。测试顺序一换就能复现。
+	invalidateToolAllowCache()
 }
 
 func executeTool(name string, args map[string]interface{}) (interface{}, error) {

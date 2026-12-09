@@ -2248,6 +2248,7 @@ const NAV_SECTIONS = [
     { id: 'kb', icon: 'kb', label: '知识库' },
   ]},
   { title: '控制面', items: [
+    { id: 'defense', icon: 'security', label: '防护体系' },
     { id: 'policy', icon: 'policy', label: '策略' },
     { id: 'network', icon: 'network', label: '网络' },
   ]},
@@ -2322,6 +2323,7 @@ const PAGE_META = [
   { id: 'chat', label: 'AI 对话', crumb: '工作区 / 智能交互', group: '工作区', icon: 'chat' },
   { id: 'connect', label: '连接', crumb: '工作区 / 模型与工具', group: '工作区', icon: 'connect' },
   // 控制面
+  { id: 'defense', label: '防护体系', crumb: '控制面 / 五层分级', group: '控制面', icon: 'security' },
   { id: 'policy', label: '策略', crumb: '控制面 / 角色与配额', group: '控制面', icon: 'policy' },
   { id: 'network', label: '网络', crumb: '控制面 / 组网与调度', group: '控制面', icon: 'network' },
   // 安全
@@ -2369,6 +2371,7 @@ function renderPage() {
   const renderers = {
     dashboard: renderDashboard,
     connect: renderConnectHub,
+    defense: renderDefensePage,
     policy: renderPolicyHub,
     network: renderNetwork,
     security_hub: renderSecurityHub,
@@ -2412,6 +2415,7 @@ function renderPage() {
     logs: initLogs,
     waf: initWAF,
     settings: initSettings,
+    defense: initDefense,
     policy: initPolicy,
     meter: initMeter,
     fallback: initFallback,
@@ -2738,6 +2742,7 @@ function renderDashboard() {
     </section>
 
     <div id="health-tips"></div>
+    <div id="defense-strip"></div>
 
     <div class="stats-grid">
       <div class="stat-card" style="--stat-c1:#58a6ff;--stat-c2:#39c5cf;--stat-tint:rgba(88,166,255,.08)">
@@ -2813,6 +2818,7 @@ function renderDashboard() {
 }
 
 async function initDashboard() {
+  fillDefenseStrip();
   try {
     const [data, audit] = await Promise.all([API.get('/api/status'), fetchAudit()]);
     const s = data.stats || {};
@@ -5022,6 +5028,282 @@ function promptApiKey() {
 }
 
 
+// ===================== v5.5.61 防护体系：五层 =====================
+// 后端 /api/admin/defense/ladder 是唯一数据源：五层 × 33 个控制点的实时状态。
+// 这个页面只做两件事：把"哪层薄"一眼看出来、把"哪件关了"点名并给修复入口。
+// 刻意不做开关：改判定要走策略页/设置页，面板不提供"一键全开"——
+// 那会把"我知道风险我要松一点"的自由也一起关掉。
+const DEFENSE_STATE_META = {
+  always:  { label: '强制', color: 'var(--c-accent-green)' },
+  on:      { label: '生效', color: 'var(--c-accent-green)' },
+  observe: { label: '观察', color: 'var(--c-accent-yellow)' },
+  off:     { label: '未启用', color: 'var(--c-accent-red)' },
+};
+
+function defenseDot(state) {
+  const m = DEFENSE_STATE_META[state] || { color: 'var(--c-text-muted)' };
+  return '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:' + m.color + ';margin-right:8px;vertical-align:middle"></span>';
+}
+
+function defenseControlRow(c) {
+  const m = DEFENSE_STATE_META[c.state] || { label: c.state, color: 'var(--c-text-muted)' };
+  return '<div style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--c-border)">' +
+    '<div style="flex:1;min-width:0">' +
+      '<div class="text-sm" style="font-weight:600">' + defenseDot(c.state) + escHtml(c.name) + '</div>' +
+      '<div class="text-xs text-muted" style="margin:2px 0 0 16px">' + escHtml(c.does) + '</div>' +
+      '<div class="text-xs text-muted" style="margin:2px 0 0 16px;opacity:.7">开关 · ' + escHtml(c.switch) + '</div>' +
+    '</div>' +
+    '<div style="flex:0 0 38%;text-align:right">' +
+      '<span class="tag" style="color:' + m.color + ';border-color:' + m.color + '">' + escHtml(m.label) + '</span>' +
+      '<div class="text-xs text-muted" style="margin-top:4px;word-break:break-word">' + escHtml(c.detail) + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function defenseLayerCard(l) {
+  const pct = l.total ? Math.round(l.on / l.total * 100) : 0;
+  const thin = l.on === l.total ? 'var(--c-accent-green)' : (l.on >= l.total - 1 ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)');
+  return '<div class="card" style="margin-bottom:14px">' +
+    '<div class="card-header" style="align-items:flex-start">' +
+      '<div><div class="card-title"><span class="dot"></span>' + escHtml(l.id + ' ' + l.name) +
+        '<span class="text-xs text-muted" style="margin-left:8px;font-weight:400">' + escHtml(l.on + '/' + l.total) + '</span></div>' +
+        '<div class="text-xs text-muted" style="margin-top:4px">' + escHtml(l.goal) + '</div></div>' +
+      '<div style="flex:0 0 120px">' +
+        '<div style="height:4px;background:var(--c-border);border-radius:2px;overflow:hidden">' +
+          '<div style="height:100%;width:' + pct + '%;background:' + thin + '"></div></div>' +
+        '<div class="text-xs text-muted" style="margin-top:4px;text-align:right">观察 ' + l.observe + ' · 关 ' + l.off + '</div>' +
+      '</div>' +
+    '</div>' +
+    l.controls.map(defenseControlRow).join('') +
+  '</div>';
+}
+
+function defenseGapRow(g) {
+  const color = g.severity === 'critical' ? 'var(--c-accent-red)' : 'var(--c-accent-yellow)';
+  return '<div style="padding:12px 0;border-bottom:1px solid var(--c-border)">' +
+    '<div class="text-sm" style="font-weight:600;color:' + color + '">' +
+      (g.severity === 'critical' ? '严重 · ' : '注意 · ') + escHtml(g.layer) + ' ' + escHtml(g.name) + '</div>' +
+    '<div class="text-xs text-muted" style="margin-top:4px">现状：' + escHtml(g.say) + '</div>' +
+    '<div class="text-xs" style="margin-top:4px">怎么补：' + escHtml(g.fix) + '</div>' +
+  '</div>';
+}
+
+function renderDefensePage() {
+  return pageHeadCard('防护体系', '五层 · 只读面板',
+    '自下而上：请求还没进业务先筛（L1）→ 认人（L2）→ 管数据出入（L3）→ 管工具与模型动作（L4）→ 事后能证明（L5）。数字全部现读配置与运行时，不缓存。') +
+    '<div class="grid grid-4" id="defense-tiles" style="margin-bottom:14px">' +
+      '<div class="card"><div class="skeleton" style="height:58px"></div></div>'.repeat(4) + '</div>' +
+    '<div class="card" style="margin-bottom:14px;padding:10px 16px">' +
+      '<div class="text-xs text-muted">图例：' +
+        '<span style="margin-right:12px">' + defenseDot('always') + '强制（代码里没有关闭路径）</span>' +
+        '<span style="margin-right:12px">' + defenseDot('on') + '生效</span>' +
+        '<span style="margin-right:12px">' + defenseDot('observe') + '观察（记着但不处置）</span>' +
+        defenseDot('off') + '未启用' +
+      '</div>' +
+    '</div>' +
+    '<div id="defense-gaps"></div>' +
+    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>WAF 分档</div>' +
+      '<span class="text-xs text-muted" id="defense-profile-tag">读取中…</span></div>' +
+      '<p class="text-xs text-muted" style="margin:2px 0 10px">分档只决定"查多深"，不决定"查不查"。strict 全端点深度扫描、relaxed 只保 chat 与工具参数；切档会落 SEC_PROFILE_CHANGED 审计。</p>' +
+      '<div id="defense-profile"></div></div>' +
+    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>IP 信誉明细</div>' +
+      '<span class="text-xs text-muted" id="defense-iprep-tag">读取中…</span></div>' +
+      '<p class="text-xs text-muted" style="margin:2px 0 10px">分数来自 WAF 命中、扫描 404、蜜令牌回传；被误封时可以在这里解封（不影响审计记录）。</p>' +
+      '<div id="defense-iprep"></div></div>' +
+    '<div id="defense-layers"><div class="card"><div class="skeleton" style="height:180px"></div></div></div>';
+}
+
+async function initDefense() {
+  const tiles = document.getElementById('defense-tiles');
+  if (!tiles) return;
+  let d;
+  try {
+    d = await API.get('/api/admin/defense/ladder');
+  } catch (e) {
+    tiles.innerHTML = '<div class="card" style="grid-column:1/-1">' +
+      emptyRow('🛡️', '防护面板读不到：' + (e && e.message ? e.message : e), '这接口在 admin 档；确认当前身份是 global_admin') + '</div>';
+    const gaps = document.getElementById('defense-gaps');
+    if (gaps) gaps.innerHTML = '';
+    const layers = document.getElementById('defense-layers');
+    if (layers) layers.innerHTML = '';
+    return;
+  }
+  const c = d.counts || {};
+  const gapN = (c.critical || 0) + (c.warn || 0);
+  const gradeColor = d.grade === 'A' ? 'var(--c-accent-green)' : (d.grade === 'B' ? 'var(--c-accent-cyan)' : (d.grade === 'C' ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)'));
+  tiles.innerHTML =
+    metricTile('控制点', fmtInt(c.total), '五层合计') +
+    metricTile('生效', fmtInt(c.on), '含强制项') +
+    metricTile('缺口', fmtInt(gapN), '严重 ' + fmtInt(c.critical) + ' · 注意 ' + fmtInt(c.warn)) +
+    '<div class="card" style="padding:16px 18px"><div class="text-xs text-muted">评级</div>' +
+      '<div style="font-size:26px;font-weight:650;letter-spacing:-.02em;margin:4px 0 2px;color:' + gradeColor + '">' + escHtml(d.grade) + '</div>' +
+      '<div class="text-xs text-muted">最弱层 ' + escHtml(d.weakest || '—') + '</div></div>';
+
+  const gaps = d.gaps || [];
+  const gapsBox = document.getElementById('defense-gaps');
+  if (gapsBox) {
+    gapsBox.innerHTML = gaps.length
+      ? '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>缺口</div>' +
+        '<span class="text-xs text-muted">' + gaps.length + ' 条 · 按严重度排序</span></div>' +
+        gaps.map(defenseGapRow).join('') + '</div>'
+      : '<div class="card" style="margin-bottom:14px;padding:14px 16px"><div class="text-sm">' +
+        '<span style="color:var(--c-accent-green)">✓</span> 当前没有该开却关的项；可选未启用项（mTLS、租户等）不计入缺口。</div></div>';
+  }
+  const layers = d.layers || [];
+  document.getElementById('defense-layers').innerHTML = layers.map(defenseLayerCard).join('');
+  loadDefenseProfile();
+  loadDefenseIPRep();
+}
+
+// 钉扎基线与批准：fail-closed 必须留一条人工出路，否则一改定义就永久拒载
+async function loadMCPPins() {
+  const box = document.getElementById('mcp-pins');
+  if (!box) return;
+  let d;
+  try { d = await API.get('/api/admin/mcp/pins'); }
+  catch (e) { box.innerHTML = '<div class="text-xs text-muted">读不到钉扎基线：' + escHtml(e && e.message ? e.message : e) + '</div>'; return; }
+  const servers = d.servers || {};
+  const names = Object.keys(servers);
+  const tag = document.getElementById('mcp-pins-tag');
+  if (tag) tag.textContent = names.length ? names.length + ' 台已钉扎 · ' + (d.updatedAt || '—') : '尚无钉扎记录';
+  if (!names.length) {
+    box.innerHTML = '<div class="text-xs text-muted">还没有外部 MCP 被钉扎。接上第一台时，这里会列出它的工具指纹。</div>';
+    return;
+  }
+  box.innerHTML = names.map(function(name) {
+    const tools = servers[name] || [];
+    return '<div style="padding:10px 0;border-bottom:1px solid var(--c-border)">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px">' +
+        '<span class="text-sm" style="font-weight:600">' + escHtml(name) + ' <span class="text-xs text-muted" style="font-weight:400">' + tools.length + ' 个工具</span></span>' +
+        '<button class="btn btn-ghost btn-sm" data-pin-server="' + escHtml(name) + '">批准全部</button></div>' +
+      tools.map(function(t) {
+        return '<div class="text-xs text-muted" style="margin:4px 0 0 2px;display:flex;justify-content:space-between;gap:10px">' +
+          '<span>' + escHtml(t.tool) + '</span><code style="font-size:10px;opacity:.7">' + escHtml(String(t.pin || '').slice(0, 12)) + '</code></div>';
+      }).join('') +
+    '</div>';
+  }).join('');
+  box.querySelectorAll('[data-pin-server]').forEach(function(el) {
+    el.addEventListener('click', function() { approveMCPPin(el.getAttribute('data-pin-server')); });
+  });
+}
+
+async function approveMCPPin(server) {
+  const tag = document.getElementById('mcp-pins-tag');
+  try {
+    const r = await API.post('/api/admin/mcp/pins/approve', { server: server });
+    if (tag) tag.textContent = '已批准 ' + server + '（重新钉扎 ' + (r.pinned || 0) + ' 个工具）';
+    loadMCPPins();
+  } catch (e) {
+    if (tag) tag.textContent = '批准失败：' + (e && e.message ? e.message : e);
+  }
+}
+
+// 分档读写：走既有 /api/admin/security/profile，不新增后端开关
+function defenseProfileRow(name, sub, cur, onPick) {
+  const active = cur ? ' style="border-color:var(--c-accent-blue);color:var(--c-accent-blue)"' : '';
+  return '<div class="card" style="padding:10px 12px;cursor:pointer' + (cur ? ';border-color:var(--c-accent-blue)' : '') + '" data-profile="' + name + '">' +
+    '<div class="text-sm" style="font-weight:' + (cur ? '650' : '500') + '">' + escHtml(name) + '</div>' +
+    '<div class="text-xs text-muted" style="margin-top:2px">' + escHtml(sub) + '</div></div>';
+}
+
+async function loadDefenseProfile() {
+  const box = document.getElementById('defense-profile');
+  if (!box) return;
+  let d;
+  try { d = await API.get('/api/admin/security/profile'); }
+  catch (e) { box.innerHTML = '<div class="text-xs text-muted">读不到分档：' + escHtml(e && e.message ? e.message : e) + '</div>'; return; }
+  const cur = (d.profile || 'balanced');
+  document.getElementById('defense-profile-tag').textContent =
+    '当前 ' + cur + ' · mode ' + (d.mode || 'normal') +
+    ' · 确认 ' + (d.challenge ? '开' : '关') + ' · 影子 ' + (d.shadow ? '开' : '关');
+  box.innerHTML = '<div class="grid grid-3">' +
+    defenseProfileRow('balanced', '默认。与 v5.4 行为一致，只按路由类做既有深度', cur === 'balanced') +
+    defenseProfileRow('strict', '所有端点全文深度扫描。误报会变多，但覆盖最全', cur === 'strict') +
+    defenseProfileRow('relaxed', 'chat 与工具仍扫，其余只扫参数值。不关任何一层', cur === 'relaxed') +
+  '</div>';
+  box.querySelectorAll('[data-profile]').forEach(function(el) {
+    el.addEventListener('click', function() { applyDefenseProfile(el.getAttribute('data-profile')); });
+  });
+}
+
+async function applyDefenseProfile(profile) {
+  const tag = document.getElementById('defense-profile-tag');
+  try {
+    await API.post('/api/admin/security/profile', { profile: profile });
+    if (tag) tag.textContent = '已切到 ' + profile + '（已写审计）';
+    loadDefenseProfile();
+    // 顶部的 WAF 控制点 detail 会跟着变，一并刷新
+    initDefense();
+  } catch (e) {
+    if (tag) tag.textContent = '切换失败：' + (e && e.message ? e.message : e);
+  }
+}
+
+// IP 信誉：读分值表，解封按钮走 /api/admin/iprep/unban
+async function loadDefenseIPRep() {
+  const box = document.getElementById('defense-iprep');
+  if (!box) return;
+  let d;
+  try { d = await API.get('/api/admin/iprep/status'); }
+  catch (e) { box.innerHTML = '<div class="text-xs text-muted">读不到信誉表：' + escHtml(e && e.message ? e.message : e) + '</div>'; return; }
+  const scores = d.scores || {};
+  const ips = Object.keys(scores);
+  const tag = document.getElementById('defense-iprep-tag');
+  if (tag) tag.textContent = (d.enabled ? '已启用' : '已关闭') + ' · ' + ips.length + ' 个 IP 有记录';
+  if (!ips.length) {
+    box.innerHTML = '<div class="text-xs text-muted">暂无记录（还没有 IP 被扣过分）。白名单 ' + ((d.whitelist || []).length) + ' 条。</div>';
+    return;
+  }
+  box.innerHTML = ips.sort(function(a, b) { return scores[b] - scores[a]; }).slice(0, 12).map(function(ip) {
+    const v = Number(scores[ip]);
+    const color = v >= 60 ? 'var(--c-accent-red)' : (v >= 30 ? 'var(--c-accent-yellow)' : 'var(--c-text-muted)');
+    return '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--c-border)">' +
+      '<span class="text-sm" style="font-family:var(--font-mono)">' + escHtml(ip) + '</span>' +
+      '<span style="display:flex;align-items:center;gap:10px">' +
+        '<span class="text-sm" style="color:' + color + ';font-weight:600">' + v.toFixed(0) + ' 分</span>' +
+        '<button class="btn btn-ghost btn-sm" data-unban="' + escHtml(ip) + '">解封</button></span></div>';
+  }).join('');
+  box.querySelectorAll('[data-unban]').forEach(function(el) {
+    el.addEventListener('click', function() { unbanIP(el.getAttribute('data-unban')); });
+  });
+}
+
+async function unbanIP(ip) {
+  const tag = document.getElementById('defense-iprep-tag');
+  try {
+    await API.post('/api/admin/iprep/unban', { ip: ip });
+    if (tag) tag.textContent = '已解封 ' + ip;
+    loadDefenseIPRep();
+  } catch (e) {
+    if (tag) tag.textContent = '解封失败：' + (e && e.message ? e.message : e);
+  }
+}
+
+// 总览页的薄摘要：只回答"最弱那层是谁"，详情点进防护体系页
+async function fillDefenseStrip() {
+  const box = document.getElementById('defense-strip');
+  if (!box) return;
+  try {
+    const d = await API.get('/api/admin/defense/ladder');
+    const c = d.counts || {};
+    const gapN = (c.critical || 0) + (c.warn || 0);
+    const weak = (d.layers || []).filter(function(l) { return l.id === d.weakest; })[0];
+    const color = gapN === 0 ? 'var(--c-accent-green)' : (c.critical ? 'var(--c-accent-red)' : 'var(--c-accent-yellow)');
+    box.innerHTML = '<div class="card" style="margin-bottom:14px;padding:14px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">' +
+      '<span class="text-sm" style="font-weight:600;color:' + color + '">防护五层 ' + escHtml(d.grade) + '</span>' +
+      (d.layers || []).map(function(l) {
+        return '<span class="text-xs text-muted">' + escHtml(l.id) + ' <b style="color:var(--c-text)">' + l.on + '/' + l.total + '</b></span>';
+      }).join('') +
+      '<span class="text-xs text-muted" style="margin-left:auto">' +
+        (gapN ? '缺口 ' + gapN + ' 条' + (weak ? ' · 最弱 ' + escHtml(weak.id + ' ' + weak.name) : '') : '没有该开却关的项') +
+      '</span>' +
+      '<button class="btn btn-ghost btn-sm" onclick="window._nav(\'defense\')">查看五层</button>' +
+    '</div>';
+  } catch (e) {
+    box.innerHTML = '';
+  }
+}
+
 // ===================== v5.5.60 数据接入层：通用小件 =====================
 // 说明：v5.0 视觉重构时把 7 个页面留成了 renderPlaceholder()，但后端接口一直在跑。
 // 这里只做"把已有数据摆出来"，不新增后端能力、不改判定。
@@ -5217,8 +5499,12 @@ function renderMCPPage() {
     '每个包是一个独立适配器（一平台一仓库），下载后才出现在工具列表。装和启用分开，装完不启用不会自己跑。') +
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>市场包</div>' +
     '<span class="text-xs text-muted" id="mcp-tag">读取中…</span></div><div id="mcp-body"></div></div>' +
-    '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>社区源</div>' +
-    '<span class="text-xs text-muted" id="mcp-src-tag">—</span></div><div id="mcp-sources"></div></div>';
+    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>社区源</div>' +
+    '<span class="text-xs text-muted" id="mcp-src-tag">—</span></div><div id="mcp-sources"></div></div>' +
+    '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>工具钉扎</div>' +
+    '<span class="text-xs text-muted" id="mcp-pins-tag">—</span></div>' +
+    '<p class="text-xs text-muted" style="margin:2px 0 10px">外部 MCP 的工具定义按指纹钉扎：新增或改动即下线待审，不会悄悄换实现。批准是把新定义重新记进基线——先看清再点。</p>' +
+    '<div id="mcp-pins"></div></div>';
 }
 async function initSearch() {
   const q = document.getElementById('search-q');
@@ -5256,6 +5542,7 @@ async function initMCP() {
       '<div class="text-xs text-muted">' + escHtml(x.repo || '') + ' · 工具 ' + (x.tools || []).length + ' 个</div></div>' +
       '<div style="white-space:nowrap;display:flex;gap:6px">' + acts.join('') + '</div></div>';
   }).join('') || emptyRow('📦', '市场还没有包', '检查 config 里的 marketplace 源');
+  loadMCPPins();
   document.getElementById('mcp-src-tag').textContent = srcs.length + ' 个源';
   document.getElementById('mcp-sources').innerHTML = (srcs || []).map(function(s) {
     return '<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--c-border)">' +

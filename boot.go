@@ -92,6 +92,8 @@ func runGateway() {
 	initStability()
 	syslogInit()
 	initSelfProtect()
+	// v5.5.61：防护五层启动打点（一行日志 + critical 缺口落审计；只读，不阻塞）
+	initDefenseLadder()
 	initAVCompat()
 	syslogWrapStartup()
 	logMsg(fmt.Sprintf("TarsSecureGuard v%s starting...", version))

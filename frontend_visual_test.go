@@ -402,7 +402,7 @@ func TestFrontendPermTierCard(t *testing.T) {
 	}
 }
 
-// v5.5.60：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
+// v5.5.61：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
 func TestFrontendDataPagesWired(t *testing.T) {
 	html := frontendIndex(t)
 
@@ -506,5 +506,42 @@ func TestFrontendNoDeadOnclickTargets(t *testing.T) {
 		if !strings.Contains(html, want) {
 			t.Errorf("onclick 目标没有挂到 window：%q", want)
 		}
+	}
+}
+
+// TestFrontendDefenseLadderWired —— v5.5.61：防护五层页必须接真接口，且不能退化成静态清单
+//
+// 这一页的价值全在"现读"：一旦有人把数据写死成常量、或者只画不读接口，
+// 面板就会显示一份永远 A 级的假象。所以断言三件事：
+//  1. 页面注册、渲染、初始化都在；
+//  2. 初始化真的请求 /api/admin/defense/ladder，五层与缺口都有渲染路径；
+//  3. 调档/解封/钉扎批准三个写动作走既有接口，且没有新增原生弹窗。
+func TestFrontendDefenseLadderWired(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		"defense: renderDefensePage,",
+		"defense: initDefense,",
+		"function renderDefensePage()",
+		"async function initDefense()",
+		"API.get('/api/admin/defense/ladder')",
+		"defenseLayerCard",
+		"defenseGapRow",
+		"{ id: 'defense', label: '防护体系'",
+		// 三个写动作必须走既有接口，不许自己造端点
+		"API.post('/api/admin/security/profile'",
+		"API.post('/api/admin/iprep/unban'",
+		"API.post('/api/admin/mcp/pins/approve'",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("防护体系页缺少 %q", want)
+		}
+	}
+	// 缺口为 0 时不能画成空白：必须给一句"没有该开却关的项"
+	if !strings.Contains(html, "当前没有该开却关的项") {
+		t.Error("缺口为空时缺少解释文案，会被误读成没加载出来")
+	}
+	// 总览页要有入口摘要，否则这一层又变成"藏在二级页里"
+	if !strings.Contains(html, "fillDefenseStrip()") {
+		t.Error("总览页没有挂防护五层摘要")
 	}
 }

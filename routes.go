@@ -135,9 +135,10 @@ func registerAdminOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/ext/", moduleRoute("sidecarHub", handleSidecarProxy))                                 // v3.0.1：外置模块反向代理（过网关 WAF/RBAC/审计）
 	mux.HandleFunc("/api/admin/iprep/status", handleIPRepStatus)
 	mux.HandleFunc("/api/admin/iprep/unban", handleIPRepUnban)
-	mux.HandleFunc("/api/admin/router/status", handleRouterStatus) // v3.0.0 C 线：路由决策透明化
-	mux.HandleFunc("/api/admin/scoreboard", handleScoreBoard)      // v3.0.0 C 线：模型评分榜
-	mux.HandleFunc("/api/admin/guard/status", handleGuardStatus)   // v3.0.0 A 线：资源守护器面板数据
+	mux.HandleFunc("/api/admin/router/status", handleRouterStatus)   // v3.0.0 C 线：路由决策透明化
+	mux.HandleFunc("/api/admin/scoreboard", handleScoreBoard)        // v3.0.0 C 线：模型评分榜
+	mux.HandleFunc("/api/admin/guard/status", handleGuardStatus)     // v3.0.0 A 线：资源守护器面板数据
+	mux.HandleFunc("/api/admin/defense/ladder", handleDefenseLadder) // v5.5.61：防护五层面板（只读）
 	mux.HandleFunc("/api/admin/semantic/status", handleSemanticStatus)
 	mux.HandleFunc("/api/admin/v32/auto-discovery/scan", moduleRoute("autoDiscovery", handleDiscoveryScan))
 	mux.HandleFunc("/api/admin/v32/auto-discovery/results", moduleRoute("autoDiscovery", handleDiscoveryResults))

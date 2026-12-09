@@ -8,6 +8,31 @@
 
 ## [Unreleased]
 
+## [v5.5.61] - 2026-12-09
+
+### Added
+- **五层防护体系**（`defense_ladder.go`）：把散在 20 多个开关、26 个文件里的防护件按 L1 边界 / L2 身份 / L3 数据 / L4 执行 / L5 审计登记成 **33 个控制点**，每个写清"拦什么 / 开关在哪 / 关掉失去什么"。状态全部现读配置与运行时，不缓存、不写死。
+- **`GET /api/admin/defense/ladder`**：按层分组返回 count/controls/gaps/grade，缺口只收 `off + 非 info`，避免可选项（mTLS、租户）把真问题淹掉。评级 A/B/C/D 由 critical/warn 数决定。
+- **启动打点**：每次启动打一行 `[DEFENSE] 五层 … 缺口 n（critical m）评级 X`，critical 缺口落 `DEFENSE_GAP` 审计——不需要进 UI 也能在日志里看到哪层薄。
+- **前端「防护体系」页**：五层手风琴 + 状态点图例 + 缺口卡（现状与修复建议）+ 三张操作卡：WAF 分档（balanced/strict/relaxed，走既有 `/api/admin/security/profile`，落 SEC_PROFILE_CHANGED 审计）、IP 信誉明细与解封（`iprep/status` + `iprep/unban`）、MCP 工具钉扎与批准（`mcp/pins` + `pins/approve`）。
+- **总览页防护摘要条**：`A · L1 6/8 L2 4/6 …` 一行，最弱层点名，点进五层页。
+
+### Fixed
+- **工具白名单缓存会在注册前定格成空表**：`initTools()` 注册完工具后不失效缓存，只有当 config 热重载时才失效。任何在注册前查过一次注册表的代码（防护面板、测试）都会让缓存停在空 map，之后 `filterRequestedTools` 把所有内置工具当成"未登记"丢掉——`TestToolAllowlistBuiltinKept` 在整包跑时失败、单独跑却通过，就是顺序依赖复现。现在 `initTools()` 末尾强制 `invalidateToolAllowCache()`。
+- **MCP 钉扎 fail-closed 没有人工出路**：接口 `/api/admin/mcp/pins/approve` 一直存在，但界面上没有入口——工具定义一变就被拒载，用户只能改代码/查文档。现在 MCP 页底部有「工具钉扎」卡，列出每台服务器的指纹并支持按服务器批准。
+- **IP 被误封只能等**：`/api/admin/iprep/unban` 有实现无入口，现在防护页可看分数并解封。
+- **WAF 分档只能改配置文件**：`security.profile` 原本要重启生效，现在在防护页三档直接切（接口本来就支持热改）。
+
+### Docs
+- `docs/DEFAULT_SECURE_MATRIX.md` 新增「五层归位」：21 个默认保护项映射到 L1-L5，并说明层与权限三档是正交关系（三档管后果轻重，五层管要过几道关）。
+
+### Tests
+- `defense_ladder_test.go` 5 条：控制点不少于 30 且 ID 不重复、状态四值合法、层不少于 4 件、面板计数与明细逐条一致、缺口只来自 off+非 info、评级与 critical/warn 自洽、GET 200 / POST 405。
+- `TestFrontendDefenseLadderWired`：页面必须注册、必须请求真接口、三个写动作必须走既有端点、缺口为空要有解释文案、总览必须挂摘要。
+
+### 范围说明
+本次改动为**只读面板 + 既有写接口的 UI 出口**，没有改任何判定路径：WAF/RBAC/限流/审计的决策代码零改动。新增代码约 1.1k 行，占非测试代码（59.9k 行）约 1.8%，远低于 25% 上限。
+
 ## [v5.5.60] - 2026-12-09
 
 ### Fixed
