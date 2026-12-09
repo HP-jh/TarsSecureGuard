@@ -42,6 +42,7 @@ const (
 var (
 	permTierMu         sync.Mutex
 	permTierGrants     = map[string]time.Time{} // user|tool -> 到期时间
+	permTierRecent     []string                 // 最近被挡/本会被挡的工具名（最多 5）
 	permTierWouldBlock int64                    // 观察期"本会被拦"次数（原子）
 	permTierDenyCount  int64
 	permTierObserveCut bool // 观察期是否已到期切 auto（只审计一次）
@@ -275,6 +276,7 @@ func permTierGate(id Identity, name string, args map[string]interface{}) error {
 
 	if mode == "observe" {
 		atomic.AddInt64(&permTierWouldBlock, 1)
+		noteTierBlocked(name)
 		auditLogT("TIER_WOULD_BLOCK", id.Tenant, "", id.Name,
 			fmt.Sprintf("tool=%s req=%s grant=%s rule=%s mode=observe", name, req.Tier, grant, req.Code))
 		return nil // 观察期只记不拦
@@ -283,6 +285,7 @@ func permTierGate(id Identity, name string, args map[string]interface{}) error {
 	// L3 的两种口径：默认直接拒；l3=confirm 时允许一次确认后放行。
 	if req.Tier == policy.TierAdmin && grant < policy.TierAdmin && permTierSnapshot().L3 != "confirm" {
 		atomic.AddInt64(&permTierDenyCount, 1)
+		noteTierBlocked(name)
 		auditLogT("TIER_DENY", id.Tenant, "", id.Name,
 			fmt.Sprintf("tool=%s req=%s grant=%s rule=%s l3=deny", name, req.Tier, grant, req.Code))
 		recordGuardEvent("tier", "deny", name, id.Name, why, "")
@@ -322,9 +325,74 @@ func permTierGate(id Identity, name string, args map[string]interface{}) error {
 	return &gkConfirmationRequired{Tool: name, Reason: why, Token: tok, ExpiresAt: exp}
 }
 
+// noteTierBlocked 记下最近被挡（或本会被挡）的工具名，供提示卡直接点名。
+// 只留 5 条、去重，避免把整张卡撑爆。
+func noteTierBlocked(name string) {
+	permTierMu.Lock()
+	defer permTierMu.Unlock()
+	for _, x := range permTierRecent {
+		if x == name {
+			return
+		}
+	}
+	permTierRecent = append(permTierRecent, name)
+	if len(permTierRecent) > 5 {
+		permTierRecent = permTierRecent[len(permTierRecent)-5:]
+	}
+}
+
+// permTierRisks 从真实配置里扫"根过宽 / 能连外网"两类风险，给提示卡用。
+// 这类问题不是运行故障，是配置面风险：一句话说清改哪个字段。
+func permTierRisks() []map[string]interface{} {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	var out []map[string]interface{}
+	for _, s := range cfg.MCP.ExternalServers {
+		if !s.Enabled {
+			continue
+		}
+		hay := strings.ToLower(s.Name + " " + s.Command + " " + strings.Join(s.Args, " "))
+		// 根过宽：某个根就是整块盘（D:\ 或 /）
+		for _, a := range s.Args[1:] {
+			t := strings.TrimRight(strings.TrimSpace(a), `\/`)
+			if len(t) == 2 && t[1] == ':' {
+				out = append(out, map[string]interface{}{
+					"level": "red", "id": "mcp-root-wide-" + s.Name,
+					"title":  "MCP 服务器 " + s.Name + " 的根是整块盘",
+					"detail": "它在 " + a + " 上有完整读写权，删一个目录不可逆。",
+					"fix":    "把 mcp.externalServers 里 " + s.Name + " 的根收到具体项目目录",
+				})
+				break
+			}
+			if a == "/" {
+				out = append(out, map[string]interface{}{
+					"level": "red", "id": "mcp-root-wide-" + s.Name,
+					"title":  "MCP 服务器 " + s.Name + " 的根是整个文件系统",
+					"detail": "根为 /，任意路径都在范围内，等于把主机文件面交给模型。",
+					"fix":    "改成具体目录，不要用 /",
+				})
+				break
+			}
+		}
+		// 能连外网：fetch / http 类服务器
+		if strings.Contains(hay, "fetch") || strings.Contains(hay, "http-server") {
+			out = append(out, map[string]interface{}{
+				"level": "orange", "id": "mcp-open-world-" + s.Name,
+				"title":  "MCP 服务器 " + s.Name + " 能抓任意 URL",
+				"detail": "公网抓取已按 L1 放行，内网/回环会被抬到 L3 拦下；域名白名单还没接。",
+				"fix":    "不需要改；若要从紧，可在 config 里只保留需要的服务器",
+			})
+		}
+	}
+	return out
+}
+
 // permTierStats 供 /api/status 与首屏提示卡使用。
 func permTierStats() map[string]interface{} {
 	c := permTierSnapshot()
+	permTierMu.Lock()
+	recent := append([]string(nil), permTierRecent...)
+	permTierMu.Unlock()
 	return map[string]interface{}{
 		"mode":          permTierMode(),
 		"l3":            c.L3,
@@ -332,5 +400,7 @@ func permTierStats() map[string]interface{} {
 		"denied":        atomic.LoadInt64(&permTierDenyCount),
 		"observeWindow": int(permTierObserveWindow.Hours() / 24),
 		"observeSince":  c.ObservedAt,
+		"recent":        recent,
+		"risks":         permTierRisks(),
 	}
 }

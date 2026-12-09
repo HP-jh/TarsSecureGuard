@@ -63,6 +63,9 @@ var configPathAllowSet = map[string]bool{
 	"direct.transport": true, "direct.grpcSidecar.address": true,
 	// v3.0.1：Tier 1 开关与缓存 TTL（[TIER1_TOGGLE]；关闭仅降级硬件评估精度）
 	"tier1.enabled": true, "tier1.cacheTtlSeconds": true,
+	// v5.5.59：权限档的两项口径。这是"用户自己定 L3"的入口：
+	// l3 = deny（默认直接拒）/ confirm（每次确认后放行一次）；mode = observe / auto / off。
+	"permTier.l3": true, "permTier.mode": true,
 }
 
 func isConfigPathAllowed(path string) bool {

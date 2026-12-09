@@ -368,3 +368,36 @@ func TestFrontendHealthTipsAreEvidenceBased(t *testing.T) {
 		t.Error("冲突提示不允许硬编码，必须由接口里的 detectedAVs 推导")
 	}
 }
+
+// TestFrontendPermTierCard v5.5.59：策略页权限卡与首屏提示必须来自真实字段，
+// 且「管」档口径必须能由用户自己选（deny / confirm 两个值都在）。
+func TestFrontendPermTierCard(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`id="policy-perm"`,
+		`function renderPermCard`,
+		`function setPermL3`,
+		`API.get('/api/status')`,
+		`d.permTier`,
+		`d.adminScopes`,
+		`adminScopes`,
+		`「管」档口径`,
+		`value="deny"`,
+		`value="confirm"`,
+		`policy: initPolicy`,
+		`perm-observe`,
+		`perm-deny`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("权限卡缺少 %q", want)
+		}
+	}
+	// 默认必须是"直接拒"，不能被悄悄改成 confirm
+	if !strings.Contains(html, `pt.l3 === 'deny' ? ' selected'`) {
+		t.Error("L3 默认选中项必须是 deny")
+	}
+	// 不允许把档位写成固定三条假数据却没接状态接口
+	if !strings.Contains(html, `pt.wouldBlock`) || !strings.Contains(html, `pt.denied`) {
+		t.Error("计数必须读真实字段 wouldBlock/denied")
+	}
+}

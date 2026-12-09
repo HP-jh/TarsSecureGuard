@@ -2408,6 +2408,7 @@ function renderPage() {
     logs: initLogs,
     waf: initWAF,
     settings: initSettings,
+    policy: initPolicy,
   };
   if (inits[page]) setTimeout(inits[page], 50);
 }
@@ -3185,6 +3186,37 @@ function buildHealthTips(d, audit, av) {
       action: { type: 'nav', label: '去设置', value: 'settings' }
     });
   }
+
+  // 8) 权限档：观察期"本会被拦" / 生效后"已拦" / MCP 根过宽
+  const pt = (d && d.permTier) || {};
+  const ptRecent = pt.recent || [];
+  if (pt.mode === 'observe' && (pt.wouldBlock || 0) > 0) {
+    tips.push({
+      id: 'perm-observe', level: 'mid', icon: 'shield',
+      title: '权限观察期：已记录 ' + pt.wouldBlock + ' 次本会被拦的调用',
+      desc: '模型或外部工具请求了后果较重的动作（' + (ptRecent.length ? ptRecent.join('、') : '如删除文件、执行命令') + '）。现在只记录不拦截，观察期满自动生效。',
+      todo: '需要做：确认这些动作是你要的，不想要就在策略页收掉对应工具',
+      action: { type: 'nav', label: '去策略页', value: 'policy' }
+    });
+  }
+  if (pt.mode !== 'observe' && (pt.denied || 0) > 0) {
+    tips.push({
+      id: 'perm-deny', level: 'mid', icon: 'shield',
+      title: '已拦下 ' + pt.denied + ' 次越档调用',
+      desc: '被拦的是「管」档动作（删除、执行、外发、改安全配置）。不是报错，是权限不够；本人需要就升级身份或在策略页放开。',
+      todo: '需要做：核对是不是本人操作',
+      action: { type: 'nav', label: '看策略', value: 'policy' }
+    });
+  }
+  (pt.risks || []).slice(0, 2).forEach(function(r) {
+    tips.push({
+      id: r.id || 'perm-risk', level: (r.level === 'red' ? 'high' : 'mid'), icon: 'shield',
+      title: r.title || 'MCP 服务器配置过宽',
+      desc: r.detail || '',
+      todo: '需要做：' + (r.fix || '检查 mcp.externalServers 的根路径'),
+      action: { type: 'nav', label: '看策略', value: 'policy' }
+    });
+  });
 
   const order = { high: 0, mid: 1, low: 2 };
   tips.sort(function(a, b) { return order[a.level] - order[b.level]; });
@@ -3977,6 +4009,11 @@ function renderPolicyHub() {
         <span class="text-xs text-muted">角色、配额与容灾口径</span></div>
       <p class="text-sm text-muted">策略是控制面的“规则层”：先定角色与预算，再定回退；所有判定都应可审计。</p>
     </div>
+    <div class="card" style="margin-bottom:14px" id="policy-perm">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>权限分档</div>
+        <span class="tag tag-blue" id="perm-mode-tag">读取中…</span></div>
+      <div id="perm-body"><p class="text-sm text-muted">正在读取真实计数…</p></div>
+    </div>
     <div class="hub-grid">
       ${hubCard('persona', 'policy', '职业与角色', '按职业约束模型能力、上下文与并发。', '已实现')}
       ${hubCard('governance', 'policy', '配额与治理', '租户/用户/组三层日配额与共享状态。', '规划中 · v5.5')}
@@ -3984,6 +4021,93 @@ function renderPolicyHub() {
       ${hubCard('fallback', 'policy', '回退策略', 'Provider 熔断、降级与重试顺序。', '规划中 · v5.5')}
     </div>`;
 }
+
+// v5.5.59：权限分档卡。只读真实计数，唯一可写的是「管」档口径（用户自己定）。
+function permDaysLeft(pt) {
+  if (!pt || !pt.observeSince) return (pt && pt.observeWindow) || 7;
+  const t = Date.parse(pt.observeSince);
+  if (!isFinite(t)) return (pt && pt.observeWindow) || 7;
+  const left = ((pt && pt.observeWindow) || 7) - Math.floor((Date.now() - t) / 86400000);
+  return Math.max(0, left);
+}
+
+function permTierBodyHtml(pt, scopes) {
+  pt = pt || {}; scopes = scopes || [];
+  const rows = [
+    { k: 'L1', n: '看', what: '只读、查询、纯计算', how: '直接放行，不打扰' },
+    { k: 'L2', n: '动', what: '写入、启停、可回滚', how: '首次一次确认，30 分钟免问' },
+    { k: 'L3', n: '管', what: '删除、执行、外发、改安全配置', how: '默认拒绝，需显式解锁' },
+  ];
+  let h = '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">' +
+    rows.map(function(r) {
+      return '<div style="border:1px solid var(--line,#e5e5ea);border-radius:10px;padding:10px">' +
+        '<div><b>' + r.n + '</b> <span class="text-xs text-muted">' + r.k + '</span></div>' +
+        '<div class="text-sm">' + r.what + '</div>' +
+        '<div class="text-xs text-muted">' + r.how + '</div></div>';
+    }).join('') + '</div>';
+  const isObserve = (pt.mode || 'observe') === 'observe';
+  h += '<p class="text-sm" style="margin-top:10px">' + (isObserve ? '观察期' : '生效中') +
+    '：本会被拦 <b>' + (pt.wouldBlock || 0) + '</b> 次，已拦 <b>' + (pt.denied || 0) + '</b> 次。' +
+    ((pt.recent && pt.recent.length) ? '最近：' + escHtml(pt.recent.join('、')) + '。' : '') + '</p>';
+  h += '<p class="text-sm text-muted">「管」档口径：' +
+    '<select onchange="window._permL3(this.value)" style="margin-left:6px;min-width:190px">' +
+    '<option value="deny"' + (pt.l3 === 'deny' ? ' selected' : '') + '>直接拒绝（推荐）</option>' +
+    '<option value="confirm"' + (pt.l3 === 'confirm' ? ' selected' : '') + '>每次确认后放行</option>' +
+    '</select><span id="perm-saved" class="text-xs" style="margin-left:8px;opacity:0;transition:opacity .2s"></span></p>';
+  (pt.risks || []).slice(0, 2).forEach(function(r) {
+    h += '<p class="text-sm" style="color:#c0392b">• ' + escHtml(r.title || 'MCP 配置过宽') +
+      '：' + escHtml(r.detail || '') + '<br><span class="text-muted">需要做：' +
+      escHtml(r.fix || '检查 mcp.externalServers 根路径') + '</span></p>';
+  });
+  if (scopes.length) {
+    h += '<p class="text-sm text-muted">管理面 9 个子面：' + scopes.map(function(x) {
+      return escHtml((x.label || x.sub) + ' ' + x.tier);
+    }).join(' · ') + '</p>';
+  }
+  return h;
+}
+
+async function renderPermCard() {
+  const box = document.getElementById('perm-body');
+  if (!box) return;
+  try {
+    const d = await API.get('/api/status');
+    const pt = d.permTier || {};
+    box.innerHTML = permTierBodyHtml(pt, d.adminScopes || []);
+    const tag = document.getElementById('perm-mode-tag');
+    if (tag) {
+      const mode = pt.mode || 'observe';
+      tag.textContent = mode === 'observe'
+        ? ('观察期 · 剩 ' + permDaysLeft(pt) + ' 天')
+        : (mode === 'auto' ? '已生效' : '已关闭');
+    }
+  } catch (e) {
+    box.innerHTML = '<p class="text-sm text-muted">读取失败：' +
+      escHtml(String(e && e.message ? e.message : e)) + '</p>';
+  }
+}
+
+function initPolicy() { renderPermCard(); }
+
+/** 保存「管」档口径；失败不弹窗，就地提示（headless/窄屏都安全） */
+async function setPermL3(v) {
+  const el = function() { return document.getElementById('perm-saved'); };
+  try {
+    await API.post('/api/admin/config', { 'permTier.l3': v });
+    await renderPermCard();
+    const s = el();
+    if (s) {
+      s.textContent = '已保存：' + (v === 'deny' ? '直接拒绝' : '每次确认');
+      s.style.opacity = '1';
+      setTimeout(function() { s.style.opacity = '0'; }, 2200);
+    }
+  } catch (e) {
+    const msg = '保存失败：' + (e && e.message ? e.message : e);
+    const s = el();
+    if (s) s.textContent = msg; else console.error(msg);
+  }
+}
+window._permL3 = setPermL3;
 
 function renderNetwork() {
   return `

@@ -28,6 +28,16 @@ func httpPolicyEngine() *policy.Engine {
 				return &policy.Decision{Verdict: policy.Deny, Code: policy.CodeRoleDenied, Reason: "缺少身份"}
 			}
 			okRole, reason := rbacCheck(id, in.Method, in.Path)
+			// v5.5.59：管理面细分只做标注，不改判定。只在"写方法"或"被拒"时记一条
+			// ADMIN_SCOPE，避免 5 秒轮询的读请求把审计刷满。
+			if sc := routeSubClassFor(in.Method, in.Path); sc.Sub != "" && (isWriteMethod(in.Method) || !okRole) {
+				verdict := "allow"
+				if !okRole {
+					verdict = "deny"
+				}
+				auditLogT("ADMIN_SCOPE", id.Tenant, "", id.Name,
+					fmt.Sprintf("sub=%s tier=%s verdict=%s %s %s", sc.Sub, sc.Tier, verdict, in.Method, in.Path))
+			}
 			if !okRole {
 				return &policy.Decision{Verdict: policy.Deny, Code: policy.CodeRoleDenied, Reason: reason}
 			}

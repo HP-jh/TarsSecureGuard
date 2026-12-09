@@ -79,6 +79,8 @@ func statusPayload() map[string]interface{} {
 		// v5.5.58：权限三档现状（模式、观察期"本会被拦"计数、L3 口径）。
 		// 首屏提示卡用它写"有 N 个外部工具本会被拦"，不新增页面。
 		"permTier": permTierStats(),
+		// v5.5.59：管理面 9 个子面的静态说明（策略页展示，不是权限判定）。
+		"adminScopes": adminScopeSummary(),
 	}
 	// v5.5.28：智能体受限 shell 的执行计数。重点看 detached——它表示
 	// "已经超时返回、但进程内命令还在后台跑"的条数（v5.5.26 的已知取舍），
@@ -344,6 +346,11 @@ func validateConfigValue(path string, val interface{}) bool {
 		return s == "native" || s == "grpc-sidecar"
 	case "search.engine":
 		return s == "builtin" || s == "serper"
+	// v5.5.59：权限档口径只接受枚举值，写错一律拒（不做"猜你想写什么"）
+	case "permTier.l3":
+		return s == "deny" || s == "confirm"
+	case "permTier.mode":
+		return s == "observe" || s == "auto" || s == "off"
 	// v3.0.1 Tier 1：开关必须是布尔；TTL 数值域 0-86400（读取时 60-3600 clamp，0=默认 300）
 	case "tier1.enabled":
 		_, ok := val.(bool)

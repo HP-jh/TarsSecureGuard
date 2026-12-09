@@ -65,8 +65,8 @@ func TestEvaluate_Single(t *testing.T) {
 	if report.Grade != "B" {
 		t.Errorf("expected grade B (score 80), got %s", report.Grade)
 	}
-	if report.Version != "5.5.58" {
-		t.Errorf("expected version 5.5.58, got %s", report.Version)
+	if report.Version != "5.5.59" {
+		t.Errorf("expected version 5.5.59, got %s", report.Version)
 	}
 }
 
