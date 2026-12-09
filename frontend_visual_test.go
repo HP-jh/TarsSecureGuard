@@ -401,3 +401,110 @@ func TestFrontendPermTierCard(t *testing.T) {
 		t.Error("计数必须读真实字段 wouldBlock/denied")
 	}
 }
+
+// v5.5.60：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
+func TestFrontendDataPagesWired(t *testing.T) {
+	html := frontendIndex(t)
+
+	// 1) 不允许再有页面落回 renderPlaceholder()
+	for _, fn := range []string{
+		"renderMeter", "renderFallback", "renderSearch", "renderMCP",
+		"renderConnectors", "renderModules", "renderGovernance",
+	} {
+		if strings.Contains(html, "function "+fn+"() { return renderPlaceholder(); }") {
+			t.Errorf("%s 又退回占位实现", fn)
+		}
+	}
+	if strings.Contains(html, "return renderPlaceholder();") {
+		t.Error("仍有页面直接返回 renderPlaceholder()")
+	}
+
+	// 2) 每个页面都要有对应的渲染实现与初始化函数
+	for _, want := range []string{
+		"function renderMeterPage()", "function initMeter(",
+		"function renderFallbackPage()", "function initFallback(",
+		"function renderSearchPage()", "function initSearch(",
+		"function renderMCPPage()", "async function initMCP(",
+		"function renderConnectorsPage()", "function initConnectors(",
+		"function renderModulesPage()", "function initModules(",
+		"function renderGovernancePage()", "async function govRender(",
+		"function renderKB()", "async function initKB(", "function renderAudit()", "async function initAudit(",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("缺少 %q", want)
+		}
+	}
+
+	// 3) 页面必须在 renderers / inits 两张表里注册，否则命令面板进去还是空
+	for _, want := range []string{
+		"kb: renderKB,", "kb: initKB,", "audit: initAudit,", "meter: initMeter,", "fallback: initFallback,",
+		"modules: initModules,", "connectors: initConnectors,", "mcp: initMCP,",
+		"search: initSearch,", "governance: govRender,", "agents: initAgents,",
+		"{ id: 'kb', label: '知识库'",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("注册表缺少 %q", want)
+		}
+	}
+
+	// 4) 数据必须来自真实接口，不能写死
+	for _, api := range []string{
+		"/api/admin/v34/meter", "/api/admin/fallback/status", "/api/admin/modules",
+		"/api/admin/v34/connectors", "/api/v1/mcp/marketplace", "/api/v1/mcp/community/sources",
+		"/api/search", "/api/admin/tenants/status", "/api/context/memory", "/api/context/info",
+		"/api/kb/list", "/api/kb/docs", "/api/kb/query", "/api/kb/ingest", "/api/kb/delete",
+		"/api/admin/update/status", "/api/admin/update/check", "/api/admin/update/",
+		"/api/admin/hardware/assessment", "/api/admin/device/scan", "/api/agents",
+		"/api/admin/audit/verify", "/api/admin/audit-logs", "/api/admin/audit/group-summary", "/api/admin/audit/export",
+	} {
+		if !strings.Contains(html, api) {
+			t.Errorf("没有接 %s", api)
+		}
+	}
+
+	// 5) 过期标注清零：后端已实现的不能再写「规划中 · v5.5」
+	if strings.Contains(html, "规划中 · v5.5") {
+		t.Error("仍有「规划中 · v5.5」过期标注")
+	}
+}
+
+// 首次启动引导在 v5.0 重构时被整块删掉，这里锁住"它真的回来了"。
+func TestFrontendOnboardingRestored(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		"function onboardShow()", "window._onbShow", "window._onbSaveKey",
+		"window._onbStartDemo", "window._onbFinish", "window._onbSkip",
+		"/api/onboarding/apikey", "/api/onboarding/demo", "/api/onboarding/complete",
+		"至少要 32 位", // 现行密钥规则：32-256 字符，旧版 6 位校验已过时
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("引导缺少 %q", want)
+		}
+	}
+	// 首启时 401 不能再叠一层密钥弹窗，否则两层互相盖
+	if !strings.Contains(html, "if (State.get('firstRun')) { window._onbShow && window._onbShow(); return; }") {
+		t.Error("首启时 askGatewayKey 没有让位给引导")
+	}
+}
+
+// 全站 onclick 目标必须存在，不许留死按钮。
+func TestFrontendNoDeadOnclickTargets(t *testing.T) {
+	html := frontendIndex(t)
+	if strings.Contains(html, "window._loadSecurity(") {
+		t.Error("旧死按钮 window._loadSecurity 还在")
+	}
+	for _, want := range []string{
+		"window._refreshSecurity = refreshSecurityPane",
+		"window._mcpAct = mcpAct",
+		"window._kbQuery = kbQuery",
+		"window._kbIngest = kbIngest",
+		"window._kbDel = kbDel",
+		"window._updateAct = updateAct",
+		"window._hwScan = hwScan",
+		"window._govTab = govTabSwitch",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("onclick 目标没有挂到 window：%q", want)
+		}
+	}
+}

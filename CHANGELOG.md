@@ -8,6 +8,29 @@
 
 ## [Unreleased]
 
+## [v5.5.60] - 2026-12-09
+
+### Fixed
+- **7 个页面从占位接回真实数据**（v5.0 视觉重构时只留了 `renderPlaceholder()`，后端接口一直在跑）：Token 计量（`/api/admin/v34/meter`）、回退策略（`fallback/status`）、模块管理（`modules`）、连接器（`v34/connectors`）、MCP 工具（`v1/mcp/marketplace` + `community/sources`）、网页搜索（`POST /api/search`）、治理面板（`tenants/status` + `context/memory` + `context/info` + `audit/verify` 四个 tab）。
+- **审计链页同样是占位**，现在接了 `audit/verify`（锚点行数、MAC、断链序号）、`audit-logs`（500 条，带动作名筛选）、`group-summary`（分组摘要）、`audit/export`（ndjson 下载），并把"第 N 条 prevHash 断链"这类问题直接摆在卡面上。
+- **首次启动引导恢复**：v4.27.0 的三步引导（设密钥 / 一键 Demo / 完成）在 v5.0 重构时被整块删掉，只剩一个没人用的 `firstRun` 状态。现在按现行密钥规则（32-256 字符，旧版 6 位校验已过时）恢复，且首启时 401 不再叠一层密钥弹窗。
+- **死按钮**：安全总览页的「刷新」指向从未定义的 `window._loadSecurity`，改指新的 `_refreshSecurity`（读 `/api/admin/security/status`）。
+- **过期标注**：连接页的 MCP 工具、连接器、网页搜索，策略页的配额与治理、Token 计量、回退策略，全部从「规划中 · v5.5」改为「已实现」——这些后端早就好了。
+- 智能体页不再写死 7 张卡，改读 `/api/agents`。
+
+### Added
+- **知识库页（新）**：侧栏 + 命令面板 + 连接页三个入口。文档说明双库事实——内置常识（`/api/kb/list`，23 条只读）与索引库（`/api/kb/docs|query|ingest|delete`）分开显示，检索只覆盖索引库，避免"列表有 23 条但搜不出来"的困惑。
+- **设置页新增两张卡**：软件更新（`update/status` + `check` + `apply` + 回滚，无新版本时按钮置灰；远端 403 等失败如实显示不吞）、硬件体检（`hardware/assessment` 的 CPU/内存/磁盘评分与建议 + `device/scan` 重新扫描）。
+
+### Tests
+- `TestFrontendDataPagesWired`：8 个页面（含审计链）不得退回 `renderPlaceholder`、必须在 renderers/inits 注册、必须接 21 个真实接口、`规划中 · v5.5` 清零。
+- `TestFrontendOnboardingRestored`：引导 DOM/函数/三个接口/32 位校验/首启让位逻辑。
+- `TestFrontendNoDeadOnclickTargets`：8 个 onclick 目标必须挂在 window，旧死链不得回归。
+
+### 已知限制
+- 索引库按词面切分，中文长句切不准，检索提示里已写明"换原文短词"。
+- 市场包的下载/启用会真的走网络与磁盘，本轮只验证了按钮与接口路径，未在本机执行安装。
+
 ## [v5.5.59] - 2026-12-09
 
 ### Added
