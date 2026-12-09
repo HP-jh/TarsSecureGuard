@@ -76,6 +76,9 @@ func statusPayload() map[string]interface{} {
 		},
 		"device": getDeviceInfo(),
 		"models": ms,
+		// v5.5.58：权限三档现状（模式、观察期"本会被拦"计数、L3 口径）。
+		// 首屏提示卡用它写"有 N 个外部工具本会被拦"，不新增页面。
+		"permTier": permTierStats(),
 	}
 	// v5.5.28：智能体受限 shell 的执行计数。重点看 detached——它表示
 	// "已经超时返回、但进程内命令还在后台跑"的条数（v5.5.26 的已知取舍），

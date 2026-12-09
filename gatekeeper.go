@@ -359,6 +359,12 @@ func executeToolAs(id Identity, name string, args map[string]interface{}) (out i
 		}
 	}
 
+	// v5.5.58：权限三档（看/动/管）前置判定。只对外部工具（mcp:/conn_）生效，
+	// 必须排在守门人之前——否则 L2 的一次确认会绕过 L3 的不可逆/外发判定。
+	if terr := permTierGate(id, name, args); terr != nil {
+		return nil, terr
+	}
+
 	enabled := gatekeeperEnabled()
 	v, why := gkDecide(name, args)
 	if v == gkDeny {

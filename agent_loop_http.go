@@ -209,6 +209,15 @@ func (a *loopToolAdapter) Run(ctx context.Context, name string, args json.RawMes
 		auditPolicyDecision(a.id, "tool", name, dec)
 		return "", fmt.Errorf("策略拒绝[%s]: %s", dec.Code, dec.Reason)
 	}
+	// v5.5.58：外部工具（mcp:server:tool）的权限档判定。循环内无法做交互确认，
+	// 需要确认时直接把令牌与理由写回，由上层提示用户重发或提升身份。
+	if terr := permTierGate(a.id, name, argv); terr != nil {
+		if req, isConfirm := terr.(*gkConfirmationRequired); isConfirm {
+			return "", fmt.Errorf("权限档需确认[%s]：携带 confirm_token=%s 在 %d 秒内重发",
+				req.Reason, req.Token, int(time.Until(req.ExpiresAt).Seconds()))
+		}
+		return "", terr
+	}
 	if strings.HasPrefix(name, "mcp:") {
 		parts := strings.SplitN(strings.TrimPrefix(name, "mcp:"), ":", 2)
 		if len(parts) != 2 {

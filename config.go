@@ -111,6 +111,9 @@ type Config struct {
 	OAuth      OAuthCfg      `json:"oauth"`
 	Gatekeeper GatekeeperCfg `json:"gatekeeper"`
 	Audit      AuditCfg      `json:"audit"`
+	// v5.5.58：权限后果档（看/动/管）。只约束外部工具（mcp/conn），
+	// 内置工具的安全语义仍由守门人硬编码规则负责。见 perm_tier.go。
+	PermTier PermTierCfg `json:"permTier"`
 	// v3.8.0 职业系统扩展段（顶层键：persona）
 	V38Config
 	// v4.3.1 接线：tripwire 入站/出站扫描开关（默认 true）与零信任 mTLS（默认关，
@@ -310,6 +313,18 @@ func loadConfig() {
 	// v4.34.0 CSP 默认值兜底
 	if !cfg.Security.CSP.Enabled && cfg.Security.CSP.CustomPolicy == "" && cfg.Security.CSP.ReportURI == "" {
 		cfg.Security.CSP.Enabled = true
+	}
+	// v5.5.58：权限三档默认观察期。mode 空 → observe（只记不拦），并记下起点，
+	// 满 7 天后 permTierMode() 自动折算成 auto，用户不需要手动改配置。
+	// 用户显式写 mode=observe 但没写 observedAt 时，视为"我要一直观察"，不到期。
+	if cfg.PermTier.Mode == "" {
+		cfg.PermTier.Mode = "observe"
+		if cfg.PermTier.ObservedAt == "" {
+			cfg.PermTier.ObservedAt = time.Now().Format(time.RFC3339)
+		}
+	}
+	if cfg.PermTier.L3 == "" {
+		cfg.PermTier.L3 = "deny"
 	}
 	// v3.2.0：providers 段默认空 map（避免落盘 null）；响应缓存开关 nil → true
 	if cfg.V32Config.Providers == nil {

@@ -8,6 +8,25 @@
 
 ## [Unreleased]
 
+## [v5.5.58] - 2026-12-09
+
+### Added
+- 权限后果档（看 / 动 / 管）：`internal/policy` 新增 `Tier` 三档与自动推导。档位只描述"这件事做下去有多难收场"，与角色正交：工具/端点有"要求档"，角色有"上限档"，实际授予 = `min(上限, 要求)`，不够就拒而不是静默降级。
+- 外部工具自动分档：名字 token → MCP 工具注解 → 服务器底档，三者取最严；推不出来时落 L2（要一次确认），不直接放行、也不直接拒绝。注解只允许加严（`destructiveHint=false` 不能把 `delete_*` 降档），因为 MCP 规范明说注解只是 hint 且默认值全是最坏情况。
+- 范围收窄：路径越出服务器声明的根（如 filesystem 的 `D:\`、桌面、文档、下载）无条件抬 L3；URL 指向 localhost / 回环 / 私网 / 169.254 / CGNAT 也抬 L3（SSRF 面）。抓公网仍是 L1。
+- 接线：`executeToolAs` 在 DLP 之后、守门人之前插入档位门；Agent 循环里的 `mcp:server:tool` 直接调用也补同一道判定。内置 `tars_*` 工具不参与分档——它们的安全语义由守门人 GK-D1/D2/C1~C3 硬编码，两套规则不打架。
+- Step-up 确认复用守门人的两段式令牌（60 秒、单次、绑定 用户+工具+参数哈希），确认一次后同一工具 30 分钟内免再问；确认请求本身受 20 次/分钟限流。
+- `getConfig` 新增顶层 `permTier` 段：`mode` = `observe`（默认，只记不拦）/ `auto`（生效）/ `off`；`l3` = `deny`（默认）/ `confirm`（每次确认后放行一次）。默认观察期 7 天，到期自动折算 `auto`，用户不用手动改配置。
+- `/api/status` 新增 `permTier` 字段（模式、`wouldBlock` 计数、`denied` 计数、观察期起点），供首屏提示卡写"有 N 个外部工具本会被拦"。
+
+### Tests
+- `internal/policy` 新增 7 组单测：角色上限、档位解析 fail-closed、真实工具名 fixture（filesystem/fetch/github/notion 共 17 条）、注解只加严、越界与私网抬档、授予取小。
+- 新增 `perm_tier_test.go`（9 组）：只对外部工具生效、观察期只记不拦、off 不参与、user 干 L3 被拒 / 干 L2 要确认、global_admin 放行、`l3=confirm` 令牌消费与 30 分钟记忆、config 根路径越界、私网 URL、状态字段口径。
+
+### Changed
+- 回滚方式：`permTier.mode` 改成 `off` 即等价于本版本不存在（无其他代码改动依赖它）。
+
+
 ## [v5.5.57] - 2026-12-09
 
 ### Added
