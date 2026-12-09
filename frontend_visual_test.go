@@ -337,3 +337,34 @@ func TestFrontendSystemNotifications(t *testing.T) {
 		t.Error("通知只允许走系统自带通道，不能接第三方推送服务")
 	}
 }
+
+// 首屏友好提示：必须从真实接口字段推导，不能写死「与某某软件冲突」这类文案。
+// 这里锁住数据来源、四档严重度、忽略/折叠记忆和两种动作。
+func TestFrontendHealthTipsAreEvidenceBased(t *testing.T) {
+	html := frontendIndex(t)
+	for _, want := range []string{
+		`function buildHealthTips(d, audit, av)`,
+		`detectedAVs`,
+		`dev.diskFree`,
+		`st.wafBlockCount`,
+		`audit.anchored === false`,
+		`notifyEnabled()`,
+		`api/admin/av-compat/status`,
+		`tip-high`,
+		`tip-mid`,
+		`tip-low`,
+		`tip-ok`,
+		`tsg_tips_ignored`,
+		`window._tipDismiss`,
+		`window._toggleTipsCollapse`,
+		`没有需要处理的问题`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("友好提示缺少 %q", want)
+		}
+	}
+	// 不能把提示文案写死成"某款软件"，必须由 detectedAVs 拼出来
+	if strings.Contains(html, "可能与火绒冲突") {
+		t.Error("冲突提示不允许硬编码，必须由接口里的 detectedAVs 推导")
+	}
+}
