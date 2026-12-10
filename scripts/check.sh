@@ -48,11 +48,28 @@ else
   grep -E 'FAIL' /tmp/tsg_style.log | head -8
 fi
 
+# 3.6) 路由索引与代码一致（v5.5.63）：文档里的接口必须真的注册过
+if python3 scripts/gen-route-index.py --check >/tmp/tsg_routes.log 2>&1; then
+  ok "路由索引与 routes.go 一致（$(grep -c '^| `/' docs/API_ROUTES.md 2>/dev/null || echo 0) 条）"
+else
+  bad "路由索引漂移"; head -3 /tmp/tsg_routes.log
+fi
+
 # 4) 全量测试
 if "$GO" test -count=1 ./... >/tmp/tsg_test.log 2>&1; then
   ok "go test ./...（含 pkg/ 子包）"
 else
   bad "go test"; grep -E "^--- FAIL|^FAIL" /tmp/tsg_test.log | head -10
+fi
+
+# 4.5) 顺序无关性（v5.5.63）：根包测试换随机顺序再跑一遍。
+# 这一条是为了挡住"单跑过、整包跑就红"的顺序依赖（v5.5.61 的工具白名单缓存就是一例）。
+if [ "$FAST" -eq 1 ]; then
+  echo "  SKIP  测试顺序无关性（--fast）"
+elif "$GO" test -count=1 -shuffle=on . >/tmp/tsg_shuffle.log 2>&1; then
+  ok "根包测试顺序无关（-shuffle=on）"
+else
+  bad "根包测试存在顺序依赖"; grep -E "^--- FAIL|^FAIL|shuffle seed" /tmp/tsg_shuffle.log | head -8
 fi
 
 # 5) 交叉编译（六目标）

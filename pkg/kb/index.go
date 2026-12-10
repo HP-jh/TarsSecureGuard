@@ -87,7 +87,12 @@ func (idx *InvertedIndex) TermCount() int {
 	return len(idx.terms)
 }
 
-// tokenize 简单分词（按空格和标点）
+// tokenize 分词：ASCII 按空白/标点切开，中文按二元组（bigram）切。
+//
+// 之前只有"按标点切"，中文整句会变成一个巨大的 token，
+// 于是查「回滚」命中不了「回滚脚本保留到验证通过」——库里明明有，就是搜不到。
+// 没有词典可用的前提下，中文二元组是性价比最高的方案：不需要分词器、
+// 索引体积可控、任意两字子串都能命中。代价是短查询会多召回一些，靠打分兜。
 func tokenize(text string) []string {
 	var words []string
 	for _, w := range strings.FieldsFunc(text, func(r rune) bool {
@@ -99,14 +104,61 @@ func tokenize(text string) []string {
 			r == '|' || r == '&' || r == '*' || r == '+' ||
 			r == '-' || r == '=' || r == '<' || r == '>' ||
 			r == '@' || r == '#' || r == '$' || r == '%' ||
-			r == '^' || r == '`' || r == '~'
+			r == '^' || r == '`' || r == '~' ||
+			r == '，' || r == '。' || r == '；' || r == '：' || r == '、' ||
+			r == '！' || r == '？' || r == '“' || r == '”' || r == '‘' || r == '’' ||
+			r == '（' || r == '）' || r == '【' || r == '】' || r == '《' || r == '》'
 	}) {
-		w = strings.ToLower(strings.TrimSpace(w))
-		if len(w) > 1 {
-			words = append(words, w)
-		}
+		words = append(words, splitToken(w)...)
 	}
 	return words
+}
+
+func isCJK(r rune) bool {
+	return (r >= 0x4E00 && r <= 0x9FFF) || (r >= 0x3400 && r <= 0x4DBF) ||
+		(r >= 0x3040 && r <= 0x30FF) || (r >= 0xAC00 && r <= 0xD7AF)
+}
+
+// splitToken 把一个"被标点切开的小段"再拆成可索引的项：
+// 中文连续段 → 二元组；非中文段 → 整段（小写）；混排（如 L1内部）分开处理。
+func splitToken(w string) []string {
+	w = strings.ToLower(strings.TrimSpace(w))
+	if w == "" {
+		return nil
+	}
+	var out []string
+	var cjk []rune
+	var ascii strings.Builder
+	flushASCII := func() {
+		if s := ascii.String(); len(s) > 1 {
+			out = append(out, s)
+		}
+		ascii.Reset()
+	}
+	flushCJK := func() {
+		if len(cjk) == 1 {
+			// 单字不成词，但作为查询它可能是用户唯一给的线索，留下
+			out = append(out, string(cjk))
+			cjk = cjk[:0]
+			return
+		}
+		for i := 0; i+1 < len(cjk); i++ {
+			out = append(out, string(cjk[i:i+2]))
+		}
+		cjk = cjk[:0]
+	}
+	for _, r := range w {
+		if isCJK(r) {
+			flushASCII()
+			cjk = append(cjk, r)
+			continue
+		}
+		flushCJK()
+		ascii.WriteRune(r)
+	}
+	flushCJK()
+	flushASCII()
+	return out
 }
 
 func termFreq(words []string) map[string]float64 {

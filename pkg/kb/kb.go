@@ -1,11 +1,14 @@
 // pkg/kb — v4.15.0 Knowledge Base 骨架 MVP
+// Package kb 是知识库的检索引擎（分块 + 倒排索引）。
+//
+// v5.5.63：这里曾经还带一套自己的 HTTP 处理器（/api/kb/ingest 等），
+// 与 knowledge_base.go 的 v1 实现各说一套，造成"同一件事两套事实"。
+// 现在 HTTP 面统一在根包 knowledge_merge.go，本包只做索引这一件事：
+// 存储由调用方负责，索引永远可以从存储重建。
 package kb
 
 import (
-	"encoding/json"
 	"fmt"
-	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
-	"net/http"
 	"sort"
 	"sync"
 	"time"
@@ -147,6 +150,16 @@ func (k *KB) DeleteDoc(id string) {
 	k.chunks = newChunks
 }
 
+// Reset 清空全部文档与索引（供上层"从存储重建索引"使用）。
+// 只清索引层，不碰任何落盘数据——索引是投影，永远可以重建。
+func (k *KB) Reset() {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.docs = make(map[string]*Document)
+	k.chunks = make([]Chunk, 0)
+	k.index = NewIndex()
+}
+
 // Stats 统计
 func (k *KB) Stats() map[string]interface{} {
 	k.mu.RLock()
@@ -161,64 +174,3 @@ func (k *KB) Stats() map[string]interface{} {
 // ========== HTTP 处理器（供 main.go 调用） ==========
 
 var DefaultKB = New()
-
-func HandleIngest(w http.ResponseWriter, r *http.Request) {
-	if !kernel.RequireMethod(w, r, http.MethodPost) {
-		return
-	}
-	var doc Document
-	if err := json.NewDecoder(r.Body).Decode(&doc); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := DefaultKB.Ingest(&doc); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"ok": "true", "id": doc.ID})
-}
-
-func HandleQuery(w http.ResponseWriter, r *http.Request) {
-	if !kernel.RequireMethod(w, r, http.MethodPost) {
-		return
-	}
-	var req struct {
-		Query string `json:"query"`
-		TopK  int    `json:"topK"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	res := DefaultKB.Query(req.Query, req.TopK)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(res)
-}
-
-func HandleListDocs(w http.ResponseWriter, r *http.Request) {
-	docs := DefaultKB.ListDocs()
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{"docs": docs, "total": len(docs)})
-}
-
-func HandleDeleteDoc(w http.ResponseWriter, r *http.Request) {
-	if !kernel.RequireMethod(w, r, http.MethodPost) {
-		return
-	}
-	var req struct {
-		ID string `json:"id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	DefaultKB.DeleteDoc(req.ID)
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{"ok": "true"})
-}
-
-func HandleStats(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(DefaultKB.Stats())
-}

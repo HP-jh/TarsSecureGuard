@@ -3635,7 +3635,7 @@ window._sec360Scan = async function() {
     const offset = circumference * (1 - score / 100);
     const scoreColor = score >= 80 ? 'var(--c-accent-green)' : score >= 60 ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
 
-    // v5.5.62：安全口径统一到五层评级。这里的数字只表示"检查项覆盖率"，
+    // v5.5.63：安全口径统一到五层评级。这里的数字只表示"检查项覆盖率"，
     // 不再叫"安全评分"——三个分数并列会互相打脸，用户不知道该信哪个。
     const grade = (data.grade || '—');
     const gc = data.gradeCounts || {};
@@ -5078,7 +5078,7 @@ function promptApiKey() {
 }
 
 
-// ===================== v5.5.62 防护体系：五层 =====================
+// ===================== v5.5.63 防护体系：五层 =====================
 // 后端 /api/admin/defense/ladder 是唯一数据源：五层 × 33 个控制点的实时状态。
 // 这个页面只做两件事：把"哪层薄"一眼看出来、把"哪件关了"点名并给修复入口。
 // 刻意不做开关：改判定要走策略页/设置页，面板不提供"一键全开"——
@@ -5831,20 +5831,24 @@ function govTabSwitch(id) {
 window._govTab = govTabSwitch;
 
 
-// ---------------- 知识库（v4.15.0 的接口终于有页面了） ----------------
+// ---------------- 知识库（v5.5.63：一套存储 + 一个索引） ----------------
+// 合并前这里并列"内置常识"和"索引库"两块，同一件事给两套事实：
+// 内置的搜不到、索引的重启就没。现在只有一套条目，内置的标 builtin 且只读，
+// 检索走同一个索引（索引可由存储重建，见 /api/kb/reindex）。
 function renderKB() {
-  return pageHeadCard('知识库', '内置常识 + 可检索索引',
-    '网关里有两份知识：内置常识（只读，随版本走）和索引库（可增删、可检索）。检索只覆盖索引库，内置那份要点进列表看。') +
+  return pageHeadCard('知识库', '一套存储 + 一个索引',
+    '知识条目只有一份（内置常识随版本提供、只读；自建的随时增删）。检索索引是它的投影，怀疑不一致时可一键从存储重建。') +
     '<div class="grid grid-3" id="kb-metrics" style="margin-bottom:14px">' +
     '<div class="card"><div class="skeleton" style="height:52px"></div></div>'.repeat(3) + '</div>' +
-    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>索引库检索</div>' +
+    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>检索</div>' +
     '<span class="text-xs text-muted" id="kb-q-tag">—</span></div>' +
     '<div style="display:flex;gap:8px"><input class="input" id="kb-q" placeholder="例如 ReDoS / 审计保留" style="flex:1">' +
     '<button class="btn btn-primary" onclick="window._kbQuery()">检索</button></div>' +
     '<div id="kb-qres" style="margin-top:10px"></div></div>' +
-    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>索引库文档</div>' +
-    '<span class="text-xs text-muted" id="kb-idx-tag">读取中…</span></div><div id="kb-idx-list"></div></div>' +
-    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>新增到索引库</div>' +
+    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>知识条目</div>' +
+    '<span class="text-xs text-muted" id="kb-idx-tag">读取中…</span></div><div id="kb-idx-list"></div>' +
+    '<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="window._kbReindex()">从存储重建索引</button></div></div>' +
+    '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>新增条目</div>' +
     '<span class="text-xs text-muted">POST /api/kb/ingest</span></div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
     '<input class="input" id="kb-name" placeholder="标题" style="flex:1;min-width:180px">' +
@@ -5852,41 +5856,31 @@ function renderKB() {
     '<textarea class="input" id="kb-content" rows="4" placeholder="正文" style="width:100%;resize:vertical"></textarea>' +
     '<div style="display:flex;gap:8px;margin-top:8px"><input class="input" id="kb-tags" placeholder="标签，逗号分隔" style="flex:1">' +
     '<button class="btn btn-primary" onclick="window._kbIngest()">入库</button></div>' +
-    '<p class="text-xs text-muted" id="kb-ingest-msg" style="margin-top:8px"></p></div>' +
-    '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>内置常识（只读）</div>' +
-    '<span class="text-xs text-muted" id="kb-builtin-tag">读取中…</span></div><div id="kb-builtin"></div></div>';
+    '<p class="text-xs text-muted" id="kb-ingest-msg" style="margin-top:8px"></p></div>';
 }
 async function initKB() {
   const idxTag = document.getElementById('kb-idx-tag');
-  const bTag = document.getElementById('kb-builtin-tag');
   if (!idxTag) return;
-  let st = null, docs = null, builtin = null;
+  let st = null, docs = null;
   try { st = await API.get('/api/kb/stats'); } catch (e) { st = null; }
   try { docs = await API.get('/api/kb/docs'); } catch (e) { docs = null; }
-  try { builtin = await API.get('/api/kb/list'); } catch (e) { builtin = null; }
-  const bi = (builtin && builtin.entries) || [];
   const idx = (docs && docs.docs) || [];
-  const metrics = document.getElementById('kb-metrics');
-  metrics.innerHTML =
-    metricTile('内置常识', fmtInt(bi.length), '只读，随版本更新') +
-    metricTile('索引文档', fmtInt(st ? st.documents : 0), '可增删，可被检索') +
-    metricTile('索引分块', fmtInt(st ? st.chunks : 0), '词项 ' + fmtInt(st ? st.terms : 0) + ' 个');
-  idxTag.textContent = idx.length + ' 份';
+  const index = (st && st.index) || {};
+  const builtinCount = idx.filter(function(d) { return d.builtin; }).length;
+  document.getElementById('kb-metrics').innerHTML =
+    metricTile('知识条目', fmtInt(st ? st.entries : idx.length), '内置 ' + fmtInt(builtinCount) + ' 条，只读') +
+    metricTile('索引分块', fmtInt(index.chunks || 0), '可由存储重建') +
+    metricTile('索引词项', fmtInt(index.terms || 0), '按词面切分');
+  idxTag.textContent = idx.length + ' 条';
   document.getElementById('kb-idx-list').innerHTML = idx.length ? idx.map(function(d) {
+    const badge = d.builtin ? ' <span class="tag tag-blue" style="margin-left:6px">内置·只读</span>' : '';
+    const del = d.builtin ? '' : '<button class="btn btn-ghost btn-sm" onclick="window._kbDel(\'' + escHtml(d.id) + '\')">删除</button>';
     return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--c-border)">' +
-      '<div style="min-width:0"><div class="text-sm" style="font-weight:600">' + escHtml(d.name || d.id) +
-      ' <span class="tag" style="margin-left:6px">' + escHtml(d.category || '') + '</span></div>' +
-      '<div class="text-xs text-muted">' + (d.tags || []).map(function(t) { return '#' + escHtml(t); }).join(' ') + '</div></div>' +
-      '<button class="btn btn-ghost btn-sm" onclick="window._kbDel(\'' + escHtml(d.id) + '\')">删除</button></div>';
-  }).join('') : emptyRow('🧾', '索引库还没有文档', '在下面新增一份，或调 /api/kb/ingest 导入');
-  bTag.textContent = bi.length + ' 条 · 只读';
-  document.getElementById('kb-builtin').innerHTML = bi.length ? bi.slice(0, 40).map(function(e) {
-    return '<div style="padding:8px 0;border-bottom:1px solid var(--c-border)">' +
-      '<div class="text-sm" style="font-weight:600">' + escHtml(e.name || e.id) +
-      ' <span class="tag tag-blue" style="margin-left:6px">' + escHtml(e.category || '') + '</span>' +
-      '<span class="tag" style="margin-left:4px">L' + fmtInt(e.level) + '</span></div>' +
-      '<div class="text-xs text-muted" style="margin-top:2px">' + escHtml((e.content || '').slice(0, 140)) + '</div></div>';
-  }).join('') : emptyRow('📚', '没有内置常识', '这一份应该随二进制提供');
+      '<div style="min-width:0"><div class="text-sm" style="font-weight:600">' + escHtml(d.title || d.id) + badge +
+      ' <span class="tag" style="margin-left:6px">' + escHtml(d.category || '') + '</span>' +
+      '<span class="tag" style="margin-left:4px">L' + fmtInt(d.level) + '</span></div>' +
+      '<div class="text-xs text-muted">' + escHtml((d.preview || '').slice(0, 120)) + '</div></div>' + del + '</div>';
+  }).join('') : emptyRow('🧾', '还没有知识条目', '在下面新增一份，或调 POST /api/kb/ingest 导入');
 }
 async function kbQuery() {
   const q = (document.getElementById('kb-q') || {}).value || '';
@@ -5895,12 +5889,14 @@ async function kbQuery() {
   box.innerHTML = '<div class="skeleton" style="height:12px;width:60%"></div>';
   try {
     const d = await API.post('/api/kb/query', { query: q.trim(), topK: 5 });
-    const chunks = d.chunks || [];
-    document.getElementById('kb-q-tag').textContent = chunks.length + ' 块命中 · ' + fmtInt(d.latencyMs) + 'ms（仅索引库）';
-    box.innerHTML = chunks.length ? chunks.map(function(c) {
+    const hits = d.hits || [];
+    document.getElementById('kb-q-tag').textContent = hits.length + ' 条命中 · ' + fmtInt(d.latencyMs) + 'ms（存储+索引）';
+    box.innerHTML = hits.length ? hits.map(function(h) {
       return '<div style="padding:8px 0;border-bottom:1px solid var(--c-border)">' +
-        '<div class="text-sm">' + escHtml(c.text || '') + '</div>' +
-        '<div class="text-xs text-muted">块 ' + escHtml(c.id || '') + ' · 得分 ' + (Number(c.score || 0)).toFixed(2) + '</div></div>';
+        '<div class="text-sm" style="font-weight:600">' + escHtml(h.title || h.entryId || '') + '</div>' +
+        '<div class="text-sm text-muted">' + escHtml(h.text || '') + '</div>' +
+        '<div class="text-xs text-muted">条目 ' + escHtml(h.entryId || '') + ' · 块 ' + escHtml(h.chunkId || '') +
+        ' · 得分 ' + (Number(h.score || 0)).toFixed(2) + '</div></div>';
     }).join('') : emptyRow('🫙', '没有命中', '索引按词面切分，中文长句容易切不准；换成原文里的短词（如「审计」「删除」）再试');
   } catch (e) { box.innerHTML = emptyRow('⚠️', '检索失败：' + (e && e.message ? e.message : e)); }
 }
@@ -5912,21 +5908,29 @@ async function kbIngest() {
   const msg = document.getElementById('kb-ingest-msg');
   if (!name.trim() || !content.trim()) { msg.textContent = '标题和正文都要填'; return; }
   try {
-    const d = await API.post('/api/kb/ingest', { name: name.trim(), category: cat.trim(), content: content.trim(), tags: tags, level: 1 });
-    msg.textContent = '已入库 ' + (d.id || '');
+    const d = await API.post('/api/kb/ingest', { title: name.trim(), category: cat.trim(), content: content.trim(), tags: tags, level: 1 });
+    msg.textContent = '已入库 ' + (d.entryId || d.id || '');
     document.getElementById('kb-name').value = '';
     document.getElementById('kb-content').value = '';
     document.getElementById('kb-tags').value = '';
     await initKB();
   } catch (e) { msg.textContent = '入库失败：' + (e && e.message ? e.message : e); }
 }
+async function kbReindex() {
+  try {
+    const d = await API.post('/api/kb/reindex', {});
+    toast('索引已重建：' + fmtInt(d.entries) + ' 条条目 / ' + fmtInt((d.index || {}).chunks || 0) + ' 块', 'success');
+    await initKB();
+  } catch (e) { toast('重建失败：' + (e && e.message ? e.message : e), 'error'); }
+}
 async function kbDel(id) {
-  if (!window.confirm('删掉「' + id + '」？这块和它的分块会一起消失。')) return;
+  if (!window.confirm('删掉「' + id + '」？这条和它的索引分块会一起消失。')) return;
   try { await API.post('/api/kb/delete', { id: id }); await initKB(); }
   catch (e) { toast('删除失败：' + humanErrMsg(e && e.status ? e.status : 500), 'error'); }
 }
 window._kbQuery = kbQuery;
 window._kbIngest = kbIngest;
+window._kbReindex = kbReindex;
 window._kbDel = kbDel;
 
 // ---------------- 设置页：软件更新 ----------------

@@ -11,7 +11,8 @@
 | `DEFAULT_SECURE_MATRIX.md` | 21 项默认安全矩阵 + 五层归位 + **请求链 18 阶段顺序** | `stages_order_test.go`（阶段 ID、层定义缺一项就红） |
 | `configuration.md` | 配置项语义，含「数值字段 0 = 默认」清单 | `config_effective_test.go`（缺一项就红） |
 | `AUDIT_CHAIN_SPEC.md` | 审计链格式、锚点与 MAC、验签规则 | `audit_*_test.go` |
-| `api-reference.md` | 对外 API 口径 | 手工维护（见"待办"） |
+| `API_ROUTES.md` | 路由注册清单（172 条，含 `requireRole(...)` 包装原文） | **自动生成**：`python3 scripts/gen-route-index.py --check`，与 `routes.go` 不一致就红 |
+| `api-reference.md` | 对外 API 口径（叙述版） | 手工维护（见"待办"） |
 | `CODE_STANDARD.md` | 命名、错误形状、注释语言 | `scripts/style-check.py` |
 | `spec/_facts.md` | 仓库事实（文件数、行数、接口数） | `scripts/spec-facts.sh`（与工作树不一致就红） |
 | `adr/` | 架构决策记录：为什么这么选，改主意要新写一篇 | 人工评审 |
@@ -34,4 +35,5 @@
 
 ## 待办
 
-- `api-reference.md` 没有自动校验：`routes.go` 有 158 条 `/api` 路由，文档只覆盖一部分。下一步应加一条测试：路由表里每条都必须出现在文档里（或显式标 `@internal`）。这条没做，是因为补全 158 条描述的工作量远大于机制本身，先记为已知缺口。
+- ~~路由表与文档漂移~~：v5.5.63 已加 `scripts/gen-route-index.py`，直接扫描 `routes.go` 生成 `docs/API_ROUTES.md`（172 条，含包装表达式），`check.sh` 每次校验一致性。**仍未做**的是给 172 条逐条写人话描述——机制已就位，剩下的是纯写作量，`api-reference.md` 继续按"改到哪写到哪"维护。
+- 前端 `index.html` 仍是单文件（约 6,500 行），`innerHTML` 拼接有 `escHtml` 但未做全量静态检查。拆分与转义收口是独立一轮的事，先记为已知缺口。

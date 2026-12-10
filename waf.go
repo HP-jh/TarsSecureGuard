@@ -1221,7 +1221,9 @@ func (w *piiResponseWriter) flush() {
 	body := w.buf.Bytes()
 	ct := w.Header().Get("Content-Type")
 	if strings.Contains(ct, "application/json") && piiMaskEnabled() {
-		body = []byte(maskPII(string(body)))
+		// v5.5.63：以前是整段当纯文本脱敏，16 位连续数字（毫秒时间戳、float 尾数）
+		// 会被信用卡规则吃掉，直接产出非法 JSON。改成只脱敏字符串取值。
+		body = maskPIIJSON(body)
 		// 若已设置 Content-Length，同步修正（避免客户端截断或等待）
 		if cl := w.Header().Get("Content-Length"); cl != "" {
 			w.Header().Set("Content-Length", strconv.Itoa(len(body)))

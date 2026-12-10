@@ -1,0 +1,269 @@
+# 路由索引（自动生成，请勿手改）
+
+> 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
+> 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
+
+共 172 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+本索引不做方法推断——宁可少写，也不写错。
+
+## registerFrontendRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/` | `handleFrontend` |
+| `/health` | `handleHealth` |
+| `/ws/events` | `handleWSEvents` |
+| `/api/status` | `handleStatus` |
+| `/api/stats` | `moduleRoute("stats", handleStats)` |
+| `/api/stats/history` | `moduleRoute("stats", handleStatsHistory)` |
+| `/api/search` | `moduleRoute("webSearch", handleSearch)` |
+| `/api/feishu/` | `handleFeishu` |
+| `/api/admin/kingdom/status` | `handleKingdomStatus` |
+
+## registerMeshRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/mesh/status` | `moduleRoute("mesh", handleMeshStatus)` |
+| `/api/mesh/schedule` | `moduleRoute("mesh", handleMeshSchedule)` |
+
+## registerOnboardingRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/onboarding/status` | `handleOnboardingStatus` |
+| `/api/onboarding/apikey` | `handleOnboardingAPIKey` |
+| `/api/onboarding/demo` | `handleOnboardingDemo` |
+| `/api/onboarding/complete` | `handleOnboardingComplete` |
+
+## registerChatRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/chat/completions` | `moduleRoute("chatApi", handleChat)` |
+| `/api/chat/test` | `moduleRoute("chatApi", handleChatTest)` |
+| `/api/chat/test/history` | `moduleRoute("chatApi", handleChatTestHistory)` |
+| `/api/urgent/chat` | `moduleRoute("urgentChat", handleUrgent)` |
+| `/v1/` | `moduleRoute("chatApi", handleV1)` |
+| `/v1` | `moduleRoute("chatApi", handleV1Root)` |
+| `/v1/messages` | `moduleRoute("chatApi", handleV1AnthropicMessages)` |
+| `/v1beta/models/` | `moduleRoute("chatApi", handleV1BetaGeminiGenerate)` |
+
+## registerLocalModelRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/models` | `handleModels` |
+| `/api/admin/models` | `moduleRoute("localModels", handleModels)` |
+| `/api/admin/models/start` | `moduleRoute("localModels", handleModelStart)` |
+| `/api/admin/models/stop` | `moduleRoute("localModels", handleModelStop)` |
+| `/api/admin/models/status` | `moduleRoute("localModels", handleModelStatus)` |
+| `/api/admin/device` | `handleDevice` |
+| `/api/admin/device/scan` | `handleDeviceScan` |
+| `/api/admin/model/download` | `moduleRoute("modelDownload", handleModelDownload)` |
+| `/api/admin/model/download/status` | `moduleRoute("modelDownload", handleModelDownloadStatus)` |
+| `/api/admin/models/open` | `moduleRoute("localModels", handleOpenModels)` |
+| `/api/admin/fallback/status` | `handleFallback` |
+
+## registerSecurityRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/admin/security/status` | `handleSecurity360Summary` |
+| `/api/admin/security/waf-logs` | `handleWAFLogs` |
+| `/api/admin/security/decisions` | `handleGuardEvents` |
+| `/api/admin/security/scan` | `handleSecurity360Scan` |
+| `/api/admin/security/threats` | `handleSecurity360Threats` |
+| `/api/admin/security/anomaly` | `handleAnomalyStatus` |
+| `/api/admin/security/resolve` | `handleSecurity360ResolveThreat` |
+| `/api/admin/security/quarantine` | `handleSecurity360Quarantine` |
+| `/api/admin/security/quarantine/restore` | `handleSecurity360QuarantineRestore` |
+| `/api/admin/security/mcp/servers` | `handleSecurity360MCPServers` |
+| `/api/admin/security/mcp/validate` | `handleSecurity360MCPValidate` |
+| `/api/admin/mcp/pins` | `requireRole(handleMCPPinsStatus, "admin", "global_admin")` |
+| `/api/admin/mcp/pins/approve` | `requireRole(handleMCPPinsApprove, "admin", "global_admin")` |
+| `/api/admin/security/profile` | `requireRole(handleSecProfile, "admin", "global_admin")` |
+| `/api/admin/security/csp` | `handleAdminCSPStatus` |
+| `/api/admin/security/csp/update` | `handleAdminCSPUpdate` |
+| `/api/admin/security/csp/reports` | `handleAdminCSPReports` |
+| `/api/admin/security/csp-report` | `handleCSPReport` |
+| `/api/admin/tripwire/status` | `handleTripwireStatus` |
+| `/api/admin/tripwire/scan` | `handleTripwireScan` |
+| `/api/admin/limits/effective` | `requireRole(handleEffectiveLimits, "admin", "global_admin")` |
+
+## registerAdminOpsRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/admin/logs` | `handleLogs` |
+| `/api/admin/audit-logs` | `handleAuditLogs` |
+| `/api/admin/config` | `handleConfig` |
+| `/api/admin/config/revert` | `handleConfigRevert` |
+| `/api/admin/modules` | `handleModules` |
+| `/api/admin/hardware/assessment` | `moduleRoute("hardwareAdvisor", handleHardwareAssessment)` |
+| `/api/admin/sidecar/status` | `moduleRoute("sidecarHub", handleSidecarStatus)` |
+| `/api/admin/sidecar/reload` | `moduleRoute("sidecarHub", handleSidecarReload)` |
+| `/api/ext/` | `moduleRoute("sidecarHub", handleSidecarProxy)` |
+| `/api/admin/iprep/status` | `handleIPRepStatus` |
+| `/api/admin/iprep/unban` | `handleIPRepUnban` |
+| `/api/admin/router/status` | `handleRouterStatus` |
+| `/api/admin/scoreboard` | `handleScoreBoard` |
+| `/api/admin/guard/status` | `handleGuardStatus` |
+| `/api/admin/defense/ladder` | `handleDefenseLadder` |
+| `/api/admin/semantic/status` | `handleSemanticStatus` |
+| `/api/admin/v32/auto-discovery/scan` | `moduleRoute("autoDiscovery", handleDiscoveryScan)` |
+| `/api/admin/v32/auto-discovery/results` | `moduleRoute("autoDiscovery", handleDiscoveryResults)` |
+| `/api/admin/shutdown` | `handleShutdown` |
+
+## registerTenantRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/admin/tenants/status` | `handleTenantsStatus` |
+| `/api/admin/whitelist/status` | `handleWhitelistStatus` |
+| `/api/admin/audit/group-summary` | `handleAuditGroupSummary` |
+| `/api/admin/v322/status` | `handleV322Status` |
+| `/api/admin/audit/verify` | `handleAuditVerify` |
+| `/api/admin/audit/export` | `handleAuditExport` |
+| `/api/context/memory` | `moduleRoute("contextGov", handleSharedMemoryREST)` |
+| `/api/context/info` | `moduleRoute("contextGov", handleSharedInfoREST)` |
+| `/api/context/build` | `moduleRoute("contextGov", handleContextBuildREST)` |
+
+## registerKnowledgeRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/kb/list` | `handleKBList` |
+| `/api/kb/get` | `handleKBGet` |
+| `/api/kb/setkey` | `handleKBSetKey` |
+| `/api/kb/ingest` | `handleKBUnifiedIngest` |
+| `/api/kb/query` | `handleKBUnifiedQuery` |
+| `/api/kb/docs` | `handleKBUnifiedDocs` |
+| `/api/kb/delete` | `handleKBUnifiedDelete` |
+| `/api/kb/stats` | `handleKBUnifiedStats` |
+| `/api/kb/reindex` | `handleKBUnifiedReindex` |
+| `/api/obsidian/sync` | `obsidian.HandleSync` |
+| `/api/obsidian/parse` | `obsidian.HandleParseNote` |
+| `/api/voicecorrection/correct` | `voicecorrection.HandleCorrect` |
+
+## registerInteropRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/v1/interop/receive-command` | `interop.HandleReceiveCommand` |
+| `/api/v1/interop/events` | `interop.HandleEvents` |
+
+## registerUpdateRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/admin/update/check` | `handleUpdateCheck` |
+| `/api/admin/update/apply` | `handleUpdateApply` |
+| `/api/admin/update/rollback` | `handleUpdateRollback` |
+| `/api/admin/update/status` | `handleUpdateStatus` |
+| `/api/admin/installer-info` | `handleInstallerInfo` |
+
+## registerMarketRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/v1/mcp/marketplace` | `mcpMarketplace.HandleList` |
+| `/api/v1/mcp/marketplace/check-all` | `mcpMarketplace.HandleCheckAll` |
+| `/api/v1/mcp/marketplace/` | `mcpMarketplace.HandleDispatch` |
+| `/api/v1/mcp/community/sources` | `mcpCommunity.HandleSourcesList` |
+| `/api/v1/mcp/community/sources/` | `mcpCommunity.HandleSourcesCreate` |
+| `/api/v1/mcp/community/sources/delete/` | `mcpCommunity.HandleSourcesDelete` |
+| `/api/v1/mcp/community/sources/refresh/` | `mcpCommunity.HandleSourceRefresh` |
+| `/api/v1/mcp/community/refresh-all` | `mcpCommunity.HandleRefreshAll` |
+| `/api/v1/mcp/community/packages` | `mcpCommunity.HandlePackagesList` |
+| `/api/v1/mcp/community/packages/` | `mcpCommunity.HandlePackageDetail` |
+| `/api/v1/mcp/community/packages/download/` | `mcpCommunity.HandlePackageDownload` |
+| `/api/v1/mcp/community/packages/verify/` | `mcpCommunity.HandlePackageVerify` |
+| `/mcp` | `moduleRoute("mcpExternal", handleMCP)` |
+
+## registerToolAgentRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/agents/` | `moduleRoute("chatApi", handleAgent)` |
+| `/api/agents` | `moduleRoute("chatApi", handleAgentList)` |
+| `/api/chat/team` | `moduleRoute("chatApi", handleAgentTeam)` |
+| `/api/tools/` | `moduleRoute("builtinTools", handleToolCall)` |
+| `/api/agent/loop` | `moduleRoute("chatApi", handleAgentLoop)` |
+| `/api/agent/loop/resume` | `moduleRoute("chatApi", handleAgentLoopResume)` |
+| `/api/agent/plans` | `moduleRoute("chatApi", handleAgentPlans)` |
+| `/api/mesh/card` | `handleMeshCard` |
+| `/api/mesh/join` | `handleMeshJoin` |
+| `/api/mesh/task` | `handleMeshTask` |
+| `/api/mesh/members` | `handleMeshMembers` |
+
+## registerObservabilityRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/metrics` | `handleMetrics` |
+| `/api/admin/traces` | `handleTraces` |
+
+## registerGovernanceRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/admin/v32/providers` | `moduleRoute("cloudModels", handleV32Providers)` |
+| `/api/admin/v32/providers/probe` | `moduleRoute("cloudModels", handleV32ProvidersProbe)` |
+| `/api/admin/v32/pool` | `moduleRoute("stats", handleV32Pool)` |
+| `/api/admin/v32/pool/tune` | `handleV32PoolTune` |
+| `/api/admin/runtime/languages` | `handleRuntimeLanguages` |
+| `/api/admin/tools/catalog` | `handleToolsCatalog` |
+| `/api/admin/kb/backup/export` | `handleKBBackupExport` |
+| `/api/admin/mcp/status` | `handleAdminMCPStatus` |
+| `/api/admin/v32/cache` | `moduleRoute("stats", handleV32Cache)` |
+| `/api/admin/v33/capabilities` | `moduleRoute("capabilityHub", handleV33Capabilities)` |
+| `/api/admin/v34/meter` | `moduleRoute("tokenMeter", handleV34Meter)` |
+| `/api/v34/meter/estimate` | `moduleRoute("tokenMeter", handleV34MeterEstimate)` |
+| `/api/admin/v34/connectors` | `moduleRoute("connectors", handleV34Connectors)` |
+| `/api/admin/v35/profile` | `moduleRoute("adaptive", handleV35Profile)` |
+| `/api/admin/v35/adaptive` | `moduleRoute("adaptive", handleV35Adaptive)` |
+| `/api/admin/v35/ui-mode` | `moduleRoute("adaptive", handleV35UIMode)` |
+| `/api/admin/v37/extender` | `moduleRoute("extender", handleV37Extender)` |
+| `/api/admin/v38/personas` | `moduleRoute("persona", handleV38Personas)` |
+| `/api/admin/v38/persona/select` | `moduleRoute("persona", handleV38PersonaSelect)` |
+| `/api/admin/v38/persona/current` | `moduleRoute("persona", handleV38PersonaCurrent)` |
+| `/api/admin/v38/model-matrix` | `moduleRoute("persona", handleV38ModelMatrix)` |
+| `/api/admin/v38/model-preheat` | `moduleRoute("persona", handleV38ModelPreheat)` |
+| `/api/admin/v38/model-catalog` | `moduleRoute("persona", handleV38ModelCatalog)` |
+| `/api/admin/v38/model-recommend` | `moduleRoute("persona", handleV38ModelRecommend)` |
+| `/api/admin/v38/chainopt/status` | `moduleRoute("persona", handleV38ChainOptStatus)` |
+| `/api/agent/shell` | `requireRole(handleAgentShell, "agent", "verifier", "admin", "global_admin")` |
+| `/api/agent/intent` | `requireRole(handleAgentIntent, "agent", "verifier", "admin", "global_admin")` |
+| `/api/agent/plan` | `requireRole(handleAgentPlan, "agent", "verifier", "admin", "global_admin", "team_lead", "user")` |
+| `/api/agent/plan/run` | `requireRole(handleAgentPlanRun, "agent", "admin", "global_admin", "team_lead", "user")` |
+| `/api/agent/capabilities` | `requireRole(handleAgentCapabilities, "agent", "verifier", "admin", "global_admin")` |
+| `/api/admin/agent/tokens` | `requireRole(handleAgentTokens, "admin", "global_admin")` |
+| `/api/admin/agent/tokens/revoke` | `requireRole(handleAgentTokensRevoke, "admin", "global_admin")` |
+
+## registerI18nRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/i18n/bundle` | `handleI18nBundle` |
+| `/api/i18n/t` | `handleI18nTranslate` |
+| `/api/i18n/languages` | `handleI18nLanguages` |
+| `/api/i18n/dashboard` | `handleI18nDashboard` |
+| `/api/admin/i18n/reload` | `handleAdminI18nReload` |
+| `/api/i18n/stream` | `handleI18nSSE` |
+
+## registerOAuthRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/oauth/login` | `handleOAuthLogin` |
+| `/oauth/callback` | `handleOAuthCallback` |
+| `/oauth/logout` | `handleOAuthLogout` |
+| `/api/admin/oauth/status` | `handleOAuthStatus` |
+
+## registerClientRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/admin/selfprotect/status` | `handleSelfProtectStatus` |
+| `/api/admin/av-compat/status` | `handleAVCompatStatus` |
