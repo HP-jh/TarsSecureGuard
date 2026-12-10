@@ -218,6 +218,9 @@ func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 	cfgMu.Unlock()
 	saveConfig()
 	auditLog("ONBOARDING_KEY_SET", "system", "首次启动设置管理密钥（仅本机回环开放）")
+	// v5.5.63：一旦有了真密钥，公开常量就不该再有鉴权能力。
+	// 否则用户"以为改过了"，默认密钥却仍然能拿 global_admin。
+	closeDefaultKeyChannel("引导阶段已设置真实管理密钥")
 	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 
@@ -266,7 +269,11 @@ func handleOnboardingComplete(w http.ResponseWriter, r *http.Request) {
 	onboardingMu.Lock()
 	onboardingCompleted = true
 	onboardingMu.Unlock()
-	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
+	// v5.5.63：引导结束 = 体验期结束。默认密钥通道在这里关闭，
+	// 若用户一路"跳过"没设真钥，会先轮换一把随机密钥写 gateway-key.txt 再关，
+	// 不把人锁在门外，也不留公开凭据。
+	changed, info := closeDefaultKeyChannel("引导流程已完成")
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "defaultKeyClosed": changed, "note": info})
 }
 func handleFallback(w http.ResponseWriter, r *http.Request) {
 	kernel.WriteJSON(w, map[string]interface{}{
