@@ -2249,6 +2249,7 @@ const NAV_SECTIONS = [
   ]},
   { title: '控制面', items: [
     { id: 'defense', icon: 'security', label: '防护体系' },
+    { id: 'opsapi', icon: 'policy', label: '运维出口' },
     { id: 'policy', icon: 'policy', label: '策略' },
     { id: 'network', icon: 'network', label: '网络' },
   ]},
@@ -2324,6 +2325,7 @@ const PAGE_META = [
   { id: 'connect', label: '连接', crumb: '工作区 / 模型与工具', group: '工作区', icon: 'connect' },
   // 控制面
   { id: 'defense', label: '防护体系', crumb: '控制面 / 五层分级', group: '控制面', icon: 'security' },
+  { id: 'opsapi', label: '运维出口', crumb: '控制面 / 只有接口没有界面的能力', group: '控制面', icon: 'policy' },
   { id: 'policy', label: '策略', crumb: '控制面 / 角色与配额', group: '控制面', icon: 'policy' },
   { id: 'network', label: '网络', crumb: '控制面 / 组网与调度', group: '控制面', icon: 'network' },
   // 安全
@@ -2372,6 +2374,7 @@ function renderPage() {
     dashboard: renderDashboard,
     connect: renderConnectHub,
     defense: renderDefensePage,
+    opsapi: renderOpsApiPage,
     policy: renderPolicyHub,
     network: renderNetwork,
     security_hub: renderSecurityHub,
@@ -2416,6 +2419,7 @@ function renderPage() {
     waf: initWAF,
     settings: initSettings,
     defense: initDefense,
+    opsapi: initOpsApi,
     policy: initPolicy,
     meter: initMeter,
     fallback: initFallback,
@@ -3459,13 +3463,42 @@ function renderSec360() {
         <div class="card-actions"><button class="btn btn-primary btn-lg" id="sec360-scan-btn" onclick="window._sec360Scan()">🔍 一键扫描</button></div>
       </div>
       <div id="sec360-content">
-        <div class="empty-state"><div class="empty-icon">🛡️</div><p>点击「一键扫描」开始安全检测</p></div>
+        <div class="empty-state" data-sec360-placeholder><div class="empty-icon">🛡️</div><p>点击「一键扫描」开始安全检测（上面的五层评级是实时口径，扫描只补检查项覆盖率）</p></div>
       </div>
     </div>
   `;
 }
 
-async function initSec360() {}
+// 进页面先给权威口径：五层评级来自 /defense/ladder，与"有没有扫过"无关。
+// 旧实现要等用户点扫描才出现任何数字——工具装好了却先给一屏空白，等于没装。
+async function initSec360() {
+  const box = document.getElementById('sec360-content');
+  if (!box) return;
+  try {
+    const d = await API.get('/api/admin/defense/ladder');
+    // ladder 用 counts，security/status 用 gradeCounts：同一份数，两个字段名，
+    // 前端两处都认，免得换个入口就变成"登记 0 件"。
+    const gc = d.gradeCounts || d.counts || {};
+    const grade = d.grade || '—';
+    const tone = grade === 'A' ? 'var(--c-accent-green)' : grade === 'B' ? 'var(--c-accent-green)' : grade === 'C' ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
+    // 扫描一开始会把 content 整块换掉；此时不要再往里插，避免插到骨架屏上
+    if (!box.querySelector('[data-sec360-placeholder]')) return;
+    box.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-bottom:var(--s-4)">
+      <div class="flex justify-between items-center" style="padding:var(--s-4)">
+        <div>
+          <div class="text-xs text-muted">防护五层评级（唯一权威口径）</div>
+          <div style="font-size:32px;font-weight:700;color:${tone}">${escHtml(String(grade))}</div>
+        </div>
+        <div class="text-sm text-muted" style="text-align:right">
+          登记 ${gc.total || 0} 件 · 生效 ${gc.on || 0} 件<br>
+          缺口 ${(gc.critical || 0) + (gc.warn || 0)}（critical ${gc.critical || 0}）
+        </div>
+      </div>
+    </div>`);
+  } catch (e) {
+    // 拿不到分级不影响扫描，保持空态即可
+  }
+}
 
 // ===================== Page: Guard Decisions =====================
 // 设计取径（2026 安全运营 UI 调研）：
@@ -3602,10 +3635,27 @@ window._sec360Scan = async function() {
     const offset = circumference * (1 - score / 100);
     const scoreColor = score >= 80 ? 'var(--c-accent-green)' : score >= 60 ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
 
-    let html = `<div class="flex items-center gap-4" style="padding:var(--s-4)">
+    // v5.5.62：安全口径统一到五层评级。这里的数字只表示"检查项覆盖率"，
+    // 不再叫"安全评分"——三个分数并列会互相打脸，用户不知道该信哪个。
+    const grade = (data.grade || '—');
+    const gc = data.gradeCounts || {};
+    const gradeTone = grade === 'A' ? 'var(--c-accent-green)' : grade === 'B' ? 'var(--c-accent-blue, var(--c-accent-green))' : grade === 'C' ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
+    let html = `<div class="card" style="margin-bottom:var(--s-4)">
+      <div class="flex justify-between items-center" style="padding:var(--s-4)">
+        <div>
+          <div class="text-xs text-muted">防护五层评级（唯一权威口径）</div>
+          <div style="font-size:32px;font-weight:700;color:${gradeTone}">${escHtml(String(grade))}</div>
+        </div>
+        <div class="text-sm text-muted" style="text-align:right">
+          登记 ${gc.total || 0} 件 · 生效 ${gc.on || 0} 件<br>
+          缺口 ${(gc.critical || 0) + (gc.warn || 0)}（critical ${gc.critical || 0}）
+        </div>
+      </div>
+    </div>
+    <div class="flex items-center gap-4" style="padding:var(--s-4)">
       <div class="score-ring">
         <svg><circle class="score-ring-bg" cx="70" cy="70" r="60"/><circle class="score-ring-fill" cx="70" cy="70" r="60" stroke="${scoreColor}" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"/></svg>
-        <div class="score-ring-text"><div class="score-ring-value" style="color:${scoreColor}">${score}</div><div class="score-ring-label">安全评分</div></div>
+        <div class="score-ring-text"><div class="score-ring-value" style="color:${scoreColor}">${score}</div><div class="score-ring-label">检查项覆盖率</div></div>
       </div>
       <div style="flex:1"><div class="grid grid-3 gap-2">
         ${(categories || []).map(c => {
@@ -5028,7 +5078,7 @@ function promptApiKey() {
 }
 
 
-// ===================== v5.5.61 防护体系：五层 =====================
+// ===================== v5.5.62 防护体系：五层 =====================
 // 后端 /api/admin/defense/ladder 是唯一数据源：五层 × 33 个控制点的实时状态。
 // 这个页面只做两件事：把"哪层薄"一眼看出来、把"哪件关了"点名并给修复入口。
 // 刻意不做开关：改判定要走策略页/设置页，面板不提供"一键全开"——
@@ -5086,6 +5136,123 @@ function defenseGapRow(g) {
     '<div class="text-xs text-muted" style="margin-top:4px">现状：' + escHtml(g.say) + '</div>' +
     '<div class="text-xs" style="margin-top:4px">怎么补：' + escHtml(g.fix) + '</div>' +
   '</div>';
+}
+
+
+// ===================== Page: Ops API（运维出口） =====================
+// 存在理由：后端有 14 条安全运维接口一直没有界面，等于对用户不存在。
+// 这里不追求"每个都做成漂亮的专属页"——先把只读可见性补齐，写动作给最小可用入口
+// （确认框 + 参数 JSON + 结果原样呈现），保证"能看见、能动手、动完有审计"。
+// 顺序刻意按五层排：边界 → 身份 → 数据 → 执行 → 审计，和防护页同一套心智。
+const OPS_READ = [
+  { key: 'whitelist', layer: 'L1', path: '/api/admin/whitelist/status', title: '白名单生效项', hint: 'Host / 路径 / IP 白名单此刻真的在放行什么。看不到它，就不知道"为什么这个请求没被拦"。' },
+  { key: 'anomaly', layer: 'L1', path: '/api/admin/security/anomaly', title: '累计风险分', hint: '每个 IP 的风险分、距封禁阈值还差多少。默认只观察，AnomalyBlock 打开后才真封。' },
+  { key: 'csp', layer: 'L5', path: '/api/admin/security/csp', title: 'CSP 当前生效策略', hint: '这是浏览器真正收到的指令集，不是配置文件里写的那份；改完要重启或调 update 才生效。' },
+  { key: 'cspreports', layer: 'L5', path: '/api/admin/security/csp/reports', title: 'CSP 违规上报', hint: '浏览器上报了哪些被拦的资源。空 = 没有违规，或上报地址没配上。' },
+  { key: 'quarantine', layer: 'L4', path: '/api/admin/security/quarantine', title: '隔离区', hint: '被隔离的组件/文件清单。隔离了但看不见 = 等于丢了。' },
+  { key: 'tripwire', layer: 'L5', path: '/api/admin/tripwire/status', title: '密钥形状 tripwire', hint: '检测是否在跑、扫过多少次、命中过什么。' },
+  { key: 'selfprotect', layer: 'L5', path: '/api/admin/selfprotect/status', title: '进程自保护', hint: '是否 Active、是否具备发信号关停的能力。关掉它等于把网关交给任何能发信号的进程。' },
+  { key: 'mcpservers', layer: 'L4', path: '/api/admin/security/mcp/servers', title: 'MCP 服务器清单', hint: '已配置的外部 MCP 服务器与它们的信任状态。' },
+  { key: 'tokens', layer: 'L4', path: '/api/admin/agent/tokens', title: '能力令牌', hint: '签发给智能体的能力令牌：给谁、什么范围、何时过期。看不到就吊销不了。' },
+];
+
+const OPS_WRITE = [
+  { key: 'cspupdate', layer: 'L5', path: '/api/admin/security/csp/update', title: '改 CSP 策略', body: '{"customPolicy":"default-src \'self\'","reportOnly":true}', hint: '只接受 JSON。建议先 reportOnly=true 观察一周，没有违规再切强制。' },
+  { key: 'qrestore', layer: 'L4', path: '/api/admin/security/quarantine/restore', title: '恢复隔离项', body: '{"id":""}', hint: '填隔离区里那条的 id。恢复前确认它确实被误判。' },
+  { key: 'tokenrevoke', layer: 'L4', path: '/api/admin/agent/tokens/revoke', title: '吊销能力令牌', body: '{"token":""}', hint: '吊销立即生效；已发出的调用会失败，这是预期行为。' },
+  { key: 'mcpvalidate', layer: 'L4', path: '/api/admin/security/mcp/validate', title: '复核 MCP 配置', body: '{"server":""}', hint: '对单个 MCP 服务器做一次配置复核，结果落审计。' },
+  { key: 'tripscan', layer: 'L5', path: '/api/admin/tripwire/scan', title: '手动触发密钥扫描', body: '{"text":""}', hint: '扫描给定文本里的密钥形状；留空则按默认范围扫描。' },
+];
+
+function opsJsonRows(v, depth) {
+  depth = depth || 0;
+  if (v === null || v === undefined) return '<div class="text-xs text-muted">（空）</div>';
+  if (Array.isArray(v)) {
+    if (!v.length) return '<div class="text-xs text-muted">（空列表）</div>';
+    return v.slice(0, 20).map(function(it) {
+      return '<div class="detail-row" style="align-items:flex-start"><span class="text-xs">·</span><b class="text-xs" style="font-weight:500;word-break:break-all">' + escHtml(typeof it === 'object' ? JSON.stringify(it) : String(it)) + '</b></div>';
+    }).join('') + (v.length > 20 ? '<div class="text-xs text-muted">…共 ' + v.length + ' 条</div>' : '');
+  }
+  if (typeof v === 'object') {
+    return Object.keys(v).slice(0, 24).map(function(k) {
+      var val = v[k];
+      var text = (val !== null && typeof val === 'object') ? (Array.isArray(val) ? '[' + val.length + ' 项]' : '{…}') : String(val);
+      return '<div class="detail-row"><span class="text-xs">' + escHtml(k) + '</span><b class="text-xs" style="font-weight:500">' + escHtml(text) + '</b></div>';
+    }).join('');
+  }
+  return '<div class="text-xs">' + escHtml(String(v)) + '</div>';
+}
+
+function renderOpsApiPage() {
+  var readCards = OPS_READ.map(function(e) {
+    return '<div class="card" style="margin-bottom:12px" data-ops="' + e.key + '">' +
+      '<div class="card-header"><div class="card-title"><span class="dot"></span>' + escHtml(e.title) + '</div>' +
+      '<span class="text-xs text-muted">' + e.layer + ' · GET</span></div>' +
+      '<p class="text-xs text-muted" style="margin:2px 0 8px">' + escHtml(e.hint) + '</p>' +
+      '<div class="text-xs text-muted" style="margin-bottom:8px;font-family:var(--font-mono,monospace)">' + escHtml(e.path) + '</div>' +
+      '<div class="card-actions" style="margin-bottom:8px"><button class="btn btn-ghost btn-sm" onclick="window._opsLoad(\'' + e.key + '\')">刷新</button></div>' +
+      '<div id="ops-body-' + e.key + '"><div class="text-xs text-muted">尚未读取</div></div></div>';
+  }).join('');
+  var writeCards = OPS_WRITE.map(function(e) {
+    return '<div class="card" style="margin-bottom:12px">' +
+      '<div class="card-header"><div class="card-title"><span class="dot"></span>' + escHtml(e.title) + '</div>' +
+      '<span class="text-xs text-muted">' + e.layer + ' · POST</span></div>' +
+      '<p class="text-xs text-muted" style="margin:2px 0 8px">' + escHtml(e.hint) + '</p>' +
+      '<div class="text-xs text-muted" style="margin-bottom:8px;font-family:var(--font-mono,monospace)">' + escHtml(e.path) + '</div>' +
+      '<textarea id="ops-in-' + e.key + '" rows="2" style="width:100%;font-family:var(--font-mono,monospace);font-size:12px;padding:8px;border-radius:8px;border:1px solid var(--c-border);background:var(--c-bg-2);color:inherit">' + escHtml(e.body) + '</textarea>' +
+      '<div class="card-actions" style="margin-top:8px"><button class="btn btn-primary btn-sm" onclick="window._opsWrite(\'' + e.key + '\')">执行（会二次确认）</button></div>' +
+      '<div id="ops-out-' + e.key + '" style="margin-top:8px"></div></div>';
+  }).join('');
+  return pageHeadCard('运维出口', '有接口、原来没界面的能力',
+    '这 14 条接口此前只能 curl。只读的先做成"点一下就看见"，写动作给最小可用入口：确认框 + 参数 JSON + 结果原样呈现。每个写动作都落审计，界面只负责把它调出来。') +
+    '<div class="text-xs text-muted" style="margin:0 0 10px">只读（' + OPS_READ.length + '）</div>' + readCards +
+    '<div class="text-xs text-muted" style="margin:14px 0 10px">写动作（' + OPS_WRITE.length + '）· 都会二次确认</div>' + writeCards;
+}
+
+window._opsLoad = async function(key) {
+  var el = document.getElementById('ops-body-' + key);
+  var item = OPS_READ.filter(function(x) { return x.key === key; })[0];
+  if (!el || !item) return;
+  el.innerHTML = '<div class="skeleton" style="height:14px;width:60%"></div>';
+  try {
+    var d = await API.get(item.path);
+    el.innerHTML = opsJsonRows(d);
+  } catch (e) {
+    el.innerHTML = '<div class="text-xs" style="color:var(--c-accent-red)">读取失败：' + escHtml(e && e.message ? e.message : String(e)) + '</div>';
+  }
+};
+
+window._opsWrite = async function(key) {
+  var item = OPS_WRITE.filter(function(x) { return x.key === key; })[0];
+  var out = document.getElementById('ops-out-' + key);
+  var box = document.getElementById('ops-in-' + key);
+  if (!item || !out || !box) return;
+  var payload;
+  try {
+    payload = JSON.parse(box.value || '{}');
+  } catch (e) {
+    out.innerHTML = '<div class="text-xs" style="color:var(--c-accent-red)">参数不是合法 JSON，未发送</div>';
+    return;
+  }
+  if (!window.confirm('确认执行「' + item.title + '」？\n\n' + item.path + '\n' + JSON.stringify(payload))) return;
+  out.innerHTML = '<div class="text-xs text-muted">执行中…</div>';
+  try {
+    var r = await API.post(item.path, payload);
+    out.innerHTML = '<div class="text-xs" style="color:var(--c-accent-green);margin-bottom:6px">已执行，结果如下（已落审计）</div>' + opsJsonRows(r);
+    if (typeof toast === 'function') toast('已执行：' + item.title, 'success');
+    if (item.layer === 'L5' || item.layer === 'L4') { window._opsLoad('quarantine'); }
+  } catch (e) {
+    out.innerHTML = '<div class="text-xs" style="color:var(--c-accent-red)">执行失败：' + escHtml(e && e.message ? e.message : String(e)) + '</div>';
+  }
+};
+
+async function initOpsApi() {
+  var host = document.querySelector('[data-ops]');
+  if (!host) return;
+  for (var i = 0; i < OPS_READ.length; i++) {
+    // 串行读取：P 机 HIPS 对并发长响应不友好，而且这些接口都很轻
+    await window._opsLoad(OPS_READ[i].key);
+  }
 }
 
 function renderDefensePage() {

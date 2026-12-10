@@ -8,6 +8,37 @@
 
 ## [Unreleased]
 
+## [v5.5.62] - 2026-12-10
+
+这一版不加防护件，只做「让已有的东西可被验证、可被证明、可被看见」。起因是 v5.5.61 那条假红的门禁用例——防护没坏，是证据链坏了。
+
+### Added
+- **请求链阶段顺序表**（`internal/defense/stage.go`）：18 个阶段、5 层、每个阶段带失败语义（block/observe/pass/shortcut）。`gatewayMiddleware` 在每个阶段入口打标记，`stages_order_test.go` 用真实请求走一遍链做逐项比对——**顺序一动测试必红**，这是以前完全不存在的约束。
+- **`GET /api/admin/limits/effective`**：返回限流生效值（已套用默认）+「0 = 默认」清单。攻击回归集改为问网关要配额，不再 sed 猜 config.json。
+- **前端「运维出口」页**：把 14 条只有接口没有界面的安全运维能力做成可点入口（9 只读 + 5 写动作，写动作二次确认 + 坏 JSON 拦截 + 结果原样呈现）。
+- **`scripts/set-version.sh`**：一个版本号改到所有代码/构建文件，且明确不改 CHANGELOG 与 docs 里的历史版本。
+- **`docs/INDEX.md`**：56 个文档分成「权威 / 参考 / 历史」三档，避免把归档材料当现行口径。
+
+### Changed
+- **安全口径统一**：`/api/admin/security/status` 增加 `grade` / `gradeCounts` / `gradeGaps`（来自五层），0-100 分降级为「检查项覆盖率」。前端安全中心页头部改为展示五层评级，评分环标签同步改名——三个"我有多安全"的数字变成一个有权威 + 一个明确标注的辅助值。
+- **矩阵文档**新增「6. 请求链阶段顺序」，与 `StagePlan` 一一对应，缺一项测试就红。
+- **配置文档**新增「数值字段的 0 语义」：0 一律表示用默认，不是零配额。
+
+### Fixed
+- **配置保存与审计脱敏的锁序倒置（真死锁）**：`saveConfig` 持 `cfgMu` 写锁后调 `invalidateSecretCache`→`Invalidate()` 求 `valMu`；而 `auditLog`→`secret.Values()` 持 `valMu` 再回调 `source()` 求 `cfgMu` 读锁。两条路径锁序相反，一次并发即永久挂死——表现就是 `check.sh --attacks` 全量测试 600 秒超时、网关请求不再返回。现在 `Values()` 先取快照来源、出锁后再调用 `source()`，并把结果写回缓存。`internal/secret/lockorder_test.go` 用"假 cfgMu"精确复刻该交叉，旧实现 3 秒内必崩，新实现秒回。
+- **智能体工具调用超时后可能报成功**：`loopToolAdapter.Run` 在 ctx 已取消时 `select` 两分支同时就绪，Go 随机取一支，于是超时调用有概率返回成功结果（`TestLoopToolAdapterTimeoutDoesNotRace` 偶发 `want ctx error`）。现在进入 select 前与拿到结果后各判一次 `ctx.Err()`，超时语义确定。
+- **守门人凭据路径误判**：`gkSensitivePath` 用 substring 匹配 "credentials"，导致写 `credentials-guide.md` 这类文档也被拒。改为按文件名/目录名精确判定（`credentials`、`credentials.*`、`/credentials/`），`.aws/credentials` 等真实凭据路径仍拦。
+- **攻击集限流用例**：不再依赖"前面用例刚好消耗过额度"，改为按生效配额的 2 倍发送（上限 800），任何顺序都能稳定打穿。
+
+### Tests
+- **鉴权三轨一致性**（`authz_consistency_test.go`）：从 `routes.go` 抽出 92 条 `/api/admin` 路由，断言 viewer 与空角色对 GET/POST/DELETE 全拒、每个路由至少一个内置角色可达、global_admin 全可达、拒绝必带稳定 code——先在测试里钉住"三条授权路径今天结论一致"，再谈合并。
+- **锁序回归**（`internal/secret/lockorder_test.go`）：2 条，死锁用例 3 秒内必须给出结论（旧实现必挂）。
+- 新增决策表测试 6 组，安全关键文件覆盖率变化：`gatekeeper.go` 31.5%→65.4%、`tripwire_bridge.go` 6.2%→62.5%、`circuit.go` 35.2%→54.5%、`tier1.go` 55.1%→62.9%、`semantic_guard.go` 55.0%→63.1%、`csp.go` 60.1%→67.4%、`ip_rep.go` 57.6%→67.8%。根包 45.3%→46.4%。
+- 测试只加断言，不放宽任何既有门槛。
+
+### Scope
+- 非测试代码 60,574 行；本轮新增约 1.6k 行（含测试）≈ 2.7%，判定路径零改动，未触发 25% 上限。
+
 ## [v5.5.61] - 2026-12-09
 
 ### Added

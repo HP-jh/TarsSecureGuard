@@ -6,6 +6,7 @@ package main
 // 一旦有人把 hero 删掉、把动效做成无法关闭、或把评分口径改成随机数，测试就红。
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -402,7 +403,7 @@ func TestFrontendPermTierCard(t *testing.T) {
 	}
 }
 
-// v5.5.61：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
+// v5.5.62：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
 func TestFrontendDataPagesWired(t *testing.T) {
 	html := frontendIndex(t)
 
@@ -509,7 +510,7 @@ func TestFrontendNoDeadOnclickTargets(t *testing.T) {
 	}
 }
 
-// TestFrontendDefenseLadderWired —— v5.5.61：防护五层页必须接真接口，且不能退化成静态清单
+// TestFrontendDefenseLadderWired —— v5.5.62：防护五层页必须接真接口，且不能退化成静态清单
 //
 // 这一页的价值全在"现读"：一旦有人把数据写死成常量、或者只画不读接口，
 // 面板就会显示一份永远 A 级的假象。所以断言三件事：
@@ -543,5 +544,89 @@ func TestFrontendDefenseLadderWired(t *testing.T) {
 	// 总览页要有入口摘要，否则这一层又变成"藏在二级页里"
 	if !strings.Contains(html, "fillDefenseStrip()") {
 		t.Error("总览页没有挂防护五层摘要")
+	}
+}
+
+// v5.5.62：运维出口页必须真的接上——后端有接口、前端没入口，等于能力不存在。
+// 这条测试盯四件事：导航里有入口、元信息注册、渲染/初始化注册、14 条接口都在清单里。
+func TestFrontendOpsApiPageWired(t *testing.T) {
+	b, err := os.ReadFile("frontend/index.html")
+	if err != nil {
+		t.Fatalf("读前端失败：%v", err)
+	}
+	s := string(b)
+	for _, want := range []string{
+		"id: 'opsapi'",
+		"opsapi: renderOpsApiPage",
+		"opsapi: initOpsApi",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("运维出口页未接上：缺 %q", want)
+		}
+	}
+	// 14 条安全运维接口必须都出现在清单里（9 只读 + 5 写）
+	for _, p := range []string{
+		"/api/admin/whitelist/status",
+		"/api/admin/security/anomaly",
+		"/api/admin/security/csp",
+		"/api/admin/security/csp/reports",
+		"/api/admin/security/quarantine",
+		"/api/admin/tripwire/status",
+		"/api/admin/selfprotect/status",
+		"/api/admin/security/mcp/servers",
+		"/api/admin/agent/tokens",
+		"/api/admin/security/csp/update",
+		"/api/admin/security/quarantine/restore",
+		"/api/admin/agent/tokens/revoke",
+		"/api/admin/security/mcp/validate",
+		"/api/admin/tripwire/scan",
+	} {
+		if !strings.Contains(s, p) {
+			t.Errorf("运维出口缺接口：%s", p)
+		}
+	}
+	// 写动作必须二次确认，并且不能把 JSON 解析失败当空对象发出去
+	if !strings.Contains(s, "window.confirm('确认执行") {
+		t.Error("写动作缺少二次确认")
+	}
+	if !strings.Contains(s, "参数不是合法 JSON，未发送") {
+		t.Error("写动作缺少坏 JSON 拦截")
+	}
+}
+
+// 安全中心进页面就得给结论：评级来自 /defense/ladder（与"扫没扫过"无关）。
+// 旧实现 initSec360 是空函数，页面一进来只有一句"点击扫描"——33 个控制点
+// 早就登记好了，用户却看不到，等于没有。
+func TestFrontendSec360ShowsGradeOnInit(t *testing.T) {
+	b, err := os.ReadFile("frontend/index.html")
+	if err != nil {
+		t.Fatalf("读前端失败：%v", err)
+	}
+	s := string(b)
+
+	start := strings.Index(s, "async function initSec360()")
+	if start < 0 {
+		t.Fatal("找不到 initSec360")
+	}
+	body := s[start:]
+	if end := strings.Index(body, "\n}\n"); end > 0 {
+		body = body[:end]
+	}
+	if strings.Contains(body, "initSec360() {}") {
+		t.Fatal("initSec360 仍是空函数，进页面看不到评级")
+	}
+	if !strings.Contains(body, "/api/admin/defense/ladder") {
+		t.Error("initSec360 没有向五层分级接口取数")
+	}
+	// ladder 用 counts、security/status 用 gradeCounts，两个名字都得认
+	if !strings.Contains(body, "d.gradeCounts || d.counts") {
+		t.Error("没有兼容 counts / gradeCounts 两种字段名，会显示成“登记 0 件”")
+	}
+	if !strings.Contains(body, "data-sec360-placeholder") {
+		t.Error("缺少占位判断：扫描换掉内容后仍可能把卡片插到骨架屏上")
+	}
+	// 扫描还没跑时，也要说清"哪个是权威口径"
+	if !strings.Contains(s, "五层评级是实时口径") {
+		t.Error("空态文案没交代评级与扫描的关系")
 	}
 }

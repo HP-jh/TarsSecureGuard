@@ -16,6 +16,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// v5.1 稳定性：慢请求采样。以前 slowSampler 初始化了但没人 Observe，
 		// 单请求超过 500ms 不会留下任何审计线索。
+		stageMark("L5.obs.slow")
 		reqStart := time.Now()
 		defer func() {
 			if slowSampler != nil {
@@ -23,6 +24,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 				slowSampler.Observe("http:"+r.URL.Path, reqStart, r.Method+" "+redactedQuery(r.URL.RawQuery))
 			}
 		}()
+		stageMark("L5.panic")
 		// v3.0.0 E 线：panic recovery 全覆盖（handler panic 不再拖垮进程）
 		defer func() {
 			if p := recover(); p != nil {
@@ -31,17 +33,20 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 				kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "internal error（已恢复并审计）"})
 			}
 		}()
+		stageMark("L1.honeypot")
 		// v3.9.0 动态防护：蜜罐路由优先拦截
 		if dyna != nil && dyna.cfg.Enabled && dyna.isHoneypotPath(r.URL.Path) {
 			dyna.handleHoneypot(w, r)
 			return
 		}
+		stageMark("L1.shadow")
 		// v3.9.0 影子规则流水线（只记录不阻断）
 		if dyna != nil && dyna.cfg.Enabled {
 			hits := dyna.runShadowPipeline(r)
 			for _, h := range hits {
 				auditLog("SHADOW_HIT", h.ClientIP, fmt.Sprintf("%s:%s", h.RuleID, h.Path))
 			}
+			stageMark("L1.anomaly")
 			// v5.5.8：把散落的命中累计成风险分。单条只加分，堆到阈值才升级处置；
 			// 默认只观察（AnomalyBlock=false），打开后 challenge → ban 才真的拦。
 			if len(hits) > 0 {
@@ -71,6 +76,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 				}
 			}
 		}
+		stageMark("L1.honeytoken")
 		// v7 蜜令牌检测（接线补全）：请求携带了页面埋下的蜜令牌 → 爬虫回传，
 		// 拦截并联动 IP 信誉（checkHoneyToken 内部已审计 DYNADEF_HONEY_TOKEN）
 		if dyna != nil && dyna.checkHoneyToken(r) {
@@ -80,18 +86,23 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			blockRequest(w, r, "honey token triggered（蜜令牌：爬虫回传特征）")
 			return
 		}
+		stageMark("L5.obs.hourly")
 		// 请求量按小时统计（新增）：供 /api/stats/history 查询
 		recordHourlyRequest()
+		stageMark("L5.headers")
 		setSecurityHeaders(w, r)
+		stageMark("L3.bodylimit")
 		if r.Body != nil {
 			r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
 		}
+		stageMark("L1.ban")
 		// 0) dynamic-ban / os-link 档位：处于封禁期的 IP 直接拒绝
 		if isBanned(kernel.ClientIP(r)) {
 			sseEmitIntercept("block", "IP封禁拦截", "IP处于动态封禁期（security.firewall.policy）", kernel.ClientIP(r), r.URL.Path)
 			blockRequest(w, r, "IP 处于动态封禁期（security.firewall.policy）")
 			return
 		}
+		stageMark("L1.waf")
 		// 1) WAF 检测（含速率限制与请求体扫描；security-core 永远启用，无开关）
 		// v3.0.0 B 线：WAF 命中联动 IP 信誉扣分（-30，安全评审裁定 6）
 		if reason := wafCheck(r); reason != "" {
@@ -138,6 +149,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 				return
 			}
 		}
+		stageMark("L1.cors")
 		// 2) 跨域预检：仅放行受信任同源
 		if r.Method == http.MethodOptions {
 			if o := r.Header.Get("Origin"); o != "" && !isTrustedOrigin(o) {
@@ -147,6 +159,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
+		stageMark("L2.public")
 		// 3) 入站鉴权（静态前端页面放行，API 一律校验）
 		if isPublicRoute(r.URL.Path) {
 			mu.Lock()
@@ -155,6 +168,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			recordResponseTime(time.Now(), func() { next.ServeHTTP(w, r) })
 			return
 		}
+		stageMark("L2.auth")
 		id, ok := identityFromRequest(r)
 		if !ok {
 			obsStage(r.Context(), "auth", "401 未授权")
@@ -170,6 +184,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		// isAdminRoute+readonly 两段式判定；写方法二次判定在 rbacCheck 内）
 		// v5.0：统一策略入口（policy.Decide）——rbac 仍由原矩阵判定，但结论统一成
 		// Decision{layer, code, reason}，审计多一行 POLICY_DECIDE，便于按 code 聚合。
+		stageMark("L2.policy")
 		dec := policyDecideHTTP(id, r.Method, r.URL.Path)
 		if !dec.Allowed() {
 			obsStage(r.Context(), "rbac", dec.Reason)
@@ -179,6 +194,7 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		// v3.0.4 [MT_QUOTA] chat 类请求前置配额检查（租户/用户/组三层日配额）
+		stageMark("L2.quota")
 		if routeClass(r.URL.Path) == "chat" {
 			if ok, why := quotaCheck(id.Tenant, id.Name, id.Groups); !ok {
 				obsStage(r.Context(), "quota", why)
@@ -190,12 +206,14 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		name := id.Name
 		// v3.0.0 B 线：分层速率限制（IP×端点类 / Key×端点类 / IP 总量三维令牌桶，
 		// 超限 429 + 审计 + IP 信誉扣分）
+		stageMark("L1.ratelimit")
 		if !rateLimitMiddleware(w, r, name, id.Tenant) {
 			return
 		}
 		mu.Lock()
 		totalReq++
 		mu.Unlock()
+		stageMark("L3.pii")
 		recordResponseTime(time.Now(), func() {
 			// v4.31.0：响应流出自动脱敏——用 piiResponseWriter 替代 statusWriter
 			sw := &piiResponseWriter{ResponseWriter: w, acceptGzip: strings.Contains(r.Header.Get("Accept-Encoding"), "gzip")}

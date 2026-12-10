@@ -85,16 +85,19 @@ func Values() []string {
 	}
 	valMu.RUnlock()
 
-	valMu.Lock()
-	defer valMu.Unlock()
-	if vals != nil && time.Since(valsBuilt) < 30*time.Second {
-		return vals
-	}
+	// 取到快照来源就放锁，绝不在持 valMu 时调用 source()。
+	// 死锁（v5.5.62 实测，saveConfig 与审计脱敏并发时必现）：
+	//   saveConfig 持 cfgMu 写锁 → Invalidate() 求 valMu；
+	//   auditLog → Values() 持 valMu → source() 求 cfgMu 读锁。
+	// 两条路径锁序相反，一次就是永久挂死，所以这里必须"先拿引用、出锁再调用"。
+	valMu.RLock()
+	src := source
+	valMu.RUnlock()
 
 	var tree interface{}
 	out := []string{}
-	if source != nil {
-		if b := source(); len(b) > 0 && json.Unmarshal(b, &tree) == nil {
+	if src != nil {
+		if b := src(); len(b) > 0 && json.Unmarshal(b, &tree) == nil {
 			walk(tree, "", &out)
 		}
 	}
@@ -107,8 +110,16 @@ func Values() []string {
 		seen[s] = true
 		v = append(v, s)
 	}
+	valMu.Lock()
+	// 竞态下别人可能刚填好，直接用它的，省一次重复计算
+	if vals != nil && time.Since(valsBuilt) < 30*time.Second {
+		cached := vals
+		valMu.Unlock()
+		return cached
+	}
 	vals = v
 	valsBuilt = time.Now()
+	valMu.Unlock()
 	return v
 }
 

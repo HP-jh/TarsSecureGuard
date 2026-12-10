@@ -244,10 +244,19 @@ func (a *loopToolAdapter) Run(ctx context.Context, name string, args json.RawMes
 		})
 	}()
 	var r SafeCallResult
+	// 顺序很重要：ctx 已取消时 select 两个分支都可能就绪，Go 会随机选一个，
+	// 于是"已经超时"的调用有概率报成功（测试里表现为偶发 want ctx error）。
+	// 先判一次，再在拿到结果后复判一次，保证超时语义确定。
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	select {
 	case <-ctx.Done():
 		return "", ctx.Err()
 	case r = <-done:
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
 	if r.Err != nil {
 		return "", r.Err

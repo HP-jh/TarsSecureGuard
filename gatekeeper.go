@@ -114,7 +114,7 @@ func gkMatchTool(pattern, tool string) bool {
 func gkSensitivePath(p string) bool {
 	lp := strings.ToLower(strings.ReplaceAll(p, "\\", "/"))
 	patterns := []string{
-		"/.ssh/", "id_rsa", "id_ed25519", "id_ecdsa", "credentials",
+		"/.ssh/", "id_rsa", "id_ed25519", "id_ecdsa",
 		"/.env", ".env.", "/.git/config", "authorized_keys", "known_hosts",
 		".aws/credentials", ".kube/config", ".netrc", ".npmrc",
 	}
@@ -122,6 +122,22 @@ func gkSensitivePath(p string) bool {
 		if strings.Contains(lp, pat) {
 			return true
 		}
+	}
+	// "credentials" 单用 substring 会误伤 credentials-guide.md 这类文档名
+	// （写入被拒、用户不知道为什么）。改成按文件名/目录名精确判断：
+	// 文件名就叫 credentials、credentials.json / credentials.yaml 这类无扩展名变体、
+	// 或位于 credentials 目录下的，才算凭据面。
+	base := lp
+	if i := strings.LastIndex(lp, "/"); i >= 0 {
+		base = lp[i+1:]
+	}
+	switch {
+	case base == "credentials":
+		return true
+	case strings.HasPrefix(base, "credentials."):
+		return true
+	case strings.Contains(lp, "/credentials/"):
+		return true
 	}
 	return false
 }

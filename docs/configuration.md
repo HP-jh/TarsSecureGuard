@@ -85,3 +85,28 @@
 ## 热重载
 
 修改 `config.json` 后 3 秒内自动重载，无需重启。
+
+## 数值字段的 0 语义（v5.5.62）
+
+**所有数值型配置字段，0 一律表示"用默认值"，不是"零"或"关"。** 这条以前只存在于代码里，没写在任何地方；v5.5.61 那条攻击用例假红就是因为有人（包括我）把 `rateLimit.perIpTotal: 0` 读成了零配额。
+
+| 字段 | 0 的语义 | 生效默认 |
+|---|---|---|
+| `rateLimit.perIpTotal` | 0 表示用默认（不是零配额） | 240 次/分 |
+| `rateLimit.chatPerMin` | 0 表示用默认 | 60 次/分 |
+| `rateLimit.adminPerMin` | 0 表示用默认 | 10 次/分 |
+| `rateLimit.modelPerMin` | 0 表示用默认 | 6 次/分 |
+| `rateLimit.windowSec` | 0 表示用默认 | 10 秒滑窗 |
+| `rateLimit.maxReq` | 0 表示用默认 | 120 次/窗 |
+| `semanticGuard.grayIpPerMin` | 0 表示用默认 | 5 次/分 |
+| `semanticGuard.cacheTtlMin` | 0 表示用默认 | 60 分钟 |
+| `tier1.cacheTtlSeconds` | 0 表示用默认（并按 60-3600 夹取） | 300 秒 |
+| `resource.memLimitMB` | 0 表示自动推导 | min(物理内存 10%, 384MB)；eco 档 128MB |
+
+需要"现在到底生效多少"时，不要读 config.json 自己猜——问网关：
+
+```
+GET /api/admin/limits/effective     # 需 admin 及以上
+```
+
+返回已套用默认后的生效值，以及同一份"0 语义"清单。新增数值字段时，把它登记进 `config_effective.go` 的 `zeroDefaultCatalog()`，本表也要同步——`TestZeroDefaultCatalogDocumented` 会在缺项时报错。

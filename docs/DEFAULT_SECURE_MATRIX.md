@@ -106,3 +106,37 @@
 3. **可选未启用项不算缺口**（mTLS、租户）。把它们算成缺口，会让真正的 critical 被淹掉；它们放在面板里灰显，由用户按部署形态决定。
 
 与权限三档（看/动/管）是**正交**的两套：三档管"这个动作的后果有多重"，五层管"这个动作要过几道关"。一个「管」档动作，在 L1 被 WAF 放行、L2 被 RBAC 放行之后，仍要在 L4 过门禁与能力令牌——档位不替代层，层也不替代档位。
+
+## 6. 请求链阶段顺序（v5.5.62，可被测试强制校验）
+
+上面第 5 节解决"每个保护项属于哪一层"，这一节解决"它们按什么顺序执行"。顺序表是唯一权威，落在 `internal/defense/stage.go` 的 `StagePlan`；`gatewayMiddleware` 在每个阶段入口打一个标记，`stages_order_test.go` 用真实请求走一遍链，把实际顺序与表逐项比对。**顺序动了而这里没动，测试必红**——这是刻意的：改动顺序等于改动安全语义。
+
+两条必须理解的读法：
+
+1. 这是**执行顺序**，不是层顺序。`L1.ratelimit` 排在 `L2.*` 之后，是因为三维限流要用 identity 里的租户/用户名才能分桶。
+2. `Gate` 是失败语义：`block` 命中即断、`observe` 只记录、`pass` 只转发或包装、`shortcut` 命中即提前返回成功。
+
+| # | 阶段 ID | 层 | 做什么 | 失败语义 |
+|---|---|---|---|---|
+| 1 | `L5.obs.slow` | L5 | 慢请求采样（查询串脱敏后入观测） | observe |
+| 2 | `L5.panic` | L5 | panic 恢复 + 审计 + 500 | pass |
+| 3 | `L1.honeypot` | L1 | 蜜罐路由优先拦截 | block |
+| 4 | `L1.shadow` | L1 | 影子规则流水线（只记录不阻断） | observe |
+| 5 | `L1.anomaly` | L1 | 累计风险分（达阈值才升级处置） | observe |
+| 6 | `L1.honeytoken` | L1 | 蜜令牌检测（爬虫回传特征） | block |
+| 7 | `L5.obs.hourly` | L5 | 小时请求统计 | observe |
+| 8 | `L5.headers` | L5 | 安全响应头 + CSP 生成 | pass |
+| 9 | `L3.bodylimit` | L3 | 请求体上限（MaxBytesReader） | pass |
+| 10 | `L1.ban` | L1 | 封禁期 IP 直接拒绝 | block |
+| 11 | `L1.waf` | L1 | WAF：规则 + 限速 + 字段级 + 挑战 + 影子 | block |
+| 12 | `L1.cors` | L1 | 跨域预检（仅受信同源） | shortcut |
+| 13 | `L2.public` | L2 | 公开路由短路（静态页面等） | shortcut |
+| 14 | `L2.auth` | L2 | 入站鉴权（API 一律校验） | block |
+| 15 | `L2.policy` | L2 | 统一策略判定（RBAC + 权限三档） | block |
+| 16 | `L2.quota` | L2 | chat 类日配额 | block |
+| 17 | `L1.ratelimit` | L1 | 三维限流（IP×类 / Key×类 / IP 总量） | block |
+| 18 | `L3.pii` | L3 | 出站 PII 脱敏 + 404 扫描扣分 | pass |
+
+**L4（执行）在这张表里没有对应行，这是刻意的**：工具白名单、守门人、能力令牌、语义护栏的卡口在"工具真正执行"的那一刻（`executeToolAs`），不在请求进来的路上。把它硬塞进中间件链会造成"请求通过 = 工具可执行"的错觉——它们本来就是两个判定点。`TestStagesOfLayer` 会显式断言 L4 在 HTTP 链上为空，防止有人"为了整齐"补一条假阶段。
+
+新增一个阶段的正确姿势：先在 `StagePlan` 里定 ID/层/失败语义 → 在 `gatewayMiddleware` 对应位置插 `stageMark` → 在这里补一行。三步缺一，测试会告诉你缺哪一步。
