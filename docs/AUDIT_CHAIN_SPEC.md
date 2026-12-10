@@ -304,3 +304,30 @@ open tools/audit-verify/audit-verify.html
 | 把当天文件移出 `audit/` 再调 | `intact:false`、`missing:true`、`missingDays:[{date,anchorSeq:35}]`，`problem` 写明锚点条数 |
 | 无锚点文件的老库 | `missingDays:[]`，不判缺失 |
 | 目录里零个 `audit-*.jsonl` 时 CLI `-dir` | 退出码 2「无法判定」，不冒充篡改 |
+
+## 断链之后怎么办（v5.5.63 实验分支 exp/audit-chain-break）
+
+链断在某一条时，只有两种处置，且**代价完全不同**。以前没人能量化，所以一直悬着；
+现在 `tsg-audit-verify -plan` 把代价直接算出来（只读，不写任何文件）：
+
+```
+tsg-audit-verify -dir audit/ -anchor state/audit-anchor.jsonl -key state/audit-hmac.key -plan
+```
+
+输出里的三个数字决定了选哪条路：
+
+| 字段 | 含义 |
+|---|---|
+| `firstBrokenSeq` | 最早断在第几条 |
+| `entriesRewritten` | **重算要改写多少条**：断点及其之后的全部条目，因为 `hash` 里含 `prevHash`，改一处会顺着链往下传染 |
+| `anchorsAffected` | 当日锚点会被作废几条（锚点记的是链头 hash） |
+
+两条路的性质对比：
+
+- **重算锚点**：让链"重新连续"，但等于改写历史证据；改写后旧锚点必然失效，需要重新锚定并说明原因；
+  带 HMAC 的链还要求持有 `state/audit-hmac.key`，否则重算出的 hash 网关自己都不认。
+- **标记损坏**：`tsg-audit-verify -dir audit/ -mark` 只写旁路文件 `audit/breaks/audit-break-<day>.json`，
+  `audit-*.jsonl` 一个字节都不动，链保持"可验证到断点为止"。审计语义从"完整"变成"完整到第 N 条"。
+
+**本工具的立场**：只做标记，不提供自动重算写回。重算 = 改历史，必须由人显式执行并留下说明；
+工具擅自"修好"链，会让"链被改过"这件事本身变得不可证。

@@ -28,9 +28,11 @@
 - `/api/kb/query` 返回 `hits[]`（带 `entryId`/`title`/`chunkId`），同时保留 `chunks[]` 兼容旧调用方；`/api/kb/docs` 增 `builtin`/`preview`/`levelName`，`level` 改为数值。
 - 前端「知识库」页从"内置常识 + 索引库"两栏改为一套条目列表（内置标"内置·只读"、无删除按钮），并新增"从存储重建索引"按钮。
 
-### Experimental（分支，未并入 main）
-- `exp/default-key-keychannel`（`c1b336a`）：引导完成或设置真钥后**关闭默认密钥通道**（`tars-gateway-key` 不再长期可用）；若此刻密钥仍是占位值，先轮换 64 位随机钥写入 `gateway-key.txt` 再关，避免把跳过引导的人锁死。审计事件 `DEFAULT_KEY_CHANNEL_CLOSED`。
-- `exp/audit-chain-break`（`6af66de`）：审计链断链处置给验签器加 `-plan`/`-mark`——只读评估"重算要改多少条、作废几个日锚点、是否需要 HMAC 密钥"，或写 `audit/breaks/` 旁路标记，**绝不自动改写 `audit-*.jsonl`**。
+### 审计链断链工具（原 `exp/audit-chain-break`，已并入 main）
+验签器 `cmd/tsg-audit-verify` 新增 `-plan` / `-mark`：`-plan` 只读算账（断点位置、要重写多少条、作废几个日锚点、是否需要 HMAC 密钥），`-mark` 在 `audit/breaks/` 写旁路标记，**绝不自动改写 `audit-*.jsonl`**。纯 CLI 增强，不改变网关运行时行为，故直接并入。
+
+### 保留在分支，未并入 main
+- `exp/default-key-keychannel`（`c1b336a`）：引导完成或设置真钥后关闭默认密钥通道（`tars-gateway-key` 不再长期可用）；若此刻密钥仍是占位值，先轮换 64 位随机钥写入 `gateway-key.txt` 再关。**没并的原因**：它改的是"默认安全姿态"的初值，影响 Windows 桌面壳首启、Tauri 客户端读钥路径与脚本化部署；要等真机三条路径各验一遍再决定，且应带配置开关进 v5.5.64。
 
 ## [v5.5.62] - 2026-12-10
 

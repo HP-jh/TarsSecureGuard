@@ -420,11 +420,17 @@ func main() {
 		heads      = flag.Bool("heads", false, "只输出每日链头（day/entries/headHash），供外部锚定")
 		keyPath    = flag.String("key", "", "HMAC 密钥文件（网关 state/audit-hmac.key，32 字节）")
 		anchorPath = flag.String("anchor", "", "链外锚点文件（网关 state/audit-anchor.jsonl），可选")
+		plan       = flag.Bool("plan", false, "断链时输出两条处置路（重算 / 标记）的代价清单，不写任何文件")
+		mark       = flag.Bool("mark", false, "断链时写旁路记录（<dir>/breaks/audit-break-<day>.json），不改历史")
 	)
 	flag.Parse()
 
+	if *dir == "" && *mark {
+		fmt.Fprintln(os.Stderr, "-mark 需要 -dir（旁路记录写在审计目录下）")
+		os.Exit(2)
+	}
 	if *file == "" && *dir == "" {
-		fmt.Fprintln(os.Stderr, "用法: tsg-audit-verify -file <jsonl> | -dir <audit目录> [-json] [-heads] [-key <keyfile>] [-anchor <anchors.jsonl>]")
+		fmt.Fprintln(os.Stderr, "用法: tsg-audit-verify -file <jsonl> | -dir <audit目录> [-json] [-heads] [-plan] [-mark] [-key <keyfile>] [-anchor <anchors.jsonl>]")
 		os.Exit(2)
 	}
 
@@ -488,6 +494,32 @@ func main() {
 		fmt.Fprintln(os.Stderr, "请用 -key <网关 state/audit-hmac.key> 重跑；把无法验证当成篡改会制造假警报。")
 		_ = stdout.Flush()
 		os.Exit(2)
+	}
+
+	if *plan || *mark {
+		// 断链处置：先把代价算清楚再看要不要动手。
+		// 这里刻意不提供"自动重算并写回"——重算等于改历史，必须由人显式执行。
+		impacts := make([]repairImpact, 0, len(results))
+		for i := range results {
+			imp := planRepair(results[i])
+			imp.AnchorsAffected = countDayAnchors(*anchorPath, results[i].Day)
+			impacts = append(impacts, imp)
+			if *mark && len(imp.Breaks) > 0 {
+				p, err := markBreak(*dir, results[i].Day, imp, results[i].Findings)
+				if err != nil {
+					fmt.Fprintln(os.Stderr, "写旁路记录失败:", err)
+					os.Exit(2)
+				}
+				fmt.Fprintln(os.Stderr, "已标记（不改历史）:", p)
+			}
+		}
+		b, _ := json.MarshalIndent(impacts, "", "  ")
+		say("%s", string(b))
+		_ = stdout.Flush() // 早退分支必须自己刷，否则输出全丢在缓冲里
+		if bad > 0 {
+			os.Exit(1)
+		}
+		return
 	}
 
 	if *heads {
