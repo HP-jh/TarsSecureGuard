@@ -8,19 +8,19 @@
 
 | 指标 | 实测值 | 口径 |
 |---|---:|---|
-| Go 文件（全仓，含 crownext） | 479 | `*.go`，排除 `.git` / `target` / `node_modules` |
-| Go 文件（主树，不含 crownext） | 420 | 同上 |
-| Go 行数（全仓） | 86,369 | 物理行 |
-| Go 行数（主树） | 77,908 | 物理行 |
+| Go 文件（全仓，含 crownext） | 481 | `*.go`，排除 `.git` / `target` / `node_modules` |
+| Go 文件（主树，不含 crownext） | 422 | 同上 |
+| Go 行数（全仓） | 86,700 | 物理行 |
+| Go 行数（主树） | 78,239 | 物理行 |
 | Go 包（`go list ./...`） | 34 | 含 `pkg/*` 与实验线 |
-| 测试函数（主树） | 869 | `func Test*`，不含 crownext |
-| 测试函数（全仓） | 1016 | 含实验线 |
+| 测试函数（主树） | 873 | `func Test*`，不含 crownext |
+| 测试函数（全仓） | 1020 | 含实验线 |
 | TestV / TestM 命名测试 | 194 | 版本化/里程碑测试 |
 | HTTP 路由注册（主树） | 199 | `mux.HandleFunc(` |
 | HTTP 路由注册（全仓） | 213 | 含实验线 |
 | 审计动作码（唯一） | 165 | `auditLog("UPPER_CASE")` 去重 |
 | Provider 档案 | 31 | `providers/*.json` |
-| 含中文的 Go 文件 | 383 | 主树 |
+| 含中文的 Go 文件 | 385 | 主树 |
 
 ## 债务计数（用于回归门禁）
 
