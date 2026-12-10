@@ -92,7 +92,7 @@ func runGateway() {
 	initStability()
 	syslogInit()
 	initSelfProtect()
-	// v5.5.64：防护五层启动打点（一行日志 + critical 缺口落审计；只读，不阻塞）
+	// v5.5.65：防护五层启动打点（一行日志 + critical 缺口落审计；只读，不阻塞）
 	initDefenseLadder()
 	initAVCompat()
 	syslogWrapStartup()

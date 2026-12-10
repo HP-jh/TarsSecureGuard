@@ -8,6 +8,38 @@
 
 ## [Unreleased]
 
+## [v5.5.65] - 2026-12-11
+
+### Added
+- `scripts/check-api-docs.py`：让 `docs/api-reference.md`（手工叙述）与
+  `docs/API_ROUTES.md`（自动生成的 172 条）互为标尺。
+  - **幽灵路由**：叙述文档里写了代码里不存在的接口 → 门禁直接失败。这是最坏的
+    文档缺陷（读者照抄必然踩空），零容忍。
+  - **覆盖缺口**：代码里有、文档没提的条数写入
+    `docs/spec/api-docs-uncovered.baseline`（当前 120），只许降不许升。
+  - `--write` 生成 `docs/API_COVERAGE.md`：172 条逐条标"已叙述/未叙述"，谁想补照表挑。
+  - `--self-test`：喂构造数据验证"幽灵"与"缺口"都抓得到、全叙述时零误报。
+- `check.sh` 3.7 步接入上述校验，且**先跑自测再跑真实校验**——避免检查脚本自己
+  坏掉却长期打印 PASS。
+- `api-reference.md` 补 28 条叙述：Mesh 组网 6 条、知识库 6 条、首启引导 4 条、
+  审计链 2 条、运行状态与探针 5 条、观测面状态 5 条。
+
+### Fixed
+- `api-reference.md` 通用规范与实现不符：原文写死"默认密钥 `tars-gateway-key`"，
+  而实际是网关在 `gateway-key.txt` 自动轮换、根本不存默认密钥；鉴权头也只写了
+  `Authorization: Bearer`，漏了优先级更高的 `X-API-Key`。两处按代码改正。
+- 说明 `X-TSG-Mask: off` 的存在意义（Mesh 能力卡/成员列表要原样交对端验签，
+  打码即签名失效），避免后来者顺手"统一脱敏"再踩一遍 v5.5.64 的坑。
+
+### Fixed（门禁侧）
+- `TestV32SplitProviderModel` 存在顺序依赖：它要在 provider 注册表里查前缀，却没先
+  `loadProviderRegistry()`，全靠别的测试先跑过才通过。`go test -shuffle=on` 本轮把它
+  真抓了出来（`-shuffle` 门禁自 v5.5.63 起就在，这次是第一次咬到根包）。补上加载步骤。
+
+### Changed
+- `docs/INDEX.md`：把"172 条逐条写人话"这条待办从"纯写作量"改成"可追踪的账"，
+  并登记 `API_COVERAGE.md` 与基线文件。
+
 ## [v5.5.64] - 2026-12-11
 
 这一版修的是"组网做完了却通不了"的那类问题：功能都在，被自家过滤器拦在第一步。
@@ -22,6 +54,11 @@
 - **`build.sh --with-mesh`**：可选构建 Rust sidecar（`cargo build --release`），cargo 缺失时打印 SKIP、失败只报错不阻断主二进制。避免"sidecar 永远不存在"成为默认状态。
 
 - **连接池复用测试的假通过**（`perf_filelog_http_test.go`）：原来断言全局累计计数器，正常顺序靠"别的用例已经加过 1"蒙混，`-shuffle=on` 一打乱立刻 `reused=0` 失败；而且 `Body.Close()` 前没读完，连接压根没回池。改为先取基线只看本用例增量 + 读完再关。这是 v5.5.63 新门禁第一次抓到的真问题。
+
+### Fixed（门禁侧）
+- `TestV32SplitProviderModel` 存在顺序依赖：它要在 provider 注册表里查前缀，却没先
+  `loadProviderRegistry()`，全靠别的测试先跑过才通过。`go test -shuffle=on` 本轮把它
+  真抓了出来（`-shuffle` 门禁自 v5.5.63 起就在，这次是第一次咬到根包）。补上加载步骤。
 
 ### Changed
 - `docs/INDEX.md` 收录 `MESH_DESIGN.md`，并把组网现状写进"待办"：只到身份与准入，跨机任务下发仍未实现。

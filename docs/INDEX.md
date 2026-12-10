@@ -12,7 +12,9 @@
 | `configuration.md` | 配置项语义，含「数值字段 0 = 默认」清单 | `config_effective_test.go`（缺一项就红） |
 | `AUDIT_CHAIN_SPEC.md` | 审计链格式、锚点与 MAC、验签规则 | `audit_*_test.go` |
 | `API_ROUTES.md` | 路由注册清单（172 条，含 `requireRole(...)` 包装原文） | **自动生成**：`python3 scripts/gen-route-index.py --check`，与 `routes.go` 不一致就红 |
-| `api-reference.md` | 对外 API 口径（叙述版） | 手工维护（见"待办"） |
+| `api-reference.md` | 对外 API 口径（叙述版） | 手工维护；与路由表交叉校验，见下一行 |
+| `API_COVERAGE.md` | 172 条路由的"已叙述/未叙述"逐条台账 | **自动生成**：`python3 scripts/check-api-docs.py --write` |
+| `spec/api-docs-uncovered.baseline` | 未叙述路由数上限（当前 120，只许降） | `check.sh` 3.7 步比对；幽灵路由直接红 |
 | `CODE_STANDARD.md` | 命名、错误形状、注释语言 | `scripts/style-check.py` |
 | `spec/_facts.md` | 仓库事实（文件数、行数、接口数） | `scripts/spec-facts.sh`（与工作树不一致就红） |
 | `adr/` | 架构决策记录：为什么这么选，改主意要新写一篇 | 人工评审 |
@@ -35,6 +37,6 @@
 
 ## 待办
 
-- ~~路由表与文档漂移~~：v5.5.63 已加 `scripts/gen-route-index.py`，直接扫描 `routes.go` 生成 `docs/API_ROUTES.md`（172 条，含包装表达式），`check.sh` 每次校验一致性。**仍未做**的是给 172 条逐条写人话描述——机制已就位，剩下的是纯写作量，`api-reference.md` 继续按"改到哪写到哪"维护。
+- ~~路由表与文档漂移~~：v5.5.63 已加 `scripts/gen-route-index.py`，直接扫描 `routes.go` 生成 `docs/API_ROUTES.md`（172 条，含包装表达式），`check.sh` 每次校验一致性。**仍未做**的是给 172 条逐条写人话描述——机制已就位，剩下的是纯写作量。v5.5.65 把这条待办做成了可追踪的账：`scripts/check-api-docs.py` 交叉比对两份文档，**写了代码里不存在的接口直接红（幽灵路由）**，未叙述数记基线（120，只许降），并生成 `API_COVERAGE.md` 逐条列出缺口。这一版补了 Mesh / 知识库 / 首启引导 / 审计链 / 观测面状态共 28 条叙述，剩余 120 条按台账挑着补。
 - 组网（Mesh）现在只到"身份与准入"：`/api/mesh/card|join|task|members` 默认关闭，`handleMeshTask` 只验签准入、不执行 payload；数据面 `mesh/tsg-meshd`（Rust/QUIC/SWIM-lite）需 `bash scripts/build.sh --with-mesh` 显式构建，缺 cargo 时 SKIP 且不影响主二进制。真正的跨机任务下发仍是下一期的事。
 - 前端 `index.html` 仍是单文件（约 6,500 行），`innerHTML` 拼接有 `escHtml` 但未做全量静态检查。拆分与转义收口是独立一轮的事，先记为已知缺口。

@@ -55,6 +55,18 @@ else
   bad "路由索引漂移"; head -3 /tmp/tsg_routes.log
 fi
 
+# 3.7) 叙述文档不许写幽灵接口（v5.5.65）：api-reference.md 与 172 条路由互为标尺。
+#      门禁自己先跑自测，避免"检查脚本坏了但一直 PASS"。
+if python3 scripts/check-api-docs.py --self-test >/tmp/tsg_apidoc_self.log 2>&1; then
+  if python3 scripts/check-api-docs.py >/tmp/tsg_apidoc.log 2>&1; then
+    ok "$(grep -o '接口文档：.*' /tmp/tsg_apidoc.log | head -1)"
+  else
+    bad "接口文档校验失败"; head -8 /tmp/tsg_apidoc.log
+  fi
+else
+  bad "check-api-docs 自测失败（门禁本身不可信）"; cat /tmp/tsg_apidoc_self.log
+fi
+
 # 4) 全量测试
 if "$GO" test -count=1 ./... >/tmp/tsg_test.log 2>&1; then
   ok "go test ./...（含 pkg/ 子包）"

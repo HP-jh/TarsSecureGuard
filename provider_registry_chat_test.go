@@ -110,6 +110,11 @@ func TestV32RegistryNoSecrets(t *testing.T) {
 // ===================== 3. 模型名路由解析 =====================
 
 func TestV32SplitProviderModel(t *testing.T) {
+	// splitProviderModel 要在注册表里查前缀，不先加载就是"看运气"：
+	// 有别的测试先加载过才过，-shuffle=on 打乱顺序就红。
+	if err := loadProviderRegistry(); err != nil {
+		t.Fatalf("loadProviderRegistry: %v", err)
+	}
 	if pid, rest, ok := splitProviderModel("anthropic/claude-sonnet-4-5"); !ok || pid != "anthropic" || rest != "claude-sonnet-4-5" {
 		t.Errorf("合法前缀解析失败: %q %q %v", pid, rest, ok)
 	}

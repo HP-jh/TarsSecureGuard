@@ -8,7 +8,7 @@ import (
 // structuralJSONKeys 是"机器要照着原样复算"的字段：内容被改一个字节，
 // 签名/校验就永久不成立。脱敏对它们必须让路。
 //
-// 起因（v5.5.64）：Mesh 能力卡的 endpoint 被 IPv4 规则打成 ****:9443，
+// 起因（v5.5.65）：Mesh 能力卡的 endpoint 被 IPv4 规则打成 ****:9443，
 // 卡一过 HTTP 就验不过签，对端 join 直接报 card_signature 不匹配——
 // 看起来像伪造，实际是自家过滤器改写了签名载荷。
 var structuralJSONKeys = map[string]bool{
@@ -35,7 +35,7 @@ var structuralJSONKeys = map[string]bool{
 // maskPIIJSON 只对 JSON 文本里的「字符串取值」做 PII 脱敏：
 // 数字、布尔、键名、结构字段原样保留。
 //
-// 为什么必须这么改：v5.5.64 之前 response 层是直接把整段 JSON 当纯文本喂给 maskPII，
+// 为什么必须这么改：v5.5.65 之前 response 层是直接把整段 JSON 当纯文本喂给 maskPII，
 // 而信用卡规则是 `\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b`（分隔符可省略），
 // 于是任何 16 位连续数字都会被吃掉，实测：
 //
