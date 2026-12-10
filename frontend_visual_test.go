@@ -403,7 +403,7 @@ func TestFrontendPermTierCard(t *testing.T) {
 	}
 }
 
-// v5.5.63：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
+// v5.5.64：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
 func TestFrontendDataPagesWired(t *testing.T) {
 	html := frontendIndex(t)
 
@@ -453,7 +453,7 @@ func TestFrontendDataPagesWired(t *testing.T) {
 		"/api/admin/v34/meter", "/api/admin/fallback/status", "/api/admin/modules",
 		"/api/admin/v34/connectors", "/api/v1/mcp/marketplace", "/api/v1/mcp/community/sources",
 		"/api/search", "/api/admin/tenants/status", "/api/context/memory", "/api/context/info",
-		// v5.5.63 双知识库合并后，页面只认统一的那一套：/api/kb/list 不再被页面调用
+		// v5.5.64 双知识库合并后，页面只认统一的那一套：/api/kb/list 不再被页面调用
 		// （它是 v1 遗留接口，仍可用），新增 /api/kb/reindex 做"索引可由存储重建"的入口。
 		"/api/kb/docs", "/api/kb/stats", "/api/kb/query", "/api/kb/ingest", "/api/kb/delete", "/api/kb/reindex",
 		"/api/admin/update/status", "/api/admin/update/check", "/api/admin/update/",
@@ -512,7 +512,7 @@ func TestFrontendNoDeadOnclickTargets(t *testing.T) {
 	}
 }
 
-// TestFrontendDefenseLadderWired —— v5.5.63：防护五层页必须接真接口，且不能退化成静态清单
+// TestFrontendDefenseLadderWired —— v5.5.64：防护五层页必须接真接口，且不能退化成静态清单
 //
 // 这一页的价值全在"现读"：一旦有人把数据写死成常量、或者只画不读接口，
 // 面板就会显示一份永远 A 级的假象。所以断言三件事：
@@ -549,7 +549,7 @@ func TestFrontendDefenseLadderWired(t *testing.T) {
 	}
 }
 
-// v5.5.63：运维出口页必须真的接上——后端有接口、前端没入口，等于能力不存在。
+// v5.5.64：运维出口页必须真的接上——后端有接口、前端没入口，等于能力不存在。
 // 这条测试盯四件事：导航里有入口、元信息注册、渲染/初始化注册、14 条接口都在清单里。
 func TestFrontendOpsApiPageWired(t *testing.T) {
 	b, err := os.ReadFile("frontend/index.html")

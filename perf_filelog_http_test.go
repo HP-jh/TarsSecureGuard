@@ -6,6 +6,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -133,15 +134,21 @@ func TestV322PooledHTTPClientReuse(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := pooledHTTPClient(5 * time.Second)
+	// v5.5.64：这里原来有两个毛病，被 -shuffle=on 一起暴露出来——
+	// 1) 断言的是全局累计计数器，正常顺序下靠"别的用例已经加过 1"蒙混过关，
+	//    打乱顺序后必红；改成先取基线、只看本用例的增量。
+	// 2) Body.Close() 前没读完，连接不会被放回空闲池，"复用"本身就不成立。
+	base := poolConnReused.Load()
 	for i := 0; i < 2; i++ {
 		resp, err := c.Get(srv.URL)
 		if err != nil {
 			t.Fatal(err)
 		}
+		_, _ = io.Copy(io.Discard, resp.Body)
 		resp.Body.Close()
 	}
-	if poolConnReused.Load() < 1 {
-		t.Fatalf("第二次请求应命中空闲连接, reused=%d", poolConnReused.Load())
+	if got := poolConnReused.Load() - base; got < 1 {
+		t.Fatalf("第二次请求应命中空闲连接, 本用例增量=%d（全局=%d）", got, poolConnReused.Load())
 	}
 }
 

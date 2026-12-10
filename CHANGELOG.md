@@ -8,6 +8,24 @@
 
 ## [Unreleased]
 
+## [v5.5.64] - 2026-12-11
+
+这一版修的是"组网做完了却通不了"的那类问题：功能都在，被自家过滤器拦在第一步。
+
+### Fixed
+- **脱敏层把能力卡的 endpoint 打码，导致对端验签失败**：`/api/mesh/card` 返回的 `endpoint` 被 IPv4 规则替换成 `****:9443`，把这张卡原样 POST 回 `/api/mesh/join` 得到 `card_signature: 能力卡签名不匹配`；手工还原 endpoint 后立刻 `{"ok":true}`。卡本身签名有效，是中间那层过滤器改了签名载荷。
+  - `maskPIIJSON` 增加**结构字段白名单**（`endpoint`/`pubKey`/`sig`/`hash`/`checksum`/`nodeId`/`agentId`/`id` 等）：需要机器照原样复算的字段不再参与脱敏。
+  - 新增响应级开关 `X-TSG-Mask: off`：签名载荷类响应整条跳过脱敏，且该内部头不会出现在响应里。能力卡与成员列表已采用。
+
+### Added
+- **Mesh HTTP 面测试**（`mesh_http_test.go`，4 条）：默认关闭时四个端点一律 404、取卡→过脱敏层→回 join 必须 200、结构字段白名单生效、`X-TSG-Mask: off` 生效且默认路径仍然脱敏。此前这一层一条测试都没有。
+- **`build.sh --with-mesh`**：可选构建 Rust sidecar（`cargo build --release`），cargo 缺失时打印 SKIP、失败只报错不阻断主二进制。避免"sidecar 永远不存在"成为默认状态。
+
+- **连接池复用测试的假通过**（`perf_filelog_http_test.go`）：原来断言全局累计计数器，正常顺序靠"别的用例已经加过 1"蒙混，`-shuffle=on` 一打乱立刻 `reused=0` 失败；而且 `Body.Close()` 前没读完，连接压根没回池。改为先取基线只看本用例增量 + 读完再关。这是 v5.5.63 新门禁第一次抓到的真问题。
+
+### Changed
+- `docs/INDEX.md` 收录 `MESH_DESIGN.md`，并把组网现状写进"待办"：只到身份与准入，跨机任务下发仍未实现。
+
 ## [v5.5.63] - 2026-12-10
 
 这一版不新增防护件，做的是「把会长成雪球的结构性隐患提前拆掉」：两套知识库合成一套、脱敏层不再改坏 JSON、路由与文档自动对齐、测试顺序依赖纳入门禁。附两条实验分支（默认密钥通道、审计链断链处置）供取舍。

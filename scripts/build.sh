@@ -11,6 +11,11 @@
 #   bash scripts/build.sh --check    # 只做编译校验（不落产物，交叉编译四个目标）
 #
 # 产物命名：dist/tsg-<profile>-<os>-<arch>[.exe]
+#
+# Mesh 数据面（mesh/tsg-meshd，Rust）默认不编：它是可选 sidecar，缺了网关照常跑
+# （/api/mesh/status 报 available=false，调度回退 Go 单机 DRF）。要一起产出时加
+# --with-mesh；cargo 不在或编译失败只打印 SKIP/FAIL，不影响主二进制构建结果。
+# 这样"sidecar 永远不存在"就不会再变成默认状态。
 
 set -uo pipefail
 
@@ -31,6 +36,28 @@ build_one() {
     printf '  \033[31mFAIL\033[0m %-7s %s/%s\n' "$prof" "$os" "$arch"
     head -5 "/tmp/tsg_build_${prof}_${os}_${arch}.log"
     fail=1
+  fi
+}
+
+WITH_MESH=0
+for a in "$@"; do
+  [ "$a" = "--with-mesh" ] && WITH_MESH=1
+done
+
+build_mesh_sidecar() {
+  local outdir="$1"
+  if ! command -v cargo >/dev/null 2>&1; then
+    printf '  \033[33mSKIP\033[0m  mesh sidecar（未安装 cargo）\n'
+    return 0
+  fi
+  if ( cd mesh/tsg-meshd && cargo build --release ) >/tmp/tsg_mesh_build.log 2>&1; then
+    local bin="mesh/tsg-meshd/target/release/tsg-meshd"
+    [ -f "$bin.exe" ] && bin="$bin.exe"
+    mkdir -p "$outdir"
+    cp "$bin" "$outdir/" && printf '  \033[32mOK\033[0m   mesh sidecar -> %s/%s\n' "$outdir" "$(basename "$bin")"
+  else
+    printf '  \033[31mFAIL\033[0m mesh sidecar（主构建不受影响，见 /tmp/tsg_mesh_build.log）\n'
+    head -3 /tmp/tsg_mesh_build.log
   fi
 }
 
@@ -66,6 +93,8 @@ ext=""; [ "$os" = "windows" ] && ext=".exe"
 for prof in "${PROFILES[@]}"; do
   build_one "$prof" "$os" "$arch" "dist/tsg-${prof}-${os}-${arch}${ext}"
 done
+
+[ "$WITH_MESH" -eq 1 ] && build_mesh_sidecar dist
 
 [ $fail -eq 0 ] && echo "ALL PASS" || echo "HAS FAILURE"
 exit $fail

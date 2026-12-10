@@ -19,7 +19,7 @@
 
 ## 二、参考（读懂系统用，不强制同步）
 
-`architecture.md`、`COMPONENTS.md`、`data-persistence.md`、`deployment.md`、`enterprise-interop.md`、`AGENT_COLLAB.md`、`AUTO_LOOP.md`、`COMPATIBILITY.md`、`auto-update.md`、`BARRIER_PLAN.md`、`environment-issue.md`。
+`architecture.md`、`COMPONENTS.md`、`data-persistence.md`、`deployment.md`、`enterprise-interop.md`、`AGENT_COLLAB.md`、`AUTO_LOOP.md`、`COMPATIBILITY.md`、`auto-update.md`、`BARRIER_PLAN.md`、`environment-issue.md`、`MESH_DESIGN.md`（组网：能力卡/信封/Hub/DRF 与 Rust sidecar 的边界）。
 
 这些是"当时的说明"，代码演进后可能落后半步。发现与代码不符时，以代码 + 权威文档为准，并顺手修文档。
 
@@ -36,4 +36,5 @@
 ## 待办
 
 - ~~路由表与文档漂移~~：v5.5.63 已加 `scripts/gen-route-index.py`，直接扫描 `routes.go` 生成 `docs/API_ROUTES.md`（172 条，含包装表达式），`check.sh` 每次校验一致性。**仍未做**的是给 172 条逐条写人话描述——机制已就位，剩下的是纯写作量，`api-reference.md` 继续按"改到哪写到哪"维护。
+- 组网（Mesh）现在只到"身份与准入"：`/api/mesh/card|join|task|members` 默认关闭，`handleMeshTask` 只验签准入、不执行 payload；数据面 `mesh/tsg-meshd`（Rust/QUIC/SWIM-lite）需 `bash scripts/build.sh --with-mesh` 显式构建，缺 cargo 时 SKIP 且不影响主二进制。真正的跨机任务下发仍是下一期的事。
 - 前端 `index.html` 仍是单文件（约 6,500 行），`innerHTML` 拼接有 `escHtml` 但未做全量静态检查。拆分与转义收口是独立一轮的事，先记为已知缺口。
