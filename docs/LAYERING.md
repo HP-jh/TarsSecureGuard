@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 382 · init 6 · 行数 38118（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 383 · init 6 · 行数 38168（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -242,6 +242,7 @@
 | `semantic_guard_degrade.go` | 98 | 1 | 0 | 1 |
 | `config_view.go` | 96 | 1 | 0 | 2 |
 | `lock_tiers.go` | 96 | 1 | 0 | 3 |
+| `audit_log.go` | 95 | 1 | 0 | 2 |
 | `av_compat.go` | 94 | 2 | 0 | 4 |
 | `sec_headers.go` | 94 | 2 | 0 | 2 |
 | `authz_decide.go` | 92 | 1 | 0 | 3 |
@@ -263,7 +264,6 @@
 | `agent_plan_llm.go` | 50 | 0 | 0 | 3 |
 | `mcp_pin_http.go` | 49 | 0 | 0 | 2 |
 | `config_alias.go` | 47 | 0 | 0 | 39 |
-| `audit_log.go` | 45 | 0 | 0 | 2 |
 | `stages.go` | 45 | 2 | 0 | 1 |
 | `config_store.go` | 43 | 1 | 0 | 2 |
 | `ssrf_guard.go` | 42 | 0 | 0 | 3 |

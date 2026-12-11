@@ -1,6 +1,6 @@
 package secret
 
-// 锁序回归（v5.5.79）。
+// 锁序回归（v5.5.80）。
 //
 // 现场：`bash scripts/check.sh --attacks` 全量测试 600 秒超时，堆栈停在
 //   saveConfig → Invalidate() 求 valMu

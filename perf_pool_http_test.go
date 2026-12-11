@@ -36,7 +36,7 @@ func TestV322PooledHTTPClientReuse(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := pooledHTTPClient(5 * time.Second)
-	// v5.5.79：这里原来有两个毛病，被 -shuffle=on 一起暴露出来——
+	// v5.5.80：这里原来有两个毛病，被 -shuffle=on 一起暴露出来——
 	// 1) 断言的是全局累计计数器，正常顺序下靠"别的用例已经加过 1"蒙混过关，
 	//    打乱顺序后必红；改成先取基线、只看本用例的增量。
 	// 2) Body.Close() 前没读完，连接不会被放回空闲池，"复用"本身就不成立。

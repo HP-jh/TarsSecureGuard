@@ -8,6 +8,35 @@
 
 ## [Unreleased]
 
+## [v5.5.80] - 2026-12-12
+
+刀 3 第六刀：审计入口从"连调五个通道"改成"一个 Event + 有序分发"，落在 `internal/core/audit`。
+
+### Added
+- **`internal/core/audit`**：`Event`（原值 + `Safe*` 预清洗字段）、`Sink` 接口、
+  `SinkFunc` 适配器、`Fanout`（保序分发、nil 跳过、**单通道 panic 隔离**并回调上报）、`Names()`。
+- 根包 `audit_log_test`：通道顺序（filelog→memlog→chain→syslog→SSE）、文本行格式逐字符比对、
+  未预清洗时退回现场清洗（防裸换行伪造）、真实 fanout 上的 panic 隔离。
+
+### Changed
+- `audit_log.go`：`auditLog(action, user, detail)` 签名不变，内部改为构造 `Event` 后分发给五条通道；
+  通道顺序从"隐含在代码行序"变成显式登记。
+- 同一条 detail 的清洗从 **3 次降到 1 次**（原来文本行算一次、SSE 再算一次）；JSONL 链与 syslog
+  仍用原值——取证与篡改检测必须按落盘原文算，这一点没变。
+
+### 安全自审
+- 输出逐字节不变：文本行格式有专门用例逐字符比对（`[ts] ACTION=… USER=… IP=- DETAIL=…`）；
+  JSONL 链字段、syslog 载荷、SSE 载荷的入参来源逐一对照过。
+- 新增行为只有一条：某条通道 panic 时，后续通道**继续执行**，并且失败写进运行日志
+  `[AUDIT_SINK_FAIL]`。原实现里 syslog 崩了 SSE 就收不到，属于"部分成功看起来正常"，
+  这次是修正而非放宽。
+- 未做：审计的哈希链本体（`audit_v2.go` 523 行）、锚定与签名（`audit_anchor_index.go` 483 行）
+  仍在根包，下一版再搬；本版只动"入口与分发"，随时可回退。
+
+### 实测
+- `go test ./...` 全绿（16.3s）；`check.sh --attacks` ALL PASS。
+- 账本：149 文件、顶层 var 382→383（`auditFanout`）、38,118→38,168 行、init 仍 6。
+
 ## [v5.5.79] - 2026-12-12
 
 刀 3 第五刀：热路径无锁读清零（16 → 5，剩下全是启动期），顺带修掉一个真死锁。
