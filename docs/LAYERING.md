@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 148 · 顶层 var 381 · init 6 · 行数 38018（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 382 · init 6 · 行数 38058（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -91,8 +91,8 @@
 
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
-| `cfg` | `runtime_globals.go` | 59 |
-| `cfgMu` | `runtime_globals.go` | 39 |
+| `cfg` | `runtime_globals.go` | 60 |
+| `cfgMu` | `runtime_globals.go` | 40 |
 | `version` | `runtime_globals.go` | 38 |
 | `tools` | `tools.go` | 26 |
 | `mu` | `runtime_globals.go` | 25 |
@@ -155,7 +155,7 @@
 | `knowledge_base.go` | 641 | 3 | 0 | 15 |
 | `adapt.go` | 616 | 3 | 0 | 4 |
 | `oauth.go` | 601 | 8 | 0 | 11 |
-| `config.go` | 585 | 3 | 0 | 14 |
+| `config.go` | 588 | 3 | 0 | 14 |
 | `doctor.go` | 580 | 0 | 0 | 3 |
 | `lang_probe.go` | 550 | 4 | 0 | 2 |
 | `csp.go` | 536 | 5 | 0 | 5 |
@@ -268,6 +268,7 @@
 | `ssrf_guard.go` | 42 | 0 | 0 | 3 |
 | `self_protect_unix.go` | 39 | 0 | 0 | 2 |
 | `main.go` | 38 | 0 | 0 | 0 |
+| `config_store.go` | 37 | 1 | 0 | 1 |
 | `frontend_assets.go` | 35 | 1 | 0 | 1 |
 | `installroots.go` | 34 | 0 | 0 | 1 |
 | `sidecar_hub_windows.go` | 33 | 0 | 0 | 2 |

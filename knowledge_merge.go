@@ -1,6 +1,6 @@
 package main
 
-// 双知识库合并（v5.5.75）。
+// 双知识库合并（v5.5.76）。
 //
 // 合并前的状态很难解释：/api/kb 下面同时挂着两套互不相干的实现——
 //   v1（knowledge_base.go）：加密落盘、分级、23 条内置种子，但只能 list/get；
@@ -295,7 +295,7 @@ func handleKBUnifiedStats(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleKBUnifiedReindex 用存储重建索引（v5.5.75）。
+// handleKBUnifiedReindex 用存储重建索引（v5.5.76）。
 // 存在意义：索引是投影不是事实，任何"索引和存储不一致"的怀疑都应该能一键自愈，
 // 而不是靠改代码或手删数据目录。
 func handleKBUnifiedReindex(w http.ResponseWriter, r *http.Request) {

@@ -8,6 +8,43 @@
 
 ## [Unreleased]
 
+## [v5.5.76] - 2026-12-11
+
+刀 3 第二刀：配置快照载体 `state.Store` 落地，`loadConfig` 出口发布快照。
+本版**不改任何读取点**，因此零行为变化；目的是先把"发布"这条腿立住。
+
+### Added
+- **`internal/state/store.go`**：`Store`（`atomic.Pointer[Config]`）+
+  `Save`（复制后发布，传 nil 保持上一份）/ `Load`（未发布时返回零值而非 nil）/
+  `Published`。快照发布后视为**不可变**，读方可无锁长期持有。
+- **`config_store.go`**（根包）：`cfgStore`、`publishCfg()`（锁内取 cfg 复制后发布）、
+  `cfgSnapshot()`。
+- **测试**：`internal/state/store_test.go` 四条（副本语义 / 未发布返回零值 /
+  `Save(nil)` 不清空 / 20 万次并发读的撕裂检测——两套配置的
+  `SchemaVersion`+`Mode`+`APIKey` 必须一一对应，混搭即失败）；
+  `config_store_test.go` 三条（发布值与 cfg 一致 / 发布后改 cfg 不影响快照 /
+  `loadConfig` 出口必有快照且含默认值）。
+
+### Changed
+- `loadConfig` 注册 `defer publishCfg()` 于**最前**（故最后执行），
+  确保 schema 迁移、默认值补齐、别名重建之后才对外可见；schema 失败的提前返回
+  分支同样会发布——此时发布的是"已补齐的安全默认值"，不会让读方拿到 nil。
+- `resetConfigForTest` 在恢复全局 cfg 后补一次 `publishCfg()`，
+  避免用例之间把过期快照留给后续用例。
+
+### 安全自审
+- 为什么这版敢"不改读取点"：快照没有消费者，行为不可能变；
+  但它把"改完不发布 → 读方看不到"变成一个新的可观测状态，
+  所以下一版必须先处理运行期写入点（79 处 `cfg.X =`，其中 35 处在 `config.go`
+  构建期、其余散在 `whitelist`/`sec_profile`/`csp`/`persona`/`handlers`/`adapt` 等）。
+- 未发布路径的读方拿到零值配置：对 `WAFEnabled=false` 这类默认开启项是危险的，
+  因此 `Published()` 一并提供，切读取点时要先断言"启动后必已发布"。
+
+### 实测
+- `go test ./...` 全绿；六目标交叉编译通过；`check.sh --attacks` ALL PASS。
+- 账本：文件 148→149（新增 `config_store.go`）、顶层 var 381→382（`cfgStore`）、
+  行数 38,018→38,058、`init()` 仍 6。
+
 ## [v5.5.75] - 2026-12-11
 
 刀 3 第一刀（A 案）：配置类型族 39 个类型搬进新建的 `internal/state`，根包保留类型别名。

@@ -1,6 +1,6 @@
 package main
 
-// 三条授权轨合并（v5.5.75）的回归门禁。
+// 三条授权轨合并（v5.5.76）的回归门禁。
 //
 // 合并把 requireRole / rbacCheck / policyDecideHTTP 收成一个 authzDecide。
 // 这类重构最大的风险不是编译失败，而是"某条路由的角色下限悄悄丢了"：

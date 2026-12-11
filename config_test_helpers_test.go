@@ -20,6 +20,7 @@ func resetConfigForTest(t *testing.T) {
 		cfg = saved
 		cfgMu.Unlock()
 		invalidateSecretCache()
+		publishCfg()
 	})
 }
 

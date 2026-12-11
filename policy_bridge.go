@@ -21,7 +21,7 @@ import (
 // 预留 quota/ratelimit 作为后续 Stage（它们目前有独立的 429 路径与审计，
 // 不强行合并，避免改变错误码语义）。
 //
-// v5.5.75：这一层不再自己实现判定，改为调用唯一决策函数 authzDecide，
+// v5.5.76：这一层不再自己实现判定，改为调用唯一决策函数 authzDecide，
 // 并把 routes.go 声明的角色下限一并纳入——这样中间件的结论与 handler 入口一致。
 func httpPolicyEngine() *policy.Engine {
 	return policy.New(

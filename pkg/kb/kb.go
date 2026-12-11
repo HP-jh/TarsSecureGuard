@@ -1,7 +1,7 @@
 // pkg/kb — v4.15.0 Knowledge Base 骨架 MVP
 // Package kb 是知识库的检索引擎（分块 + 倒排索引）。
 //
-// v5.5.75：这里曾经还带一套自己的 HTTP 处理器（/api/kb/ingest 等），
+// v5.5.76：这里曾经还带一套自己的 HTTP 处理器（/api/kb/ingest 等），
 // 与 knowledge_base.go 的 v1 实现各说一套，造成"同一件事两套事实"。
 // 现在 HTTP 面统一在根包 knowledge_merge.go，本包只做索引这一件事：
 // 存储由调用方负责，索引永远可以从存储重建。
