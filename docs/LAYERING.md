@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 382 · init 6 · 行数 38070（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 382 · init 6 · 行数 38086（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -92,7 +92,7 @@
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
 | `cfg` | `runtime_globals.go` | 60 |
-| `cfgMu` | `runtime_globals.go` | 40 |
+| `cfgMu` | `runtime_globals.go` | 43 |
 | `version` | `runtime_globals.go` | 38 |
 | `tools` | `tools.go` | 26 |
 | `mu` | `runtime_globals.go` | 25 |
@@ -139,7 +139,7 @@
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
 | `waf.go` | 1317 | 24 | 0 | 13 |
-| `adapters.go` | 931 | 6 | 1 | 6 |
+| `adapters.go` | 937 | 6 | 1 | 6 |
 | `tenant.go` | 930 | 8 | 0 | 22 |
 | `sidecar_hub.go` | 927 | 7 | 0 | 8 |
 | `tools.go` | 800 | 2 | 0 | 9 |
@@ -177,9 +177,9 @@
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
 | `shared_memory.go` | 346 | 3 | 0 | 12 |
 | `shared_info.go` | 335 | 4 | 0 | 11 |
+| `provider_registry.go` | 331 | 2 | 0 | 14 |
 | `agent_shell_http.go` | 327 | 1 | 0 | 8 |
 | `mcp_stdio.go` | 326 | 0 | 0 | 2 |
-| `provider_registry.go` | 323 | 2 | 0 | 14 |
 | `middleware_http.go` | 319 | 0 | 0 | 2 |
 | `knowledge_merge.go` | 317 | 0 | 0 | 7 |
 | `connectors.go` | 315 | 1 | 0 | 4 |
@@ -187,8 +187,8 @@
 | `protocol_translator.go` | 306 | 0 | 0 | 2 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
 | `hardware.go` | 292 | 0 | 0 | 3 |
+| `circuit.go` | 284 | 2 | 0 | 6 |
 | `resource_guardian.go` | 284 | 8 | 0 | 11 |
-| `circuit.go` | 282 | 2 | 0 | 6 |
 | `router.go` | 282 | 3 | 0 | 12 |
 | `mcp.go` | 281 | 0 | 0 | 4 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |

@@ -10,10 +10,10 @@ import (
 	"tarssecureguard-v41/crownext/security"
 )
 
-// TestV464VersionBumped 版本号必须已升至 5.5.77
+// TestV464VersionBumped 版本号必须已升至 5.5.78
 func TestV464VersionBumped(t *testing.T) {
-	if version != "5.5.77" {
-		t.Fatalf("version expected 5.5.77, got %s", version)
+	if version != "5.5.78" {
+		t.Fatalf("version expected 5.5.78, got %s", version)
 	}
 }
 

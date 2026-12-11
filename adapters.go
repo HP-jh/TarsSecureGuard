@@ -514,6 +514,8 @@ func respShardFor(key string) *respShard {
 
 // v32RespCacheEnabled 响应缓存开关（默认开；config v32.responseCache.enabled=false 关）
 func v32RespCacheEnabled() bool {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	if e := cfg.V32Config.ResponseCache.Enabled; e != nil {
 		return *e
 	}
@@ -521,6 +523,8 @@ func v32RespCacheEnabled() bool {
 }
 
 func v32RespCacheTTL() time.Duration {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	if t := cfg.V32Config.ResponseCache.TTLSec; t > 0 {
 		return time.Duration(t) * time.Second
 	}
@@ -528,6 +532,8 @@ func v32RespCacheTTL() time.Duration {
 }
 
 func v32RespCacheMax() int {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	if m := cfg.V32Config.ResponseCache.MaxEntries; m > 0 {
 		return m
 	}

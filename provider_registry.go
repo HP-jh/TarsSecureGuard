@@ -137,6 +137,8 @@ func providerSpec(id string) (ProviderSpec, bool) {
 func providerEffectiveURL(spec ProviderSpec) (base, chatPath string) {
 	base = spec.BaseURL
 	chatPath = spec.ChatPath
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	if ov := cfg.V32Config.Providers[spec.ID]; ov.BaseURL != "" {
 		base = ov.BaseURL
 	}
@@ -146,6 +148,8 @@ func providerEffectiveURL(spec ProviderSpec) (base, chatPath string) {
 // providerAPIKey 密钥解析优先级：config.json providers.<id>.apiKey > 环境变量 keyEnv。
 // 只返回密钥值；绝不写日志、绝不进响应。
 func providerAPIKey(spec ProviderSpec) (string, bool) {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	if ov := cfg.V32Config.Providers[spec.ID]; ov.APIKey != "" {
 		return ov.APIKey, true
 	}
@@ -159,6 +163,8 @@ func providerAPIKey(spec ProviderSpec) (string, bool) {
 
 // providerEnabled provider 是否启用（默认启用；config providers.<id>.enabled=false 关闭）
 func providerEnabled(spec ProviderSpec) bool {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	if ov := cfg.V32Config.Providers[spec.ID]; ov.Enabled != nil {
 		return *ov.Enabled
 	}
@@ -167,6 +173,8 @@ func providerEnabled(spec ProviderSpec) bool {
 
 // providerEffectiveModels 模型清单（config 覆盖 > 注册表默认）
 func providerEffectiveModels(spec ProviderSpec) []string {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	if ov := cfg.V32Config.Providers[spec.ID]; len(ov.Models) > 0 {
 		return ov.Models
 	}

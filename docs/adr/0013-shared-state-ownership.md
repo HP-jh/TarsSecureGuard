@@ -43,8 +43,32 @@ ADR-0012 把刀 3（核心层分块）卡住的原因不是"文件搬不动"，�
 - 代价：`publishCfgLocked` 每次调用会复制一份 `Config`（浅拷贝，含 map/slice 指针）。因此**请求路径上只允许在"真的发生变更"时发布**——`setSecurityHeaders` 是唯一每请求都会走到的写入点，已改成条件发布。
 - 仍未解决：`cfg` 变量本身仍是无锁写的（写入点已持锁，但 `loadConfig` 内的构建期赋值不持锁）。彻底做法是让 `loadConfig` 在临时结构里构建完再一次发布，留给刀 3 后续版本。
 
+## 读口径的修正（v5.5.79，实测后改的）
+
+原计划"热路径一律读 `cfgSnapshot()`"在实测里撞了墙：先把 8 个连接层读取函数
+（`v32RespCache*`、`v32CircuitDefaults`、`provider{EffectiveURL,APIKey,Enabled,EffectiveModels}`）
+改成读快照，**8 个测试立刻红**——原因是测试直接 `cfg.X = …` 构造场景，没有发布快照，
+读方拿到零值（熔断阈值 5/30/60、缓存 TTL 全部失效）。
+
+这不是测试写错，而是方案自身的纪律成本被低估了：只要还有任何一条"改 cfg 不发布"的路径
+（测试、未来的新代码、第三方扩展），快照就会静默过期。
+
+因此读口径定为：
+
+- **主口径：锁保护读**（`cfgMu.RLock` 读 `cfg`）。与既有 84 个函数一致，
+  不依赖发布纪律，零分配，读到的永远是最新且一致的值。
+- **补充：`state.Store` 快照**，留给"需要长期持有配置"的场景（后台巡检、
+  一次评估内冻结配置版本）。目前**没有生产消费者**，只有测试与 `publish` 不变量门禁
+  ——这一点照实写在这里，不假装它已在主链路上生效。
+
+迁移进度：无锁读 **24 → 16**（v5.5.79 清掉连接层 8 个），基线见
+`scripts/cfg_read_baseline.txt` 与 `docs/CFG_READ_AUDIT.md`，`check.sh` 3.56 步防新增。
+
 ## 未做（如实记录）
 
-- 读取点尚未切换到 `cfgSnapshot()`（59 个文件）。
+- 仍有 16 个函数无锁读 `cfg`（清单见 `docs/CFG_READ_AUDIT.md`），
+  其中 `boot.go:runGateway`、`initDynadef`、`initModelAliases`、`NewMTLSManager` 属启动期
+  （单线程，风险低）；真正要在下一批处理的是 `mcp.go:callExternalMCPOpt`、
+  `models.go:allCloudCfgs`、`knowledge_base.go:deriveSystemKey`、`web.go:serperSearch`。
 - `loadConfig` 构建期仍是"边建边写全局"。
 - 刀 2 剩余 `av_compat` / `circuit` / `pool` / `self_protect` 未搬，原因见 ADR-0012。

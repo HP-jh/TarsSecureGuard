@@ -55,6 +55,8 @@ var (
 // v32CircuitDefaults 熔断参数（config v32.circuit 可覆盖）
 func v32CircuitDefaults() (threshold int, openSec, probeSec int) {
 	threshold, openSec, probeSec = 5, 30, 60
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	c := cfg.V32Config.Circuit
 	if c.FailureThreshold > 0 {
 		threshold = c.FailureThreshold

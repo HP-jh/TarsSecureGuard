@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// 脱敏层不能把合法 JSON 改成非法 JSON —— 这是 v5.5.77 修的核心问题。
+// 脱敏层不能把合法 JSON 改成非法 JSON —— 这是 v5.5.78 修的核心问题。
 func TestPIIMaskJSONKeepsNumbersValid(t *testing.T) {
 	body := `{"score":3.3333333333333335,"latencyMs":1234567890123456,"n":0.5}`
 	got := maskPIIJSON([]byte(body))

@@ -8,6 +8,37 @@
 
 ## [Unreleased]
 
+## [v5.5.78] - 2026-12-11
+
+刀 3 第四刀：给"读 cfg"立账，清掉连接层 8 个无锁读，并修正读口径。
+
+### Added
+- **`scripts/gen-cfg-read-audit.py`**：静态统计根包"读 cfg 的函数"分三类
+  —— 持锁读（`cfgMu.RLock/Lock` 或 `withConfigSnapshot`）、构建期读（`loadConfig` 调用链、
+  `init`）、**无锁读**。生成 `docs/CFG_READ_AUDIT.md` 与基线 `scripts/cfg_read_baseline.txt`。
+  `--check` 模式只拦"新增无锁读"，`check.sh` **3.56 步**。
+- 脚本第一版有假阳性：把 `d.cfg.Enabled`（DynadefEngine 自己的配置副本）当成全局 cfg，
+  34 个"无锁读"里多出 10 个假的。用 `(?<![.\w])cfg\.` 修正后是 24 个。
+
+### Changed
+- 连接层 8 个读取函数由无锁读改为**锁保护读**：`v32RespCacheEnabled/TTL/Max`、
+  `v32CircuitDefaults`、`providerEffectiveURL/APIKey/Enabled/EffectiveModels`。
+  无锁读 **24 → 16**，持锁读 84 → 92。
+
+### 安全自审（一次被测试打回的方案）
+- 最初把这 8 个函数改成读 `cfgSnapshot()`，**8 个测试立刻红**：测试直接 `cfg.X = …`
+  构造场景、没有发布快照，读方拿到零值（熔断阈值 5/30/60、缓存 TTL 全失效）。
+- 这不是测试的错，是方案的纪律成本：只要还有任何一条"改 cfg 不发布"的路径，
+  快照就静默过期。因此读口径改为**锁保护优先**（与既有 84 个函数一致、零分配、
+  不依赖发布纪律），`state.Store` 降为"长期持有配置"的补充能力，
+  并如实标注**目前无生产消费者**——不假装它已在主链路上生效。写进 ADR-0013 新增章节。
+- 死锁排查：这 8 个函数的调用点（`cbAllow`、provider 选择、缓存读写）均不持 `cfgMu`，
+  改动后 `go test .` 16s 全绿，含熔断状态机与缓存 TTL 用例。
+
+### 实测
+- `go test ./...` 全绿；`check.sh --attacks` ALL PASS（17 项，新增 3.56 步）。
+- 账本：文件 149、顶层 var 382、行数 38,070→38,086、`init()` 仍 6。
+
 ## [v5.5.77] - 2026-12-11
 
 刀 3 第三刀：运行期写入点全部"改完即发布"，并把这条规则做成门禁。

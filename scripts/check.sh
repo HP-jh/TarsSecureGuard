@@ -57,6 +57,15 @@ else
   head -12 /tmp/tsg_cfgpublish.log
 fi
 
+# 3.56) 读 cfg 的持锁台账不许悄悄变差（v5.5.78）：无锁读清单见 docs/CFG_READ_AUDIT.md，
+# 清一个划掉一个；新增无锁读直接失败，防止边清边加。
+if python3 scripts/gen-cfg-read-audit.py --check >/tmp/tsg_cfgread.log 2>&1; then
+  ok "$(grep -o '无锁读 [0-9]* 个（基线 [0-9]*）' /tmp/tsg_cfgread.log | head -1) 无新增"
+else
+  bad "新增了无锁读 cfg 的函数"
+  head -12 /tmp/tsg_cfgread.log
+fi
+
 # 3.6) 路由索引与代码一致（v5.5.63）：文档里的接口必须真的注册过
 if python3 scripts/gen-route-index.py --check >/tmp/tsg_routes.log 2>&1; then
   ok "路由索引与 routes.go 一致（$(grep -c '^| `/' docs/API_ROUTES.md 2>/dev/null || echo 0) 条）"

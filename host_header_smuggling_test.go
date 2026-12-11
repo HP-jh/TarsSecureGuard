@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// TestV471VersionBumped 版本号必须已升至 5.5.77
+// TestV471VersionBumped 版本号必须已升至 5.5.78
 func TestV471VersionBumped(t *testing.T) {
-	if version != "5.5.77" {
-		t.Fatalf("version expected 5.5.77, got %s", version)
+	if version != "5.5.78" {
+		t.Fatalf("version expected 5.5.78, got %s", version)
 	}
 }
 
