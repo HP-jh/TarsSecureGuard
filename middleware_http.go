@@ -280,6 +280,8 @@ func setSecurityHeaders(w http.ResponseWriter, r *http.Request) {
 	cfgMu.Lock()
 	if !cfg.Security.CSP.Enabled && cfg.Security.CSP.CustomPolicy == "" && cfg.Security.CSP.ReportURI == "" {
 		cfg.Security.CSP.Enabled = true
+		// 只有真的改动才发布快照：这是请求路径，不能每请求复制一份配置
+		publishCfgLocked()
 	}
 	cfgMu.Unlock()
 	// v4.34.0 CSP 策略自动生成：由 applyCSPHeaders 根据前端资源推导并设置

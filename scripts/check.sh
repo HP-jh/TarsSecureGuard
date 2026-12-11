@@ -48,6 +48,15 @@ else
   grep -E 'FAIL' /tmp/tsg_style.log | head -8
 fi
 
+# 3.55) 配置写入必须发布快照（v5.5.77，ADR-0013）：改了 cfg 不发布 = 改了不生效，
+# 这种 bug 不报错、不写日志，只能靠门禁兜。
+if python3 scripts/check-cfg-publish.py >/tmp/tsg_cfgpublish.log 2>&1; then
+  ok "配置写入点全部发布快照（cfg-publish 0 违规）"
+else
+  bad "存在改了 cfg 但没发布快照的函数"
+  head -12 /tmp/tsg_cfgpublish.log
+fi
+
 # 3.6) 路由索引与代码一致（v5.5.63）：文档里的接口必须真的注册过
 if python3 scripts/gen-route-index.py --check >/tmp/tsg_routes.log 2>&1; then
   ok "路由索引与 routes.go 一致（$(grep -c '^| `/' docs/API_ROUTES.md 2>/dev/null || echo 0) 条）"

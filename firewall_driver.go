@@ -118,6 +118,7 @@ func firewallReconcile() {
 			fwMu.Unlock()
 			cfgMu.Lock()
 			cfg.Security.Firewall.Policy = fwPolicyPassive
+			publishCfgLocked()
 			cfgMu.Unlock()
 			return
 		}

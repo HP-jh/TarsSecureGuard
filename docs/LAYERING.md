@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 382 · init 6 · 行数 38058（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 382 · init 6 · 行数 38070（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -167,8 +167,8 @@
 | `collab_http.go` | 466 | 4 | 0 | 1 |
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
 | `agent_loop_http.go` | 447 | 1 | 0 | 10 |
-| `whitelist.go` | 438 | 5 | 0 | 6 |
-| `firewall_driver.go` | 419 | 6 | 1 | 9 |
+| `whitelist.go` | 440 | 5 | 0 | 6 |
+| `firewall_driver.go` | 420 | 6 | 1 | 9 |
 | `perm_tier.go` | 402 | 6 | 0 | 3 |
 | `token_meter.go` | 393 | 7 | 0 | 7 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
@@ -180,8 +180,8 @@
 | `agent_shell_http.go` | 327 | 1 | 0 | 8 |
 | `mcp_stdio.go` | 326 | 0 | 0 | 2 |
 | `provider_registry.go` | 323 | 2 | 0 | 14 |
+| `middleware_http.go` | 319 | 0 | 0 | 2 |
 | `knowledge_merge.go` | 317 | 0 | 0 | 7 |
-| `middleware_http.go` | 317 | 0 | 0 | 2 |
 | `connectors.go` | 315 | 1 | 0 | 4 |
 | `routes.go` | 307 | 0 | 0 | 1 |
 | `protocol_translator.go` | 306 | 0 | 0 | 2 |
@@ -215,7 +215,7 @@
 | `runtime_ops.go` | 172 | 0 | 0 | 5 |
 | `chain_opt.go` | 171 | 6 | 0 | 5 |
 | `ws_events.go` | 167 | 4 | 0 | 3 |
-| `guardsupport.go` | 165 | 4 | 0 | 15 |
+| `guardsupport.go` | 166 | 4 | 0 | 15 |
 | `boot.go` | 160 | 0 | 0 | 1 |
 | `challenge.go` | 159 | 2 | 0 | 6 |
 | `semantic_guard_chain.go` | 149 | 1 | 0 | 2 |
@@ -265,10 +265,10 @@
 | `config_alias.go` | 47 | 0 | 0 | 39 |
 | `audit_log.go` | 45 | 0 | 0 | 2 |
 | `stages.go` | 45 | 2 | 0 | 1 |
+| `config_store.go` | 43 | 1 | 0 | 2 |
 | `ssrf_guard.go` | 42 | 0 | 0 | 3 |
 | `self_protect_unix.go` | 39 | 0 | 0 | 2 |
 | `main.go` | 38 | 0 | 0 | 0 |
-| `config_store.go` | 37 | 1 | 0 | 1 |
 | `frontend_assets.go` | 35 | 1 | 0 | 1 |
 | `installroots.go` | 34 | 0 | 0 | 1 |
 | `sidecar_hub_windows.go` | 33 | 0 | 0 | 2 |

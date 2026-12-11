@@ -2,7 +2,7 @@ package main
 
 // ===================== 系统日志：根包只剩策略与命名 =====================
 //
-// 平台写入口（unix 走 log/syslog、windows 走 eventcreate）在 v5.5.76 搬进
+// 平台写入口（unix 走 log/syslog、windows 走 eventcreate）在 v5.5.77 搬进
 // internal/platform。根包保留的是"一条事件要同时落到哪几条通道"的策略：
 // 系统日志 + 按前缀的文件日志 + 内存日志。这三条通道各有各的宿主，
 // 把它们缝在一起的胶水必须留在根包，否则 platform 就得反向依赖网关。

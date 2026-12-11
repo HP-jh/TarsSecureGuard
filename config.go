@@ -37,7 +37,7 @@ import (
 // V33Config v3.3.0 转换中枢扩展段（顶层键：capabilities / modelCaps）
 
 func loadConfig() {
-	// v5.5.76：函数返回时（含 schema 失败等提前返回分支）发布一份配置快照。
+	// v5.5.77：函数返回时（含 schema 失败等提前返回分支）发布一份配置快照。
 	// 注册在最前，因此最后执行——保证在默认值补齐、迁移、别名重建之后才对外可见。
 	defer publishCfg()
 	// 配置变了，值层密钥缓存必须立刻失效，否则新 key 不会被清洗

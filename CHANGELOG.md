@@ -8,6 +8,40 @@
 
 ## [Unreleased]
 
+## [v5.5.77] - 2026-12-11
+
+刀 3 第三刀：运行期写入点全部"改完即发布"，并把这条规则做成门禁。
+
+### Changed
+- 四个运行期写入点补 `publishCfgLocked()`（锁内调用，不自锁）：
+  `firewallReconcile` 降级回 passive、`setModuleState`、`setSecurityHeaders`（CSP 默认启用）、
+  `wlRollbackKind`（白名单完整性失配回退，两个分支）。
+- `setSecurityHeaders` 特意只在**真的改动时**发布：这是每请求都会走到的路径，
+  无条件复制一份配置会造成每请求分配。
+- `publishCfg()` 改为自取写锁后调用 `publishCfgLocked()`，两个入口语义写清：
+  无锁上下文用前者，已持锁用后者。
+
+### Added
+- **`scripts/check-cfg-publish.py`** + `check.sh` **3.55 步**：根包任何函数只要写了
+  `cfg.<字段> = …`，必须出现 `publishCfg(` / `publishCfgLocked(` / `saveConfig(` 之一。
+  构建期函数（`validateAndCorrectConfig`/`resolvePaths`/`applyModulesFromConfig`/
+  `applyTenantsFromLoad`/`enforceDefaultKeyChannel`/`wlValidateOnLoad`）在白名单，
+  脚本额外**核对它们的调用点只在 `config.go`**——别人一调用，白名单立刻失效报错。
+- **`docs/adr/0013-shared-state-ownership.md`**：A 案立项（背景、三备选、决定、后果、未做）。
+
+### 安全自审
+- 门禁有效性做过反向验证：临时加一个只写 `cfg.Security.WAFEnabled` 的函数，
+  脚本报 1 处违规并以退出码 1 失败；删掉后回到 0。不是"永远绿"的空检查。
+- 死锁风险：`publishCfgLocked` 不取锁，只可在已持 `cfgMu` 写锁的位置调用；
+  四处新调用点全在 `cfgMu.Lock()` 与 `Unlock()` 之间（`wlRollbackKind` 的第一处在
+  `withConfigSnapshot` 回调内，该封装本身持写锁）。
+- 未解决项照实记：`cfg` 变量本身在 `loadConfig` 构建期仍是无锁写；
+  读取点尚未切到 `cfgSnapshot()`。两条都写进了 ADR-0013「仍未解决 / 未做」。
+
+### 实测
+- `go test ./...` 全绿（根包 16s）；`check.sh --attacks` ALL PASS（新增第 3.55 步后共 16 项）。
+- 账本：文件 149、顶层 var 382、行数 38,058→38,070、`init()` 仍 6。
+
 ## [v5.5.76] - 2026-12-11
 
 刀 3 第二刀：配置快照载体 `state.Store` 落地，`loadConfig` 出口发布快照。

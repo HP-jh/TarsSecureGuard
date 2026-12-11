@@ -78,6 +78,7 @@ func setModuleState(id string, on bool) {
 		cfg.Modules = map[string]bool{}
 	}
 	cfg.Modules[id] = on
+	publishCfgLocked()
 	cfgMu.Unlock()
 }
 

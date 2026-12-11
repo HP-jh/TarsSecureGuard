@@ -214,11 +214,13 @@ func wlRollbackKind(kind string, entries []string) {
 		withConfigSnapshot(func() {
 			cfg.V3Config.IPReputation.Whitelist = append([]string(nil), entries...)
 			v3cfg.IPReputation.Whitelist = append([]string(nil), entries...)
+			publishCfgLocked()
 		})
 	case wlKindFileRoots:
 		cfgMu.Lock()
 		cfg.Paths.AllowedRoots = append([]string(nil), entries...)
 		allowedRoots = append([]string(nil), entries...)
+		publishCfgLocked()
 		cfgMu.Unlock()
 		// 注意：loadConfig 随后会 saveConfig 回写，回退值随配置持久化，
 		// 下一轮基线以回退后的内容重钉（篡改值被淘汰出局）。

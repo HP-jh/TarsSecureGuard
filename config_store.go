@@ -24,8 +24,14 @@ var cfgStore state.Store
 // 只做复制，不改 cfg，所以可以在读取路径之外的任何位置调用（含 defer）。
 func publishCfg() {
 	cfgMu.Lock()
-	c := cfg
+	publishCfgLocked()
 	cfgMu.Unlock()
+}
+
+// publishCfgLocked 供**已持 cfgMu 写锁**的调用方使用：不自锁，直接复制发布。
+// 锁内改配置的路径必须在 Unlock 之前调用它，否则会出现"改了但不生效"。
+func publishCfgLocked() {
+	c := cfg
 	cfgStore.Save(&c)
 }
 
