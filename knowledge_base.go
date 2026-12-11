@@ -74,7 +74,7 @@ type KnowledgeEntry struct {
 	Version     int                    `json:"version"`      // 条目版本，用于备份去重
 	Checksum    string                 `json:"checksum"`     // SHA-256(content) 用于完整性校验
 	EncryptedBy string                 `json:"encrypted_by"` // "system" / "user" / "dual" / ""
-	Builtin     bool                   `json:"builtin"`      // v5.5.66：随二进制提供的内置常识，不允许删除
+	Builtin     bool                   `json:"builtin"`      // v5.5.67：随二进制提供的内置常识，不允许删除
 }
 
 // KnowledgeBase 知识库管理器
@@ -143,7 +143,7 @@ func initKnowledgeBase(dir string) error {
 		kb.seedBuiltin()
 	}
 
-	// v5.5.66：索引是存储的投影，启动时从条目重建；失败不影响知识库可用
+	// v5.5.67：索引是存储的投影，启动时从条目重建；失败不影响知识库可用
 	if n, dropped := kbReindexAll(); n > 0 {
 		logMsg(fmt.Sprintf("[KB] 检索索引已从条目重建：%d 条（清掉旧投影 %d 个）", n, dropped))
 	}
@@ -257,7 +257,7 @@ func (k *KnowledgeBase) List(category string, minLevel KnowledgeLevel) []*Knowle
 var errKBuiltinReadonly = errors.New("内置常识不可删除")
 
 func (k *KnowledgeBase) Delete(id string) error {
-	// v5.5.66：内置常识是随版本发布的知识资产，删掉之后升级也不会自己回来
+	// v5.5.67：内置常识是随版本发布的知识资产，删掉之后升级也不会自己回来
 	// （种子只在"库为空"时注入），所以这里直接拒绝，而不是删完再解释。
 	if e, err := k.Get(id); err == nil && e.Builtin {
 		return fmt.Errorf("%w：%s（随版本提供，只读）", errKBuiltinReadonly, e.Name)

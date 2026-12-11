@@ -91,7 +91,7 @@ func extractAPIKey(r *http.Request) string {
 
 // requireRole 中间件：拒绝无所需角色的请求。
 //
-// v5.5.66：这里不再自己遍历角色，改为调用唯一决策函数 authzDecide（矩阵 + 本路由
+// v5.5.67：这里不再自己遍历角色，改为调用唯一决策函数 authzDecide（矩阵 + 本路由
 // 角色下限），与 gatewayMiddleware 走同一套判定。本层保留为纵深——即使将来有人绕开
 // 中间件直接挂 handler，也会被这里拦下，但两层不可能给出不同结论。
 func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {

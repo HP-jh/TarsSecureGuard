@@ -1992,7 +1992,7 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
     <div class="sheet-head">
       <h3 id="key-dlg-title">密钥录入</h3>
-      <button type="button" class="sheet-x" aria-label="关闭" onclick="keyDlgCancel()">✕</button>
+      <button type="button" class="sheet-x" aria-label="关闭" data-tsg-click="keyDlgCancel">✕</button>
     </div>
     <p class="sheet-copy">
       你的「门禁卡」就是 API Key，它写在 <code>gateway-key.txt</code> 里。<br>
@@ -2000,11 +2000,11 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
     </p>
     <div class="password-wrap">
       <input class="input" type="password" id="key-dlg-input" placeholder="粘贴 API Key...">
-      <button class="password-toggle" onclick="togglePwdVisibility('key-dlg-input',this)">👁</button>
+      <button class="password-toggle" data-tsg-click="togglePwdVisibility" data-tsg-arg="key-dlg-input">👁</button>
     </div>
     <div class="sheet-actions">
-      <button class="btn btn-ghost" onclick="keyDlgCancel()">取消</button>
-      <button class="btn btn-primary" onclick="keyDlgSubmit()">确认</button>
+      <button class="btn btn-ghost" data-tsg-click="keyDlgCancel">取消</button>
+      <button class="btn btn-primary" data-tsg-click="keyDlgSubmit">确认</button>
     </div>
   </div>
 </div>
@@ -2015,7 +2015,7 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
     <div class="sheet-head">
       <h3 id="shortcuts-title">键盘快捷键</h3>
-      <button type="button" class="sheet-x" aria-label="关闭" onclick="closeShortcuts()">✕</button>
+      <button type="button" class="sheet-x" aria-label="关闭" data-tsg-click="closeShortcuts">✕</button>
     </div>
     <ul class="shortcut-list">
       <li><span>命令面板</span><kbd>⌘</kbd><kbd>K</kbd></li>
@@ -2025,7 +2025,7 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
       <li><span>快捷键说明</span><kbd>?</kbd></li>
       <li><span>聚焦搜索框</span><kbd>/</kbd></li>
     </ul>
-    <div class="sheet-actions"><button class="btn btn-primary" onclick="closeShortcuts()">知道了</button></div>
+    <div class="sheet-actions"><button class="btn btn-primary" data-tsg-click="closeShortcuts">知道了</button></div>
   </div>
 </div>
 
@@ -2035,16 +2035,16 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
     <div class="sheet-grab" aria-hidden="true"><span></span></div>
     <div class="sheet-head">
       <h3 id="model-detail-title">模型详情</h3>
-      <button type="button" class="sheet-x" aria-label="关闭" onclick="closeModelDetail()">✕</button>
+      <button type="button" class="sheet-x" aria-label="关闭" data-tsg-click="closeModelDetail">✕</button>
     </div>
     <div class="sheet-copy" id="model-detail-body"></div>
-    <div class="sheet-actions"><button class="btn btn-primary" onclick="closeModelDetail()">关闭</button></div>
+    <div class="sheet-actions"><button class="btn btn-primary" data-tsg-click="closeModelDetail">关闭</button></div>
   </div>
 </div>
 
 <!-- Command Palette (Ctrl/Cmd+K) -->
 <div class="cmdk" id="cmdk" hidden role="dialog" aria-modal="true" aria-label="命令面板">
-  <div class="cmdk-backdrop" onclick="closeCommandPalette()"></div>
+  <div class="cmdk-backdrop" data-tsg-click="closeCommandPalette"></div>
   <div class="cmdk-panel">
     <div class="cmdk-field">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
@@ -2058,7 +2058,7 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
 </div>
 
 <!-- Sidebar Mask (mobile) -->
-<div id="sidebar-mask" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;display:none" onclick="toggleSidebar()"></div>
+<div id="sidebar-mask" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;display:none" data-tsg-click="toggleSidebar"></div>
 
 <div class="app">
   <!-- ========== Sidebar ========== -->
@@ -2091,14 +2091,14 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
     <!-- Top Bar -->
     <header class="topbar">
       <div class="topbar-left">
-        <button class="hamburger" onclick="toggleSidebar()" aria-label="菜单">☰</button>
+        <button class="hamburger" data-tsg-click="toggleSidebar" aria-label="菜单">☰</button>
         <div>
           <h2 id="page-title">仪表盘</h2>
           <div class="breadcrumb" id="page-breadcrumb">总览 / 实时监控</div>
         </div>
       </div>
       <div class="topbar-right">
-        <button type="button" class="search-pill" onclick="openCommandPalette()" title="搜索页面 (Ctrl+K)" aria-label="搜索页面">
+        <button type="button" class="search-pill" data-tsg-click="openCommandPalette" title="搜索页面 (Ctrl+K)" aria-label="搜索页面">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
           <span>搜索</span>
           <kbd>Ctrl K</kbd>
@@ -2108,10 +2108,10 @@ input:checked + .switch-slider { background: var(--c-accent-green); }
           <span id="status-text">运行中</span>
         </div>
         <span class="text-xs text-muted" id="uptime-display" title="运行时长">0s</span>
-        <button class="theme-btn" id="theme-btn" onclick="cycleTheme()" title="切换主题（跟随系统 / 浅色 / 深色）" aria-label="切换主题">
+        <button class="theme-btn" id="theme-btn" data-tsg-click="cycleTheme" title="切换主题（跟随系统 / 浅色 / 深色）" aria-label="切换主题">
           <svg id="theme-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
         </button>
-        <select class="input btn-sm" style="width:auto;min-width:60px" id="st-lang" onchange="setLang(this.value)">
+        <select class="input btn-sm" style="width:auto;min-width:60px" id="st-lang" data-tsg-change="setLang">
           <option value="zh">中文</option>
           <option value="en">EN</option>
         </select>
@@ -2214,6 +2214,92 @@ const API = {
   },
 };
 
+// ===================== 事件委派 =====================
+// 页面里不再写内联事件（onclick="…"）：参数一旦被拼进属性里的 JS 字符串字面量，
+// HTML 转义就失效了——转义只保护 HTML 层，不保护 JS 层（单引号能被闭合并逃出字符串）。
+// 统一改成 data-tsg-click / data-tsg-change / data-tsg-move 加 data-tsg-arg(N) 参数，
+// 由这一层按事件类型分派。动作名与处理函数一一对应，配套门禁 scripts/check-html-events.py
+// 会检查：源码零内联事件、每个动作名都有实现、没有登记了却没人用的动作。
+const TSG_ACTIONS = {
+  click: {
+    auditDeep: el => window._auditDeep(),
+    auditExport: el => window._auditExport(),
+    closeCommandPalette: el => closeCommandPalette(),
+    closeModelDetail: el => closeModelDetail(),
+    closeShortcuts: el => closeShortcuts(),
+    cmdkRun: el => cmdkRun(Number(el.dataset.tsgIdx)),
+    copyModelName: el => window._copyModelName(el),
+    cycleTheme: el => cycleTheme(),
+    doSearch: el => window._doSearch(),
+    govTab: el => window._govTab(el.dataset.tsgArg),
+    hwScan: el => window._hwScan(),
+    initPersona: el => initPersona(),
+    initSettings: el => initSettings(),
+    kbDel: el => window._kbDel(el.dataset.tsgArg),
+    kbIngest: el => window._kbIngest(),
+    kbQuery: el => window._kbQuery(),
+    kbReindex: el => window._kbReindex(),
+    keyDlgCancel: el => keyDlgCancel(),
+    keyDlgSubmit: el => keyDlgSubmit(),
+    loadLogs: el => window._loadLogs(),
+    loadModels: el => window._loadModels(),
+    loadWAF: el => window._loadWAF(),
+    mcpAct: el => window._mcpAct(el.dataset.tsgArg, el.dataset.tsgArg2),
+    nav: el => window._nav(el.dataset.tsgArg),
+    onbBack: el => window._onbBack(Number(el.dataset.tsgArg)),
+    onbFinish: el => window._onbFinish(),
+    onbSaveKey: el => window._onbSaveKey(),
+    onbSkip: el => window._onbSkip(),
+    onbStartDemo: el => window._onbStartDemo(),
+    openCommandPalette: el => openCommandPalette(),
+    openModelDetail: el => window._openModelDetail(el),
+    opsLoad: el => window._opsLoad(el.dataset.tsgArg),
+    opsWrite: el => window._opsWrite(el.dataset.tsgArg),
+    refreshSecurity: el => window._refreshSecurity(),
+    riskFilter: el => window._riskFilter(el.dataset.tsgArg, el.dataset.tsgArg2),
+    riskLoad: el => window._riskLoad(el.dataset.tsgArg, el.dataset.tsgArg2),
+    runQuickScan: el => runQuickScan(),
+    saveApiKey: el => window._saveApiKey(),
+    saveProviderKey: el => window._saveProviderKey(el.dataset.tsgArg),
+    sec360Scan: el => window._sec360Scan(),
+    selectPersona: el => window._selectPersona(el.dataset.tsgArg),
+    sendChat: el => window._sendChat(),
+    sendTestNotice: el => window._sendTestNotice(),
+    switchSecurityTab: el => switchSecurityTab(el.dataset.tsgArg, el),
+    tipAct: el => window._tipAct(el),
+    tipDismiss: el => window._tipDismiss(el),
+    togglePwdVisibility: el => togglePwdVisibility(el.dataset.tsgArg, el),
+    toggleSidebar: el => toggleSidebar(),
+    toggleTipsCollapse: el => window._toggleTipsCollapse(),
+    updateAct: el => window._updateAct(el.dataset.tsgArg),
+  },
+  change: {
+    loadLogs: el => window._loadLogs(),
+    permL3: el => window._permL3(el.value),
+    setLang: el => setLang(el.value),
+    toggleNotify: el => window._toggleNotify(el),
+  },
+  move: {
+    cmdkHover: el => cmdkHover(Number(el.dataset.tsgIdx)),
+  },
+};
+
+const TSG_EVENTS = { click: 'click', change: 'change', move: 'mouseover' };
+
+Object.keys(TSG_EVENTS).forEach(kind => {
+  document.addEventListener(TSG_EVENTS[kind], ev => {
+    const t = ev.target;
+    const el = t && t.closest ? t.closest('[data-tsg-' + kind + ']') : null;
+    if (!el) return;
+    // mouseover 会冒泡；这里模拟原来的 mouseenter：只在真正进入该元素时触发一次
+    if (kind === 'move' && ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+    const key = 'tsg' + kind.charAt(0).toUpperCase() + kind.slice(1);
+    const fn = TSG_ACTIONS[kind] && TSG_ACTIONS[kind][el.dataset[key]];
+    if (!fn) { console.warn('tsg: 未登记的动作', kind, el.dataset[key]); return; }
+    fn(el, ev);
+  });
+});
+
 // ===================== Navigation Config =====================
 // v5.4：一级导航收敛为 7 项；细分子页从 Hub 进入，避免 20 个入口平铺。
 const ICONS = {
@@ -2307,7 +2393,7 @@ function renderNav() {
       const active = item.id === current ? ' active' : '';
       const badge = item.badge ? `<span class="nav-badge">${item.badge}</span>` : '';
       const ariaCurrent = active ? ' aria-current="page"' : '';
-      html += `<button type="button" class="nav-item${active}"${ariaCurrent} onclick="window._nav('${item.id}')"><span class="nav-icon">${ICONS[item.icon] || ''}</span>${item.label}${badge}</button>`;
+      html += `<button type="button" class="nav-item${active}"${ariaCurrent} data-tsg-click="nav" data-tsg-arg="${escHtml(item.id)}"><span class="nav-icon">${ICONS[item.icon] || ''}</span>${item.label}${badge}</button>`;
     }
     html += '</div>';
   }
@@ -2728,8 +2814,8 @@ function renderDashboard() {
         <h3 class="hero-title">网关安全体检</h3>
         <p class="hero-desc" id="hero-desc">正在读取运行状态…</p>
         <div class="hero-actions">
-          <button class="btn btn-hero" id="hero-scan-btn" onclick="runQuickScan()">一键体检</button>
-          <button class="btn btn-ghost" onclick="window._nav('security_hub')">查看防护详情</button>
+          <button class="btn btn-hero" id="hero-scan-btn" data-tsg-click="runQuickScan">一键体检</button>
+          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="security_hub">查看防护详情</button>
         </div>
         <div class="hero-chips" id="hero-chips"></div>
       </div>
@@ -2811,10 +2897,10 @@ function renderDashboard() {
           <div class="card-title"><span class="dot"></span>快捷操作</div>
         </div>
         <div class="flex gap-2" style="flex-wrap:wrap">
-          <button class="btn btn-primary" onclick="window._nav('chat')">💬 AI 对话</button>
-          <button class="btn btn-success" onclick="window._nav('models')">🤖 模型</button>
-          <button class="btn btn-ghost" onclick="window._nav('logs')">📝 日志</button>
-          <button class="btn btn-ghost" onclick="window._nav('settings')">⚙️ 设置</button>
+          <button class="btn btn-primary" data-tsg-click="nav" data-tsg-arg="chat">💬 AI 对话</button>
+          <button class="btn btn-success" data-tsg-click="nav" data-tsg-arg="models">🤖 模型</button>
+          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="logs">📝 日志</button>
+          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="settings">⚙️ 设置</button>
         </div>
       </div>
     </div>
@@ -2911,7 +2997,7 @@ function renderChat() {
       </div>
       <div class="chat-input-area">
         <textarea id="chat-input" placeholder="输入消息... (Enter 发送, Shift+Enter 换行)" rows="1"></textarea>
-        <button class="send-btn" id="chat-send" onclick="window._sendChat()">发送</button>
+        <button class="send-btn" id="chat-send" data-tsg-click="sendChat">发送</button>
       </div>
     </div>
   `;
@@ -3014,7 +3100,7 @@ function renderModels() {
     <div class="card">
       <div class="card-header">
         <div class="card-title"><span class="dot"></span>模型运行时</div>
-        <div class="card-actions"><button class="btn btn-success btn-sm" onclick="window._loadModels()">刷新</button></div>
+        <div class="card-actions"><button class="btn btn-success btn-sm" data-tsg-click="loadModels">刷新</button></div>
       </div>
       <div id="models-list">${skeletonTable(6, 3)}</div>
     </div>
@@ -3053,8 +3139,8 @@ window._loadModels = async function() {
             <span class="tag ${m.status === 'online' ? 'tag-green' : 'tag-yellow'}">${m.status === 'online' ? '运行中' : '待命'}</span>
           </div>
           <div class="row-actions">
-            <button type="button" class="row-act" onclick="window._copyModelName(this)">复制</button>
-            <button type="button" class="row-act row-act-accent" onclick="window._openModelDetail(this)">详情</button>
+            <button type="button" class="row-act" data-tsg-click="copyModelName">复制</button>
+            <button type="button" class="row-act row-act-accent" data-tsg-click="openModelDetail">详情</button>
           </div>
         </div>`;
       }).join('')}
@@ -3260,12 +3346,12 @@ function tipsCardHtml(tips) {
   }
   const head = '<div class="tips-head"><div class="tips-title"><span class="tips-ico">' + TIP_ICONS.alert +
     '</span><span class="tips-count">' + tips.length + '</span> 项需要关注</div>' +
-    '<button type="button" class="tips-collapse" onclick="window._toggleTipsCollapse()">' +
+    '<button type="button" class="tips-collapse" data-tsg-click="toggleTipsCollapse">' +
     (collapsed ? '展开' : '收起') + '</button></div>';
   if (collapsed) return '<section class="tips-card">' + head + '</section>';
   const items = tips.map(function(t) {
     const btn = t.action
-      ? '<button type="button" class="tip-act" onclick="window._tipAct(this)" data-type="' + t.action.type +
+      ? '<button type="button" class="tip-act" data-tsg-click="tipAct" data-type="' + t.action.type +
         '" data-value="' + escHtml(t.action.value || '') + '">' + escHtml(t.action.label) + '</button>'
       : '';
     return '<li class="tip-item tip-' + t.level + '">' +
@@ -3275,7 +3361,7 @@ function tipsCardHtml(tips) {
       '<div class="tip-todo">' + escHtml(t.todo) + '</div></div>' +
       '<div class="tip-acts">' + btn +
       '<button type="button" class="tip-dismiss" title="不再提醒（状态变化后会重新出现）" aria-label="忽略" ' +
-      'data-id="' + t.id + '" data-sig="' + escHtml(t.id + '|' + t.level + '|' + t.title) + '" onclick="window._tipDismiss(this)">✕</button>' +
+      'data-id="' + t.id + '" data-sig="' + escHtml(t.id + '|' + t.level + '|' + t.title) + '" data-tsg-click="tipDismiss">✕</button>' +
       '</div></li>';
   }).join('');
   return '<section class="tips-card">' + head + '<ul class="tips-list">' + items + '</ul></section>';
@@ -3460,7 +3546,7 @@ function renderSec360() {
     <div class="card">
       <div class="card-header">
         <div class="card-title"><span class="dot"></span>安全中心</div>
-        <div class="card-actions"><button class="btn btn-primary btn-lg" id="sec360-scan-btn" onclick="window._sec360Scan()">🔍 一键扫描</button></div>
+        <div class="card-actions"><button class="btn btn-primary btn-lg" id="sec360-scan-btn" data-tsg-click="sec360Scan">🔍 一键扫描</button></div>
       </div>
       <div id="sec360-content">
         <div class="empty-state" data-sec360-placeholder><div class="empty-icon">🛡️</div><p>点击「一键扫描」开始安全检测（上面的五层评级是实时口径，扫描只补检查项覆盖率）</p></div>
@@ -3513,7 +3599,7 @@ function renderRisk() {
         <div class="card-title"><span class="dot"></span>运行时防护决策</div>
         <div class="card-actions">
           <span class="text-xs text-muted" id="risk-dlp-state">DLP 检测中…</span>
-          <button class="btn btn-ghost btn-sm" onclick="window._riskLoad('','')">刷新</button>
+          <button class="btn btn-ghost btn-sm" data-tsg-click="riskLoad" data-tsg-arg="" data-tsg-arg2="">刷新</button>
         </div>
       </div>
       <div class="text-sm text-muted" style="margin-bottom:var(--s-3)">
@@ -3538,10 +3624,10 @@ function renderRisk() {
       <div class="card-header">
         <div class="card-title"><span class="dot"></span>判定队列</div>
         <div class="card-actions" style="flex-wrap:wrap">
-          <button class="btn btn-ghost btn-sm" onclick="window._riskFilter('','')">全部</button>
-          <button class="btn btn-ghost btn-sm" onclick="window._riskFilter('dlp','')">数据外泄</button>
-          <button class="btn btn-ghost btn-sm" onclick="window._riskFilter('gatekeeper','')">动作策略</button>
-          <button class="btn btn-danger btn-sm" onclick="window._riskFilter('','deny')">只看拒绝</button>
+          <button class="btn btn-ghost btn-sm" data-tsg-click="riskFilter" data-tsg-arg="" data-tsg-arg2="">全部</button>
+          <button class="btn btn-ghost btn-sm" data-tsg-click="riskFilter" data-tsg-arg="dlp" data-tsg-arg2="">数据外泄</button>
+          <button class="btn btn-ghost btn-sm" data-tsg-click="riskFilter" data-tsg-arg="gatekeeper" data-tsg-arg2="">动作策略</button>
+          <button class="btn btn-danger btn-sm" data-tsg-click="riskFilter" data-tsg-arg="" data-tsg-arg2="deny">只看拒绝</button>
         </div>
       </div>
       <div class="table-wrap" id="risk-events">
@@ -3635,7 +3721,7 @@ window._sec360Scan = async function() {
     const offset = circumference * (1 - score / 100);
     const scoreColor = score >= 80 ? 'var(--c-accent-green)' : score >= 60 ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
 
-    // v5.5.66：安全口径统一到五层评级。这里的数字只表示"检查项覆盖率"，
+    // v5.5.67：安全口径统一到五层评级。这里的数字只表示"检查项覆盖率"，
     // 不再叫"安全评分"——三个分数并列会互相打脸，用户不知道该信哪个。
     const grade = (data.grade || '—');
     const gc = data.gradeCounts || {};
@@ -3710,7 +3796,7 @@ function renderSecurity() {
     <div class="card">
       <div class="card-header">
         <div class="card-title"><span class="dot"></span>安全总览</div>
-        <div class="card-actions"><button class="btn btn-success btn-sm" onclick="window._refreshSecurity()">刷新</button></div>
+        <div class="card-actions"><button class="btn btn-success btn-sm" data-tsg-click="refreshSecurity">刷新</button></div>
       </div>
       <div id="security-content"><div class="skeleton" style="width:80%;height:14px;margin:10px 0"></div></div>
     </div>
@@ -3723,7 +3809,7 @@ function renderWAF() {
     <div class="card">
       <div class="card-header">
         <div class="card-title"><span class="dot"></span>WAF 拦截日志</div>
-        <div class="card-actions"><button class="btn btn-success btn-sm" onclick="window._loadWAF()">刷新</button></div>
+        <div class="card-actions"><button class="btn btn-success btn-sm" data-tsg-click="loadWAF">刷新</button></div>
       </div>
       <div class="log-viewer" id="waf-logs" style="min-height:400px">${skeletonTable(7, 2)}</div>
     </div>
@@ -3759,14 +3845,14 @@ function renderLogs() {
       <div class="card-header">
         <div class="card-title"><span class="dot"></span>系统日志</div>
         <div class="card-actions">
-          <select class="input" id="log-level" style="width:auto" onchange="window._loadLogs()">
+          <select class="input" id="log-level" style="width:auto" data-tsg-change="loadLogs">
             <option value="ALL">全部</option>
             <option value="INFO">信息</option>
             <option value="WARN">警告</option>
             <option value="ERROR">错误</option>
             <option value="WAF">WAF</option>
           </select>
-          <button class="btn btn-success btn-sm" onclick="window._loadLogs()">刷新</button>
+          <button class="btn btn-success btn-sm" data-tsg-click="loadLogs">刷新</button>
         </div>
       </div>
       <div class="log-viewer" id="system-logs" style="min-height:500px">加载中...</div>
@@ -3812,10 +3898,10 @@ function renderSettings() {
         <label class="form-label">当前密钥</label>
         <div class="password-wrap">
           <input class="input" type="password" id="settings-key" value="${escHtml(State.get('apiKey'))}" placeholder="输入 API Key">
-          <button class="password-toggle" onclick="togglePwdVisibility('settings-key', this)">👁</button>
+          <button class="password-toggle" data-tsg-click="togglePwdVisibility" data-tsg-arg="settings-key">👁</button>
         </div>
       </div>
-      <button class="btn btn-primary" onclick="window._saveApiKey()">保存密钥</button>
+      <button class="btn btn-primary" data-tsg-click="saveApiKey">保存密钥</button>
     </div>
     <div class="card">
       <div class="card-header"><div class="card-title"><span class="dot"></span>安全配置</div></div>
@@ -3835,20 +3921,20 @@ function renderSettings() {
     <div class="card">
       <div class="card-header">
         <div class="card-title"><span class="dot"></span>系统通知</div>
-        <div class="card-actions"><button class="btn btn-ghost btn-sm" onclick="window._sendTestNotice()">发送测试通知</button></div>
+        <div class="card-actions"><button class="btn btn-ghost btn-sm" data-tsg-click="sendTestNotice">发送测试通知</button></div>
       </div>
       <div class="flex items-center justify-between mb-4">
         <div>
           <div class="text-sm" style="font-weight:600">WAF 拦截 / 请求失败 / 网关掉线</div>
           <div class="text-xs notify-state muted" id="notify-state">正在检测本机通知权限…</div>
         </div>
-        <label class="switch"><input type="checkbox" id="notify-toggle" onchange="window._toggleNotify(this)"><span class="switch-slider"></span></label>
+        <label class="switch"><input type="checkbox" id="notify-toggle" data-tsg-change="toggleNotify"><span class="switch-slider"></span></label>
       </div>
       <p class="text-xs text-muted" style="margin:0">走系统自带的通知通道：桌面浏览器和桌面客户端都进系统通知中心，手机浏览器用同一条 API（需 HTTPS 或本机访问才会授权）。页面切到后台也照发。</p>
     </div>
     <div class="card">
       <div class="card-header"><div class="card-title"><span class="dot"></span>模型供应商密钥</div>
-        <button class="btn btn-ghost btn-sm" onclick="initSettings()">刷新</button></div>
+        <button class="btn btn-ghost btn-sm" data-tsg-click="initSettings">刷新</button></div>
       <p class="text-xs text-muted" style="margin-bottom:var(--s-4)">这里的密钥只写入本机 config.json，不会回显明文；也可以继续用同名环境变量。保存后模型页状态会变为可用。</p>
       <div id="provider-list" class="text-muted">正在读取供应商…</div>
     </div>
@@ -4003,7 +4089,7 @@ async function initSettings() {
           <div class="text-xs text-muted" style="margin:6px 0">${escHtml(pr.baseURL || '')} ${pr.keyEnv ? '· 环境变量 ' + escHtml(pr.keyEnv) : ''}</div>
           <div class="flex gap-2" style="margin-top:6px">
             <input class="input" type="password" id="provider-key-${escHtml(pr.id)}" placeholder="${pr.keySet ? '已配置，输入新密钥可覆盖' : '粘贴 ' + escHtml(pr.name) + ' API Key'}" style="flex:1">
-            <button class="btn btn-primary btn-sm" onclick="window._saveProviderKey('${escHtml(pr.id)}')">保存</button>
+            <button class="btn btn-primary btn-sm" data-tsg-click="saveProviderKey" data-tsg-arg="${escHtml(pr.id)}">保存</button>
           </div>
         </div>`;
     }).join('');
@@ -4055,7 +4141,7 @@ function renderAbout() {
 
 // ===================== v5.4 Hub Pages =====================
 function hubCard(id, icon, title, desc, meta, planned) {
-  return `<div class="hub-card" ${planned ? '' : `onclick="window._nav('${id}')"`} style="${planned ? 'opacity:.62;cursor:default' : ''}">
+  return `<div class="hub-card" ${planned ? '' : `data-tsg-click="nav" data-tsg-arg="${escHtml(id)}"`} style="${planned ? 'opacity:.62;cursor:default' : ''}">
     <div class="flex items-center gap-2" style="margin-bottom:8px"><span class="nav-icon">${ICONS[icon] || ''}</span><h3>${title}</h3></div>
     <p>${desc}</p><div class="hub-meta">${meta || ''}</div>
   </div>`;
@@ -4126,7 +4212,7 @@ function permTierBodyHtml(pt, scopes) {
     '：本会被拦 <b>' + (pt.wouldBlock || 0) + '</b> 次，已拦 <b>' + (pt.denied || 0) + '</b> 次。' +
     ((pt.recent && pt.recent.length) ? '最近：' + escHtml(pt.recent.join('、')) + '。' : '') + '</p>';
   h += '<p class="text-sm text-muted">「管」档口径：' +
-    '<select onchange="window._permL3(this.value)" style="margin-left:6px;min-width:190px">' +
+    '<select data-tsg-change="permL3" style="margin-left:6px;min-width:190px">' +
     '<option value="deny"' + (pt.l3 === 'deny' ? ' selected' : '') + '>直接拒绝（推荐）</option>' +
     '<option value="confirm"' + (pt.l3 === 'confirm' ? ' selected' : '') + '>每次确认后放行</option>' +
     '</select><span id="perm-saved" class="text-xs" style="margin-left:8px;opacity:0;transition:opacity .2s"></span></p>';
@@ -4249,10 +4335,10 @@ async function runMeshSchedule() {
 function renderSecurityHub() {
   return `
     <div class="tabs" id="sec-hub-tabs">
-      <button class="tab active" onclick="switchSecurityTab('overview', this)">安全中心</button>
-      <button class="tab" onclick="switchSecurityTab('risk', this)">防护决策</button>
-      <button class="tab" onclick="switchSecurityTab('waf', this)">WAF 日志</button>
-      <button class="tab" onclick="switchSecurityTab('status', this)">安全总览</button>
+      <button class="tab active" data-tsg-click="switchSecurityTab" data-tsg-arg="overview">安全中心</button>
+      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="risk">防护决策</button>
+      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="waf">WAF 日志</button>
+      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="status">安全总览</button>
     </div>
     <div id="sec-hub-body">${renderSec360()}</div>`;
 }
@@ -4285,7 +4371,7 @@ function renderPersona() {
   return `
     <div class="card">
       <div class="card-header"><div class="card-title"><span class="dot"></span>当前职业</div>
-        <button class="btn btn-ghost btn-sm" onclick="initPersona()">刷新</button></div>
+        <button class="btn btn-ghost btn-sm" data-tsg-click="initPersona">刷新</button></div>
       <div id="persona-hero" class="text-muted">正在读取职业配置…</div>
     </div>
     <div id="persona-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:var(--s-4);margin:var(--s-4) 0"></div>
@@ -4344,7 +4430,7 @@ async function initPersona() {
           <div class="text-xs text-muted">偏好模型：${pref}</div>
           <div class="flex gap-1" style="flex-wrap:wrap;margin:6px 0">${caps}</div>
           <div class="text-xs text-muted">并发 ${escHtml(String(p.maxConcurrent || '—'))} · 上下文 ≥ ${escHtml(String(p.contextWindowMin || '—'))}</div>
-          <button class="btn ${active ? 'btn-ghost' : 'btn-primary'} btn-sm" style="margin-top:var(--s-3);width:100%" onclick="window._selectPersona('${escHtml(p.id)}')" ${active ? 'disabled' : ''}>${active ? '正在使用' : '切换到此职业'}</button>
+          <button class="btn ${active ? 'btn-ghost' : 'btn-primary'} btn-sm" style="margin-top:var(--s-3);width:100%" data-tsg-click="selectPersona" data-tsg-arg="${escHtml(p.id)}" ${active ? 'disabled' : ''}>${active ? '正在使用' : '切换到此职业'}</button>
         </div>`;
     }).join('');
     const rs = ch.resource || {};
@@ -4405,8 +4491,8 @@ function renderAudit() {
     '<div class="grid grid-3" id="audit-metrics" style="margin-bottom:14px">' +
     '<div class="card"><div class="skeleton" style="height:52px"></div></div>'.repeat(3) + '</div>' +
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>链状态</div>' +
-    '<div class="card-actions"><button class="btn btn-ghost btn-sm" onclick="window._auditDeep()">深校验</button>' +
-    '<button class="btn btn-ghost btn-sm" onclick="window._auditExport()">导出 ndjson</button></div></div>' +
+    '<div class="card-actions"><button class="btn btn-ghost btn-sm" data-tsg-click="auditDeep">深校验</button>' +
+    '<button class="btn btn-ghost btn-sm" data-tsg-click="auditExport">导出 ndjson</button></div></div>' +
     '<div id="audit-chain"><div class="skeleton" style="height:14px;width:70%;margin:8px 0"></div></div></div>' +
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>分组摘要</div>' +
     '<span class="text-xs text-muted" id="audit-group-tag">—</span></div><div id="audit-groups"></div></div>' +
@@ -4633,7 +4719,7 @@ function cmdkRender() {
     '<button type="button" class="cmdk-row" role="option" id="cmdk-opt-' + i + '"' +
     ' data-index="' + i + '" aria-selected="' + (i === cmdk.index) + '"' +
     ' style="animation-delay:' + Math.min(i * 18, 140) + 'ms"' +
-    ' onclick="cmdkRun(' + i + ')" onmouseenter="cmdkHover(' + i + ')">' +
+    ' data-tsg-click="cmdkRun" data-tsg-idx="' + i + '" data-tsg-move="cmdkHover" data-tsg-idx="' + i + '">' +
       '<span class="cmdk-ico">' + it.icon + '</span>' +
       '<span class="cmdk-txt">' + it.label + '<small>' + it.hint + '</small></span>' +
       '<span class="cmdk-enter">↵</span>' +
@@ -4780,7 +4866,9 @@ window.addEventListener('scroll', function() {
 // ===================== Utility Functions =====================
 function escHtml(s) {
   if (!s) return '';
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  // 五个字符全转：漏掉单引号时，值一旦落进 HTML 属性里的 JS 字符串就能闭合逃逸
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
 
 function formatDuration(ms) {
@@ -5078,7 +5166,7 @@ function promptApiKey() {
 }
 
 
-// ===================== v5.5.66 防护体系：五层 =====================
+// ===================== v5.5.67 防护体系：五层 =====================
 // 后端 /api/admin/defense/ladder 是唯一数据源：五层 × 33 个控制点的实时状态。
 // 这个页面只做两件事：把"哪层薄"一眼看出来、把"哪件关了"点名并给修复入口。
 // 刻意不做开关：改判定要走策略页/设置页，面板不提供"一键全开"——
@@ -5190,7 +5278,7 @@ function renderOpsApiPage() {
       '<span class="text-xs text-muted">' + e.layer + ' · GET</span></div>' +
       '<p class="text-xs text-muted" style="margin:2px 0 8px">' + escHtml(e.hint) + '</p>' +
       '<div class="text-xs text-muted" style="margin-bottom:8px;font-family:var(--font-mono,monospace)">' + escHtml(e.path) + '</div>' +
-      '<div class="card-actions" style="margin-bottom:8px"><button class="btn btn-ghost btn-sm" onclick="window._opsLoad(\'' + e.key + '\')">刷新</button></div>' +
+      '<div class="card-actions" style="margin-bottom:8px"><button class="btn btn-ghost btn-sm" data-tsg-click="opsLoad" data-tsg-arg="' + escHtml(e.key) + '">刷新</button></div>' +
       '<div id="ops-body-' + e.key + '"><div class="text-xs text-muted">尚未读取</div></div></div>';
   }).join('');
   var writeCards = OPS_WRITE.map(function(e) {
@@ -5200,7 +5288,7 @@ function renderOpsApiPage() {
       '<p class="text-xs text-muted" style="margin:2px 0 8px">' + escHtml(e.hint) + '</p>' +
       '<div class="text-xs text-muted" style="margin-bottom:8px;font-family:var(--font-mono,monospace)">' + escHtml(e.path) + '</div>' +
       '<textarea id="ops-in-' + e.key + '" rows="2" style="width:100%;font-family:var(--font-mono,monospace);font-size:12px;padding:8px;border-radius:8px;border:1px solid var(--c-border);background:var(--c-bg-2);color:inherit">' + escHtml(e.body) + '</textarea>' +
-      '<div class="card-actions" style="margin-top:8px"><button class="btn btn-primary btn-sm" onclick="window._opsWrite(\'' + e.key + '\')">执行（会二次确认）</button></div>' +
+      '<div class="card-actions" style="margin-top:8px"><button class="btn btn-primary btn-sm" data-tsg-click="opsWrite" data-tsg-arg="' + escHtml(e.key) + '">执行（会二次确认）</button></div>' +
       '<div id="ops-out-' + e.key + '" style="margin-top:8px"></div></div>';
   }).join('');
   return pageHeadCard('运维出口', '有接口、原来没界面的能力',
@@ -5464,7 +5552,7 @@ async function fillDefenseStrip() {
       '<span class="text-xs text-muted" style="margin-left:auto">' +
         (gapN ? '缺口 ' + gapN + ' 条' + (weak ? ' · 最弱 ' + escHtml(weak.id + ' ' + weak.name) : '') : '没有该开却关的项') +
       '</span>' +
-      '<button class="btn btn-ghost btn-sm" onclick="window._nav(\'defense\')">查看五层</button>' +
+      '<button class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="defense">查看五层</button>' +
     '</div>';
   } catch (e) {
     box.innerHTML = '';
@@ -5697,10 +5785,10 @@ async function initMCP() {
       : (x.enabled ? '<span class="tag tag-blue">已启用</span>'
       : (x.installed ? '<span class="tag tag-yellow">已下载</span>' : '<span class="tag">未安装</span>'));
     const acts = [];
-    if (!x.installed) acts.push('<button class="btn btn-primary btn-sm" onclick="window._mcpAct(\'' + escHtml(x.name) + '\',\'download\')">下载</button>');
+    if (!x.installed) acts.push('<button class="btn btn-primary btn-sm" data-tsg-click="mcpAct" data-tsg-arg="' + escHtml(x.name) + '" data-tsg-arg2="download">下载</button>');
     else {
-      acts.push('<button class="btn btn-ghost btn-sm" onclick="window._mcpAct(\'' + escHtml(x.name) + '\',\'' + (x.enabled ? 'disable' : 'enable') + '\')">' + (x.enabled ? '停用' : '启用') + '</button>');
-      acts.push('<button class="btn btn-ghost btn-sm" onclick="window._mcpAct(\'' + escHtml(x.name) + '\',\'update\')">检查更新</button>');
+      acts.push('<button class="btn btn-ghost btn-sm" data-tsg-click="mcpAct" data-tsg-arg="' + escHtml(x.name) + '" data-tsg-arg2="' + (x.enabled ? 'disable' : 'enable') + '">' + (x.enabled ? '停用' : '启用') + '</button>');
+      acts.push('<button class="btn btn-ghost btn-sm" data-tsg-click="mcpAct" data-tsg-arg="' + escHtml(x.name) + '" data-tsg-arg2="update">检查更新</button>');
     }
     return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--c-border)">' +
       '<div style="min-width:0"><div style="display:flex;gap:8px;align-items:center"><span class="text-sm" style="font-weight:600">' +
@@ -5734,7 +5822,7 @@ function renderSearchPage() {
     '这里走的是给模型用的同一条搜索链路（Bing RSS 兜底 / Serper 可选）。没有配 Serper 时用 RSS，结果一样能看。') +
     '<div class="card" style="margin-bottom:14px">' +
     '<div style="display:flex;gap:8px"><input id="search-q" class="input" placeholder="输入关键词，例如 TSG 权限分档" style="flex:1">' +
-    '<button class="btn btn-primary" onclick="window._doSearch()">搜索</button></div>' +
+    '<button class="btn btn-primary" data-tsg-click="doSearch">搜索</button></div>' +
     '<p class="text-xs text-muted" style="margin-top:8px" id="search-meta">结果来自网关的 webSearch，不经过模型。</p></div>' +
     '<div class="card"><div id="search-results">' + emptyRow('🔎', '还没有搜索', '输入关键词后点搜索') + '</div></div>';
 }
@@ -5774,7 +5862,7 @@ function renderGovernancePage() {
     'v3.2.4 时这四个是独立页面，v5.0 视觉重构后并成一处。数据仍各自走真实接口。') +
     '<div class="card" style="margin-bottom:14px"><div style="display:flex;gap:8px;flex-wrap:wrap" id="gov-tabs">' +
     GOV_TABS.map(function(t) {
-      return '<button class="btn ' + (t.id === govTab ? 'btn-primary' : 'btn-ghost') + ' btn-sm" onclick="window._govTab(\'' + t.id + '\')">' + t.label + '</button>';
+      return '<button class="btn ' + (t.id === govTab ? 'btn-primary' : 'btn-ghost') + ' btn-sm" data-tsg-click="govTab" data-tsg-arg="' + escHtml(t.id) + '">' + t.label + '</button>';
     }).join('') + '</div></div>' +
     '<div class="card"><div id="gov-body"><div class="skeleton" style="height:14px;width:60%;margin:10px 0"></div></div></div>';
 }
@@ -5782,7 +5870,7 @@ async function govRender() {
   const box = document.getElementById('gov-body');
   if (!box) return;
   document.getElementById('gov-tabs').innerHTML = GOV_TABS.map(function(t) {
-    return '<button class="btn ' + (t.id === govTab ? 'btn-primary' : 'btn-ghost') + ' btn-sm" onclick="window._govTab(\'' + t.id + '\')">' + t.label + '</button>';
+    return '<button class="btn ' + (t.id === govTab ? 'btn-primary' : 'btn-ghost') + ' btn-sm" data-tsg-click="govTab" data-tsg-arg="' + escHtml(t.id) + '">' + t.label + '</button>';
   }).join('');
   box.innerHTML = '<div class="skeleton" style="height:14px;width:60%;margin:10px 0"></div>';
   try {
@@ -5831,7 +5919,7 @@ function govTabSwitch(id) {
 window._govTab = govTabSwitch;
 
 
-// ---------------- 知识库（v5.5.66：一套存储 + 一个索引） ----------------
+// ---------------- 知识库（v5.5.67：一套存储 + 一个索引） ----------------
 // 合并前这里并列"内置常识"和"索引库"两块，同一件事给两套事实：
 // 内置的搜不到、索引的重启就没。现在只有一套条目，内置的标 builtin 且只读，
 // 检索走同一个索引（索引可由存储重建，见 /api/kb/reindex）。
@@ -5843,11 +5931,11 @@ function renderKB() {
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>检索</div>' +
     '<span class="text-xs text-muted" id="kb-q-tag">—</span></div>' +
     '<div style="display:flex;gap:8px"><input class="input" id="kb-q" placeholder="例如 ReDoS / 审计保留" style="flex:1">' +
-    '<button class="btn btn-primary" onclick="window._kbQuery()">检索</button></div>' +
+    '<button class="btn btn-primary" data-tsg-click="kbQuery">检索</button></div>' +
     '<div id="kb-qres" style="margin-top:10px"></div></div>' +
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>知识条目</div>' +
     '<span class="text-xs text-muted" id="kb-idx-tag">读取中…</span></div><div id="kb-idx-list"></div>' +
-    '<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" onclick="window._kbReindex()">从存储重建索引</button></div></div>' +
+    '<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-tsg-click="kbReindex">从存储重建索引</button></div></div>' +
     '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>新增条目</div>' +
     '<span class="text-xs text-muted">POST /api/kb/ingest</span></div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
@@ -5855,7 +5943,7 @@ function renderKB() {
     '<input class="input" id="kb-cat" placeholder="分类（如 policy）" style="width:180px"></div>' +
     '<textarea class="input" id="kb-content" rows="4" placeholder="正文" style="width:100%;resize:vertical"></textarea>' +
     '<div style="display:flex;gap:8px;margin-top:8px"><input class="input" id="kb-tags" placeholder="标签，逗号分隔" style="flex:1">' +
-    '<button class="btn btn-primary" onclick="window._kbIngest()">入库</button></div>' +
+    '<button class="btn btn-primary" data-tsg-click="kbIngest">入库</button></div>' +
     '<p class="text-xs text-muted" id="kb-ingest-msg" style="margin-top:8px"></p></div>';
 }
 async function initKB() {
@@ -5874,7 +5962,7 @@ async function initKB() {
   idxTag.textContent = idx.length + ' 条';
   document.getElementById('kb-idx-list').innerHTML = idx.length ? idx.map(function(d) {
     const badge = d.builtin ? ' <span class="tag tag-blue" style="margin-left:6px">内置·只读</span>' : '';
-    const del = d.builtin ? '' : '<button class="btn btn-ghost btn-sm" onclick="window._kbDel(\'' + escHtml(d.id) + '\')">删除</button>';
+    const del = d.builtin ? '' : '<button class="btn btn-ghost btn-sm" data-tsg-click="kbDel" data-tsg-arg="' + escHtml(d.id) + '">删除</button>';
     return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--c-border)">' +
       '<div style="min-width:0"><div class="text-sm" style="font-weight:600">' + escHtml(d.title || d.id) + badge +
       ' <span class="tag" style="margin-left:6px">' + escHtml(d.category || '') + '</span>' +
@@ -5952,9 +6040,9 @@ async function initUpdateCard() {
       ? '<p class="text-sm">可以升到 <b>' + escHtml(chk.latest) + '</b>（' + escHtml(chk.assetName || '') + '）。升级会校验签名与校验和，失败可回滚。</p>'
       : '<p class="text-xs text-muted">' + (chk ? '远端没有更高版本。' : '这次没连上远端。') + '</p>') +
     '<div style="display:flex;gap:8px;margin-top:10px">' +
-    '<button class="btn btn-ghost btn-sm" onclick="window._updateAct(\'check\')">再检查一次</button>' +
-    '<button class="btn btn-primary btn-sm"' + ((chk && chk.hasUpdate) ? '' : ' disabled') + ' onclick="window._updateAct(\'apply\')">应用更新</button>' +
-    '<button class="btn btn-ghost btn-sm"' + ((st.installed && st.active_version) ? '' : ' disabled') + ' onclick="window._updateAct(\'rollback\')">回滚到上一版</button></div>' +
+    '<button class="btn btn-ghost btn-sm" data-tsg-click="updateAct" data-tsg-arg="check">再检查一次</button>' +
+    '<button class="btn btn-primary btn-sm"' + ((chk && chk.hasUpdate) ? '' : ' disabled') + ' data-tsg-click="updateAct" data-tsg-arg="apply">应用更新</button>' +
+    '<button class="btn btn-ghost btn-sm"' + ((st.installed && st.active_version) ? '' : ' disabled') + ' data-tsg-click="updateAct" data-tsg-arg="rollback">回滚到上一版</button></div>' +
     '<p class="text-xs text-muted" id="update-msg" style="margin-top:8px">安装目录 ' + escHtml(st.install_root || '') + '</p>';
 }
 async function updateAct(kind) {
@@ -5993,7 +6081,7 @@ async function initHardwareCard() {
       return '<p class="text-xs" style="margin-top:8px">• <b>' + escHtml(a.area || '') + '</b>：' + escHtml(a.recommendation || '') + '</p>';
     }).join('') : '') +
     '<div style="display:flex;gap:8px;margin-top:10px">' +
-    '<button class="btn btn-ghost btn-sm" onclick="window._hwScan()">重新扫描设备</button></div>' +
+    '<button class="btn btn-ghost btn-sm" data-tsg-click="hwScan">重新扫描设备</button></div>' +
     '<p class="text-xs text-muted" id="hw-msg" style="margin-top:8px">' + escHtml(d.timestamp || '') + '</p>';
 }
 async function hwScan() {
@@ -6017,7 +6105,7 @@ async function initAgents() {
   const list = (d && d.agents) || [];
   if (!list.length) { box.innerHTML = emptyRow('🤖', '没有读到智能体清单', '确认 /api/agents 可访问'); return; }
   box.innerHTML = '<div class="grid grid-3">' + list.map(function(a) {
-    return '<div class="card" style="margin:0;cursor:pointer" onclick="window._nav(\'chat\')">' +
+    return '<div class="card" style="margin:0;cursor:pointer" data-tsg-click="nav" data-tsg-arg="chat">' +
       '<div class="card-header"><div class="card-title"><span class="dot"></span>' + escHtml(a.icon || '🤖') + ' ' + escHtml(a.name || a.id) + '</div>' +
       (a.builtIn ? '<span class="tag tag-blue">内置</span>' : '') + '</div>' +
       '<p class="text-sm text-muted">' + escHtml(a.description || '') + '</p></div>';
@@ -6049,19 +6137,19 @@ function onboardShow() {
     '<input class="input" id="onb-key" type="password" placeholder="例如 36 位以上的随机串" style="width:100%">' +
     '<p class="text-xs" id="onb-e1" style="color:var(--c-accent-red);margin-top:6px"></p>' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">' +
-    '<button class="btn btn-ghost btn-sm" onclick="window._onbSkip()">先跳过</button>' +
-    '<button class="btn btn-primary" onclick="window._onbSaveKey()">保存并继续 →</button></div></div>' +
+    '<button class="btn btn-ghost btn-sm" data-tsg-click="onbSkip">先跳过</button>' +
+    '<button class="btn btn-primary" data-tsg-click="onbSaveKey">保存并继续 →</button></div></div>' +
     '<div id="onb-s2" style="display:none"><div class="text-sm" style="font-weight:600;margin-bottom:6px">一键开启 Demo</div>' +
     '<p class="text-xs text-muted" style="margin-bottom:8px">自动把常用能力打开：对话、云端模型、网页搜索、WAF、监控看板。样样都能一键关掉。</p>' +
     '<p class="text-xs" id="onb-e2" style="color:var(--c-accent-red);margin-bottom:6px"></p>' +
     '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
-    '<button class="btn btn-ghost btn-sm" onclick="window._onbBack(1)">← 返回</button>' +
-    '<button class="btn btn-primary" onclick="window._onbStartDemo()">一键开启 🚀</button></div></div>' +
+    '<button class="btn btn-ghost btn-sm" data-tsg-click="onbBack" data-tsg-arg="1">← 返回</button>' +
+    '<button class="btn btn-primary" data-tsg-click="onbStartDemo">一键开启 🚀</button></div></div>' +
     '<div id="onb-s3" style="display:none"><div class="text-sm" style="font-weight:600;margin-bottom:6px">好了</div>' +
     '<p class="text-xs text-muted" style="margin-bottom:8px">密钥已保存，Demo 已开。总览页会先把真实体检结果摆出来，红黄都带一句话怎么修。</p>' +
     '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
-    '<button class="btn btn-ghost btn-sm" onclick="window._onbBack(2)">← 返回</button>' +
-    '<button class="btn btn-primary" onclick="window._onbFinish()">进入控制台 →</button></div></div>' +
+    '<button class="btn btn-ghost btn-sm" data-tsg-click="onbBack" data-tsg-arg="2">← 返回</button>' +
+    '<button class="btn btn-primary" data-tsg-click="onbFinish">进入控制台 →</button></div></div>' +
     '</div>';
   document.body.appendChild(wrap);
   onbStep = 1;

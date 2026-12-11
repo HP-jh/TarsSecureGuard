@@ -67,6 +67,19 @@ else
   bad "check-api-docs 自测失败（门禁本身不可信）"; cat /tmp/tsg_apidoc_self.log
 fi
 
+# 3.8) 前端事件不许回到内联写法（v5.5.67）：内联事件意味着数据被拼进属性里的 JS 字符串，
+#      HTML 转义只挡第一层，单引号能闭合逃逸（"有 escHtml 却仍能注入"的根因）。
+#      门禁自己先自测，再校验真实页面：零内联事件、动作名有实现、动态实参过 escHtml。
+if python3 scripts/check-html-events.py --self-test >/tmp/tsg_html_self.log 2>&1; then
+  if python3 scripts/check-html-events.py >/tmp/tsg_html.log 2>&1; then
+    ok "$(grep -o '前端事件门禁：.*' /tmp/tsg_html.log | head -1)"
+  else
+    bad "前端事件门禁失败"; head -8 /tmp/tsg_html.log
+  fi
+else
+  bad "check-html-events 自测失败（门禁本身不可信）"; cat /tmp/tsg_html_self.log
+fi
+
 # 4) 全量测试
 if "$GO" test -count=1 ./... >/tmp/tsg_test.log 2>&1; then
   ok "go test ./...（含 pkg/ 子包）"

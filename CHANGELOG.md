@@ -8,6 +8,56 @@
 
 ## [Unreleased]
 
+## [v5.5.67] - 2026-12-11
+
+这一版拆的是前端那条"有转义函数、但仍然能注入"的结构债：`escHtml` 一直在，可它只保护
+HTML 层；事件全写成内联属性后，参数又落进属性里的 **JS 字符串字面量**，只要值里带一个
+单引号就能闭合字符串、逃出属性。两层转义，只做了一层。
+
+### Changed
+- **79 处内联事件改为事件委派**：`onclick="fn('…')"` / `onchange="fn(this.value)"`
+  全部改成 `data-tsg-click` / `data-tsg-change` / `data-tsg-move` 加
+  `data-tsg-arg(N)`、`data-tsg-idx`，由页内唯一一层委派按事件类型分派到
+  `TSG_ACTIONS`。改动覆盖静态 markup（14 处）与模板字符串（65 处），含
+  拼接实参（`_mcpAct`、`_govTab`、`_kbDel`、`opsLoad/opsWrite`）与嵌套模板（Hub 卡片的 `_nav`）。
+- **动作名与实现一一对应**：`nav`、`switchSecurityTab`、`togglePwdVisibility` 等 55 个动作
+  集中在一张表里，handler 收到的元素就是被点的元素（`el`），比原来追加的 `this` 更准——
+  点中按钮里的 `<span>` 也能命中同一动作。
+- **动态实参一律过 `escHtml`**：拼接进属性的值（条目 id、MCP 名称、运维键名等）统一包裹；
+  数字索引与"两个字面量二选一"的三元表达式除外。
+- `mouseenter` 改用 `mouseover` + `relatedTarget` 判重（命令面板的悬停高亮），
+  语义与原来一致：只在真正进入元素时触发一次。
+
+### Fixed
+- `escHtml` 补齐单引号：`& < > " '` 五字符全转。此前漏 `'`，凡是把值拼进属性里 JS 字符串的
+  位置（v5.5.67 之前有 79 处）都能被一个单引号闭合逃逸。转义函数本身从"够用"变成"该转的都转"。
+
+### Added
+- `scripts/check-html-events.py`：五条规则，任何一条不满足就失败。
+  1. **零内联事件**：源码里不许再出现 `on<事件>="`（这个形状只可能是内联属性，无误报空间）；
+  2. `escHtml` 必须转全五个字符（漏一个就红）；
+  3. 动作名与实现**双向**对应：`data-tsg-*` 用了没实现的（点了没反应）红，
+     实现了没人用的（改名后的死代码）也红；
+  4. 拼进 `data-tsg-arg(N)` 的表达式必须过 `escHtml`（数字索引、字面量三元除外）；
+  5. `innerHTML` 计数钉天花板（当前 107，只减不增），防止收口之后又悄悄涨回去。
+  `--self-test` 用 6 个反例 + 1 个正例先证明门禁抓得住问题。
+- `check.sh` 3.8 步接入上述门禁（先自测再校验），与 3.7 的接口文档门禁同一套路。
+- `docs/INDEX.md` 新增一行权威口径：`frontend/index.html` 的事件写法与实参转义由该门禁守。
+
+### 实测（真机，非推断）
+- 起真实二进制（内嵌前端）后用无头 Chromium 跑：`document.querySelectorAll('[onclick],[onchange]')`
+  = **0**；10 个一级导航逐个点击，标题与内容全部切换；安全与审计页 4 个 tab 点击后
+  `active` 全部落到目标 tab；设置页 👁 切换 `password ↔ text` 往返正常；主题按钮
+  `null → light`；语言下拉 `tsg_lang=en`；命令面板打开 33 行、悬停第 3 行
+  `aria-selected` 正确、点背板关闭；治理页 tab 的**拼接实参**点击后 `btn-primary` 正确迁移
+  （`overview → memory`）；控制台零 `pageerror`、零 `tsg:` 告警。
+- 未实测且如实说明：职业切换（`selectPersona`）与知识库删除（`kbDel`）的按钮在当前环境
+  没有渲染出来——职业页的三条管理接口有一条返回 429，页面停在"正在读取职业配置…"；
+  知识库只有 23 条内置只读条目，按设计不出删除按钮。这两处的动作名对应关系由静态门禁覆盖，
+  没有做点击实测。
+- 顺带记录一个**未修**的健壮性缺口（已写进 `docs/INDEX.md`）：`initPersona` 的
+  `Promise.all` 无 catch 复位，任一管理接口失败（如 429 限流）页面就永久停在加载态。
+
 ## [v5.5.66] - 2026-12-11
 
 这一版拆的是"同一条请求被三套逻辑各判一次"的结构债：`requireRole` 的静态角色白名单、
