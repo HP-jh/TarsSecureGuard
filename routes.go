@@ -106,11 +106,11 @@ func registerSecurityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/security/mcp/servers", handleSecurity360MCPServers)
 	mux.HandleFunc("/api/admin/security/mcp/validate", handleSecurity360MCPValidate)
 	// R2 工具定义钉扎管理面（只读查询 + 管理员显式批准）
-	mux.HandleFunc("/api/admin/mcp/pins", requireRole(handleMCPPinsStatus, "admin", "global_admin"))
-	mux.HandleFunc("/api/admin/mcp/pins/approve", requireRole(handleMCPPinsApprove, "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/mcp/pins", guardRoles("/api/admin/mcp/pins", handleMCPPinsStatus, "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/mcp/pins/approve", guardRoles("/api/admin/mcp/pins/approve", handleMCPPinsApprove, "admin", "global_admin"))
 	// v4.34.0 CSP 策略管理端点
 	// v5.5：安全分档（GET 看矩阵 / POST 调档），管理员专用，变更进审计
-	mux.HandleFunc("/api/admin/security/profile", requireRole(handleSecProfile, "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/security/profile", guardRoles("/api/admin/security/profile", handleSecProfile, "admin", "global_admin"))
 	mux.HandleFunc("/api/admin/security/csp", handleAdminCSPStatus)
 	mux.HandleFunc("/api/admin/security/csp/update", handleAdminCSPUpdate)
 	mux.HandleFunc("/api/admin/security/csp/reports", handleAdminCSPReports)
@@ -119,8 +119,8 @@ func registerSecurityRoutes(mux *http.ServeMux) {
 	// （v4.3.1 只接了 chat 链路入站/出站，管理面一直是缺口）
 	mux.HandleFunc("/api/admin/tripwire/status", handleTripwireStatus)
 	mux.HandleFunc("/api/admin/tripwire/scan", handleTripwireScan)
-	// v5.5.65：数值配置"0 = 默认"的生效值查询。脚本与面板问网关，不猜配置文件。
-	mux.HandleFunc("/api/admin/limits/effective", requireRole(handleEffectiveLimits, "admin", "global_admin"))
+	// v5.5.66：数值配置"0 = 默认"的生效值查询。脚本与面板问网关，不猜配置文件。
+	mux.HandleFunc("/api/admin/limits/effective", guardRoles("/api/admin/limits/effective", handleEffectiveLimits, "admin", "global_admin"))
 }
 
 // registerAdminOpsRoutes：日志 / 配置 / 模块 / 硬件 / sidecar / IP 信誉等运维面
@@ -139,7 +139,7 @@ func registerAdminOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/router/status", handleRouterStatus)   // v3.0.0 C 线：路由决策透明化
 	mux.HandleFunc("/api/admin/scoreboard", handleScoreBoard)        // v3.0.0 C 线：模型评分榜
 	mux.HandleFunc("/api/admin/guard/status", handleGuardStatus)     // v3.0.0 A 线：资源守护器面板数据
-	mux.HandleFunc("/api/admin/defense/ladder", handleDefenseLadder) // v5.5.65：防护五层面板（只读）
+	mux.HandleFunc("/api/admin/defense/ladder", handleDefenseLadder) // v5.5.66：防护五层面板（只读）
 	mux.HandleFunc("/api/admin/semantic/status", handleSemanticStatus)
 	mux.HandleFunc("/api/admin/v32/auto-discovery/scan", moduleRoute("autoDiscovery", handleDiscoveryScan))
 	mux.HandleFunc("/api/admin/v32/auto-discovery/results", moduleRoute("autoDiscovery", handleDiscoveryResults))
@@ -166,7 +166,7 @@ func registerKnowledgeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/kb/list", handleKBList)
 	mux.HandleFunc("/api/kb/get", handleKBGet)
 	mux.HandleFunc("/api/kb/setkey", handleKBSetKey)
-	// v5.5.65：合并双知识库。写入/查询/列举/删除/统计全部走"v1 存储 + pkg/kb 索引"，
+	// v5.5.66：合并双知识库。写入/查询/列举/删除/统计全部走"v1 存储 + pkg/kb 索引"，
 	// 不再有"只进内存、重启即丢"的旁路；旧 pkg/kb 处理器保留在包里但不再挂路由。
 	mux.HandleFunc("/api/kb/ingest", handleKBUnifiedIngest)
 	mux.HandleFunc("/api/kb/query", handleKBUnifiedQuery)
@@ -271,14 +271,14 @@ func registerGovernanceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/v38/model-recommend", moduleRoute("persona", handleV38ModelRecommend))
 	mux.HandleFunc("/api/admin/v38/chainopt/status", moduleRoute("persona", handleV38ChainOptStatus))
 	// v5.0 智能体受限 shell：requireRole 门禁，agent/verifier 机器角色 + 管理员可代管
-	mux.HandleFunc("/api/agent/shell", requireRole(handleAgentShell, "agent", "verifier", "admin", "global_admin"))
+	mux.HandleFunc("/api/agent/shell", guardRoles("/api/agent/shell", handleAgentShell, "agent", "verifier", "admin", "global_admin"))
 	// R5 意图声明与能力令牌：先声明再执行；令牌可查、可吊销
-	mux.HandleFunc("/api/agent/intent", requireRole(handleAgentIntent, "agent", "verifier", "admin", "global_admin"))
-	mux.HandleFunc("/api/agent/plan", requireRole(handleAgentPlan, "agent", "verifier", "admin", "global_admin", "team_lead", "user"))
-	mux.HandleFunc("/api/agent/plan/run", requireRole(handleAgentPlanRun, "agent", "admin", "global_admin", "team_lead", "user"))
-	mux.HandleFunc("/api/agent/capabilities", requireRole(handleAgentCapabilities, "agent", "verifier", "admin", "global_admin"))
-	mux.HandleFunc("/api/admin/agent/tokens", requireRole(handleAgentTokens, "admin", "global_admin"))
-	mux.HandleFunc("/api/admin/agent/tokens/revoke", requireRole(handleAgentTokensRevoke, "admin", "global_admin"))
+	mux.HandleFunc("/api/agent/intent", guardRoles("/api/agent/intent", handleAgentIntent, "agent", "verifier", "admin", "global_admin"))
+	mux.HandleFunc("/api/agent/plan", guardRoles("/api/agent/plan", handleAgentPlan, "agent", "verifier", "admin", "global_admin", "team_lead", "user"))
+	mux.HandleFunc("/api/agent/plan/run", guardRoles("/api/agent/plan/run", handleAgentPlanRun, "agent", "admin", "global_admin", "team_lead", "user"))
+	mux.HandleFunc("/api/agent/capabilities", guardRoles("/api/agent/capabilities", handleAgentCapabilities, "agent", "verifier", "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/agent/tokens", guardRoles("/api/admin/agent/tokens", handleAgentTokens, "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/agent/tokens/revoke", guardRoles("/api/admin/agent/tokens/revoke", handleAgentTokensRevoke, "admin", "global_admin"))
 }
 
 // registerI18nRoutes：v4.9.0 六国语言 i18n 全栈引擎

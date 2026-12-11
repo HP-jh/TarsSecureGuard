@@ -8,6 +8,42 @@
 
 ## [Unreleased]
 
+## [v5.5.66] - 2026-12-11
+
+这一版拆的是"同一条请求被三套逻辑各判一次"的结构债：`requireRole` 的静态角色白名单、
+`rbacCheck` 的角色矩阵、`policyDecideHTTP` 的统一入口，三套结论此前靠人肉保持一致。
+
+### Changed
+- **三条授权轨合并为单一决策函数** `authzDecide`（新增 `authz_decide.go`）：
+  角色×端点类矩阵 → 路由角色下限 → 结论。`policyDecideHTTP` 与 `requireRole` 都调它，
+  不再各自实现判定；`ADMIN_SCOPE` 标注也一并搬进该函数，避免两处各记一遍。
+- **角色下限进入中间件**：新增 `guardRoles(路径, handler, 角色…)`，注册期把 11 条
+  带角色白名单的路由（`/api/admin/mcp/pins`、`/api/admin/agent/tokens`、
+  `/api/agent/shell|intent|plan|plan/run|capabilities` 等）的下限登记到 `routeRoleFloor`。
+  此前"矩阵放行、handler 才拒"的角色（如 `team_lead` 访问 `/api/admin/mcp/pins`）
+  现在在中间件就被拒，审计里会有一条 `POLICY_DECIDE … code=role_denied`，
+  而不是策略审计记 allow、handler 另记一条 ACCESS_DENIED 的两本账。
+- `requireRole` 保留为 handler 入口纵深（防有人绕开中间件直接挂 handler），
+  但它与中间件共用同一函数与同一份下限，两层不可能给出不同结论。
+
+### Added
+- `authz_single_decision_test.go`（4 条，均为属性/静态检查而非快照）：
+  1. 每条角色下限都注册在真实路由上，且出现在自动生成的 `docs/API_ROUTES.md` 里；
+  2. 对 11 条路由 × 11 个角色 × GET/POST，中间件结论与 handler 结论逐格相同；
+  3. "矩阵放行但下限不放行"的组合必须被中间件拒绝，且原因能看出是下限拦的
+     （并要求这类组合数量 > 0，避免测试空转）；
+  4. `routes.go` 里带字面路径的角色守卫必须走 `guardRoles`，静态防回退。
+
+### Fixed
+- 合并顺带消掉一处两本账：下限拒绝以前只写 `ACCESS_DENIED`（handler 层），
+  策略审计里看不到；现在统一由 `POLICY_DECIDE` 记录，可按 `code` 聚合。
+
+### 未合并（刻意）
+- 身份解析仍是两处：中间件用 `identityFromRequest`（认 OAuth 会话 `tsg_s_*`），
+  `requireRole` 仍用 `userFromRequest`（只认 API Key）。把后者换成前者会让 OAuth
+  会话角色在 agent 类路由上从 401 变为可达，属放宽默认安全姿态，按仓库约定须先在
+  真机验证（Windows 桌面壳 / Tauri 读钥 / 脚本部署）后再合，本轮只把它记进 `docs/INDEX.md`。
+
 ## [v5.5.65] - 2026-12-11
 
 ### Added

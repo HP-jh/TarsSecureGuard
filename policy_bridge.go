@@ -20,6 +20,9 @@ import (
 // httpPolicyEngine HTTP 请求的决策链：当前只有 rbac 一层真正参与。
 // 预留 quota/ratelimit 作为后续 Stage（它们目前有独立的 429 路径与审计，
 // 不强行合并，避免改变错误码语义）。
+//
+// v5.5.66：这一层不再自己实现判定，改为调用唯一决策函数 authzDecide，
+// 并把 routes.go 声明的角色下限一并纳入——这样中间件的结论与 handler 入口一致。
 func httpPolicyEngine() *policy.Engine {
 	return policy.New(
 		policy.Stage{Name: "rbac", Fn: func(in policy.Input) *policy.Decision {
@@ -27,21 +30,8 @@ func httpPolicyEngine() *policy.Engine {
 			if !ok {
 				return &policy.Decision{Verdict: policy.Deny, Code: policy.CodeRoleDenied, Reason: "缺少身份"}
 			}
-			okRole, reason := rbacCheck(id, in.Method, in.Path)
-			// v5.5.59：管理面细分只做标注，不改判定。只在"写方法"或"被拒"时记一条
-			// ADMIN_SCOPE，避免 5 秒轮询的读请求把审计刷满。
-			if sc := routeSubClassFor(in.Method, in.Path); sc.Sub != "" && (isWriteMethod(in.Method) || !okRole) {
-				verdict := "allow"
-				if !okRole {
-					verdict = "deny"
-				}
-				auditLogT("ADMIN_SCOPE", id.Tenant, "", id.Name,
-					fmt.Sprintf("sub=%s tier=%s verdict=%s %s %s", sc.Sub, sc.Tier, verdict, in.Method, in.Path))
-			}
-			if !okRole {
-				return &policy.Decision{Verdict: policy.Deny, Code: policy.CodeRoleDenied, Reason: reason}
-			}
-			return &policy.Decision{Verdict: policy.Allow, Code: policy.CodeAllow}
+			d := authzDecide(id, in.Method, in.Path, roleFloorFor(in.Path))
+			return &d
 		}},
 	)
 }

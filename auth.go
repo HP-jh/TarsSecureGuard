@@ -89,7 +89,11 @@ func extractAPIKey(r *http.Request) string {
 	return key
 }
 
-// requireRole 中间件：拒绝无所需角色的请求
+// requireRole 中间件：拒绝无所需角色的请求。
+//
+// v5.5.66：这里不再自己遍历角色，改为调用唯一决策函数 authzDecide（矩阵 + 本路由
+// 角色下限），与 gatewayMiddleware 走同一套判定。本层保留为纵深——即使将来有人绕开
+// 中间件直接挂 handler，也会被这里拦下，但两层不可能给出不同结论。
 func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		name, role, ok := userFromRequest(r)
@@ -99,15 +103,21 @@ func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {
 			i18nErrorJSONWithHint(w, r, http.StatusUnauthorized, "err.unauthorized", "err.unauthorized.hint")
 			return
 		}
-		for _, allowed := range roles {
-			if role == allowed {
-				next(w, r)
-				return
-			}
+		dec := authzDecide(Identity{Name: name, Role: role}, r.Method, r.URL.Path, roles)
+		if dec.Allowed() {
+			next(w, r)
+			return
 		}
-		auditLog("ACCESS_DENIED", name, fmt.Sprintf("路径 %s 需要角色 %v，当前 %s", r.URL.Path, roles, role))
-		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: 需要 " + strings.Join(roles, "/")})
+		auditLog("ACCESS_DENIED", name, fmt.Sprintf("路径 %s 需要角色 %v，当前 %s（%s）", r.URL.Path, roles, role, dec.Reason))
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{"error": "权限不足: " + dec.Reason})
 	}
+}
+
+// guardRoles 注册一条带角色下限的路由：把下限登记给统一决策（中间件据此提前判），
+// 再挂上 requireRole 作为 handler 入口纵深。路径只写一次，角色只写一次——两者不会漂。
+func guardRoles(path string, next http.HandlerFunc, roles ...string) http.HandlerFunc {
+	declareRoleFloor(path, roles)
+	return requireRole(next, roles...)
 }
 
 // auditLog 写入审计日志：audit-YYYY-MM-DD.log + 内存日志
