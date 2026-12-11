@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// tokenize 必须是"中文能搜到"的：这是 v5.5.71 换二元组的唯一理由。
+// tokenize 必须是"中文能搜到"的：这是 v5.5.72 换二元组的唯一理由。
 func TestTokenizeCJKBigram(t *testing.T) {
 	got := tokenize("回滚脚本保留到验证通过")
 	want := map[string]bool{"回滚": true, "滚脚": true, "本保": true, "证通": true, "通过": true}

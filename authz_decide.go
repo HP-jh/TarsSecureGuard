@@ -1,6 +1,6 @@
 package main
 
-// authz_decide.go —— v5.5.71：三条授权轨合并为一个决策函数。
+// authz_decide.go —— v5.5.72：三条授权轨合并为一个决策函数。
 //
 // 合并前，同一个 HTTP 请求会经过三套各自独立的判定：
 //  1. routes.go 里 `requireRole(next, roles...)`：handler 入口按静态角色白名单判，

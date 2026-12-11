@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 150 · 顶层 var 383 · init 6 · 行数 38734（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 148 · 顶层 var 381 · init 6 · 行数 38595（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -94,8 +94,8 @@
 | `cfg` | `runtime_globals.go` | 59 |
 | `cfgMu` | `runtime_globals.go` | 39 |
 | `version` | `runtime_globals.go` | 38 |
-| `mu` | `runtime_globals.go` | 26 |
 | `tools` | `tools.go` | 26 |
+| `mu` | `runtime_globals.go` | 25 |
 | `logs` | `runtime_globals.go` | 14 |
 | `memory` | `runtime_globals.go` | 12 |
 | `kb` | `knowledge_base.go` | 10 |
@@ -219,7 +219,6 @@
 | `ws_events.go` | 167 | 4 | 0 | 3 |
 | `boot.go` | 160 | 0 | 0 | 1 |
 | `challenge.go` | 159 | 2 | 0 | 6 |
-| `guard_rust.go` | 157 | 3 | 0 | 3 |
 | `semantic_guard_chain.go` | 149 | 1 | 0 | 2 |
 | `tripwire_bridge.go` | 149 | 0 | 0 | 6 |
 | `self_protect.go` | 140 | 4 | 0 | 8 |
@@ -260,6 +259,7 @@
 | `server.go` | 65 | 0 | 0 | 3 |
 | `sidecar_hub_unix.go` | 60 | 0 | 0 | 2 |
 | `secret_mask.go` | 59 | 0 | 1 | 7 |
+| `guard_rust.go` | 55 | 1 | 0 | 2 |
 | `rate_limit_global.go` | 54 | 0 | 0 | 2 |
 | `agent_plan_llm.go` | 50 | 0 | 0 | 3 |
 | `mcp_pin_http.go` | 49 | 0 | 0 | 2 |
@@ -275,13 +275,11 @@
 | `logging.go` | 28 | 0 | 0 | 3 |
 | `memory.go` | 28 | 0 | 0 | 2 |
 | `device_other.go` | 26 | 0 | 0 | 2 |
-| `guard_rust_unix.go` | 25 | 0 | 0 | 1 |
 | `drift_bridge.go` | 24 | 0 | 0 | 1 |
 | `kingdom_status.go` | 23 | 0 | 0 | 1 |
 | `browser.go` | 21 | 2 | 0 | 3 |
 | `secret_mask_test_helpers.go` | 18 | 0 | 0 | 0 |
 | `av_compat_other.go` | 12 | 0 | 0 | 1 |
-| `guard_rust_windows.go` | 12 | 0 | 0 | 1 |
 | `runtime_status.go` | 9 | 0 | 0 | 1 |
 | `build_profile_sensor.go` | 8 | 0 | 0 | 0 |
 | `build_profile_default.go` | 7 | 0 | 0 | 0 |

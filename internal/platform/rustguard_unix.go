@@ -1,6 +1,6 @@
 //go:build !windows
 
-package main
+package platform
 
 import (
 	"bufio"
@@ -19,6 +19,6 @@ func dialRustGuard() (*rustGuard, error) {
 	if err != nil {
 		return nil, fmt.Errorf("guardd 未就绪: %w", err)
 	}
-	_ = c.SetDeadline(time.Now().Add(rustGuardTimeout))
+	_ = c.SetDeadline(time.Now().Add(RustGuardTimeout))
 	return &rustGuard{c: c, w: bufio.NewWriter(c), r: bufio.NewReader(c), sock: sock}, nil
 }

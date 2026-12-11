@@ -8,6 +8,39 @@
 
 ## [Unreleased]
 
+## [v5.5.72] - 2026-12-11
+
+刀 2 第二刀：Rust 守卫 sidecar 的**传输侧**搬进 `internal/platform`，根包只留策略。
+这一刀原本被当成"必须先有 `internal/state`"的代表，实际做下来发现**不成立**——
+它的状态依赖只有一处"读配置决定开不开"，把这一处上移就够了。
+
+### Changed
+- **`internal/platform/rustguard*.go`**：UDS 长连接、行 JSON 协议、每次请求重设 deadline、
+  失败即重置连接，以及 `RustGuardMinBytes` / `RustGuardTimeout` 两个阈值常量。
+  搬过去的代码不认识 `cfg`、不写审计。
+- **根包 `guard_rust.go` 只回答三个只有网关知道的问题**：现在启用吗（读 `cfg`）、
+  多长值得送 sidecar、对拍不一致记哪条审计（`GUARD_RUST_DIFF` / `_UNAVAILABLE` / `_COMPARE_ACTIVE`）。
+  `rustGuardScan` / `rustGuardPII` 留薄委托，影子对拍脚本与测试沿用旧名。
+
+### 决策（写进 ADR-0012）
+不是所有"碰共享状态"的适配器都要等 `internal/state`：先问一句**这个状态是"策略"还是"机构"**。
+"要不要走 sidecar"是策略，天然属于根包；"连接怎么建、超时多重"是机构，属于适配器。
+策略上移之后，适配器就不需要认识配置——这比先造一个 state 包再往里塞指针干净得多。
+`av_compat` 不属于这一类：它自己就是个 HTTP handler 带缓存、带审计，是"核心逻辑裹 I/O 外衣"，
+要动它得先拆 handler 与扫描器，仍留到后面。
+
+### 实测
+- `go test ./...` 全绿（影子对拍测试按 `TSG_GUARD_SOCK` 条件跳过，行为不变）；
+  linux / windows / darwin 三平台编译通过。
+- `bash scripts/check.sh --attacks` **ALL PASS，15 项**。
+- 账本继续下降：**文件 150→148、顶层 var 383→381、行数 38,734→38,595**，`init()` 仍 6。
+
+### 未做（如实记录）
+- 刀 2 剩余的 `av_compat` / `circuit` / `pool` / `self_protect` 未动（要拆 handler 与扫描器，
+  或者要给根包的共享 HTTP 客户端做注入）。
+- 刀 3（核心层分块）、刀 4（HTTP 面收尾）未开始；`internal/state` 仍未创建——
+  本轮结论是它没到该出现的时候。
+
 ## [v5.5.71] - 2026-12-11
 
 根包拆包**刀 2 的第一刀**：把适配器层里两条真正的 I/O 通道搬出去——系统日志（`log/syslog` /
