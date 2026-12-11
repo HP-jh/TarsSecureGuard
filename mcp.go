@@ -161,13 +161,18 @@ func callExternalMCPOpt(serverName, method, toolName string, args map[string]int
 	if !moduleEnabledByID("mcpExternal") {
 		return nil, fmt.Errorf("外部 MCP 模块已关闭（modules.mcpExternal=false）")
 	}
+	// 锁内取一份**副本**：原来直接拿全局切片的元素地址，热重载换数组后
+	// 这个指针会长期指向旧数组，且与并发写共享同一元素。
+	cfgMu.RLock()
 	var server *ExtServer
 	for i := range cfg.MCP.ExternalServers {
 		if cfg.MCP.ExternalServers[i].Name == serverName {
-			server = &cfg.MCP.ExternalServers[i]
+			cp := cfg.MCP.ExternalServers[i]
+			server = &cp
 			break
 		}
 	}
+	cfgMu.RUnlock()
 	if server == nil {
 		return nil, fmt.Errorf("未注册的 MCP 服务器: %s（可用: %s）", serverName, externalServerNames())
 	}
@@ -272,6 +277,8 @@ func callExternalMCPOpt(serverName, method, toolName string, args map[string]int
 }
 
 func externalServerNames() string {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	var names []string
 	for _, s := range cfg.MCP.ExternalServers {
 		names = append(names, s.Name)

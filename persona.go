@@ -275,7 +275,6 @@ func applyPersona(id string) error {
 	}
 
 	cfgMu.Lock()
-	defer cfgMu.Unlock()
 
 	// 1. 应用模块开关（与现有 modules 合并，不关闭 security-core 等不可关闭项）
 	if cfg.Modules == nil {
@@ -294,7 +293,9 @@ func applyPersona(id string) error {
 		AutoMemoryWritten:  false,
 	}
 
-	// 3. 保存配置
+	// 3. 发布快照后解锁，再落盘（locktiers：TierConfig 内不做 IO）
+	publishCfgLocked()
+	cfgMu.Unlock()
 	saveConfig()
 	return nil
 }
@@ -348,8 +349,10 @@ func writePersonaMemory(p *Persona) {
 	// 标记已写入
 	cfgMu.Lock()
 	cfg.Persona.AutoMemoryWritten = true
-	saveConfig()
+	publishCfgLocked()
 	cfgMu.Unlock()
+	// locktiers：TierConfig 内不做磁盘 IO，落盘必须移到锁外
+	saveConfig()
 }
 
 // ===================== REST API =====================

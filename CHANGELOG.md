@@ -8,6 +8,42 @@
 
 ## [Unreleased]
 
+## [v5.5.79] - 2026-12-12
+
+刀 3 第五刀：热路径无锁读清零（16 → 5，剩下全是启动期），顺带修掉一个真死锁。
+
+### Changed
+- **六处热路径无锁读改为锁保护读**：`allCloudCfgs`（模型列表，5 处）、
+  `externalServerNames`、`callExternalMCPOpt`、`serperSearch`、`deriveSystemKey`（密钥派生）。
+- **`callExternalMCPOpt` 改为锁内取副本**：原来 `server = &cfg.MCP.ExternalServers[i]`
+  直接拿全局切片元素地址，然后持着它起子进程、跑满 60s 超时。热重载换数组后这个指针
+  指向旧数组，且与并发写共享同一元素；现在复制一份局部值再用。
+- **模块开关两个写入点拆锁**：`applyModuleStates` / `setModuleEnabled` 原来在 `modMu` 里
+  直接写 `cfg.Modules`（等于无锁写配置，且违反 locktiers 的 TierConfig→TierRuntime 顺序）。
+  改为先在运行态记状态、释放 `modMu`，再单独进 `cfgMu` 改配置并发布。
+- **`saveConfig` / `saveConfigChecked` 加锁**：`SchemaVersion` 写入与序列化放进 `cfgMu`，
+  磁盘写仍在锁外（TierConfig 内不做 IO）。
+- `persona.go` 两处修正：`applyPersona` 原来 `defer cfgMu.Unlock()` 包住整个函数、
+  中途调 `saveConfig`；`writePersonaMemory` 同样在锁内落盘。都改成"锁内改+发布 →
+  解锁 → 落盘"。
+
+### 出过一次真死锁（如实记录）
+- 给 `saveConfig` 加自锁之后，`go test .` 直接卡死超时。`go test -timeout 45s` 的栈显示
+  `persona.go:298` 在 `cfgMu` 写锁内调 `saveConfig`，而新 `saveConfig` 又要取同一把写锁。
+- 修复后根包测试 16s 全绿。这次没有绕过去，而是把这条规则做成了门禁。
+
+### Added
+- `scripts/check-cfg-publish.py` 新增 **lock-io 规则**：函数体内 `cfgMu.Lock()` 之后、
+  对应 `Unlock()` 之前出现 `saveConfig(`，或函数用 `defer cfgMu.Unlock()`
+  却在锁内 `saveConfig`，都判违规。反向验证过：两个探针函数分别命中两条规则。
+
+### 实测
+- 无锁读 **16 → 5**（持锁 92 → 99）。剩下 5 个全是启动期单线程：
+  `runGateway`、`discoverLocal`、`resolveInstallDataRoots`、`initModelAliases`、
+  `configureServerMTLS`——保留在台账里不洗白，基线锁死 5。
+- `go test ./...` 全绿；`check.sh --attacks` ALL PASS；账本 149 文件 / 382 var /
+  38,118 行 / init 6。
+
 ## [v5.5.78] - 2026-12-11
 
 刀 3 第四刀：给"读 cfg"立账，清掉连接层 8 个无锁读，并修正读口径。

@@ -179,11 +179,17 @@ func closeDeps(states map[string]bool) map[string]bool {
 func applyModuleStates(states map[string]bool, reason string) {
 	modMu.Lock()
 	modStates = states
-	cfg.Modules = map[string]bool{}
-	for _, m := range moduleRegistry {
-		cfg.Modules[m.ID] = states[m.ID]
-	}
 	modMu.Unlock()
+	// 锁序：TierConfig 必须先于 TierRuntime，因此不嵌套——先在运行态记状态，
+	// 再单独进配置态改 cfg（原来是在 modMu 里直接写 cfg，属于无锁写配置）。
+	next := make(map[string]bool, len(moduleRegistry))
+	for _, m := range moduleRegistry {
+		next[m.ID] = states[m.ID]
+	}
+	cfgMu.Lock()
+	cfg.Modules = next
+	publishCfgLocked()
+	cfgMu.Unlock()
 	saveConfig()
 	markConfigLoaded()
 	reconcileModuleWorkers()

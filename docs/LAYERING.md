@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 382 · init 6 · 行数 38086（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 382 · init 6 · 行数 38118（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -92,7 +92,7 @@
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
 | `cfg` | `runtime_globals.go` | 60 |
-| `cfgMu` | `runtime_globals.go` | 43 |
+| `cfgMu` | `runtime_globals.go` | 47 |
 | `version` | `runtime_globals.go` | 38 |
 | `tools` | `tools.go` | 26 |
 | `mu` | `runtime_globals.go` | 25 |
@@ -146,16 +146,16 @@
 | `model_lib.go` | 761 | 7 | 0 | 6 |
 | `security_360.go` | 749 | 5 | 0 | 9 |
 | `chat.go` | 745 | 0 | 0 | 20 |
-| `persona.go` | 730 | 1 | 0 | 10 |
+| `persona.go` | 733 | 1 | 0 | 10 |
 | `observability.go` | 690 | 24 | 0 | 17 |
-| `models.go` | 682 | 5 | 0 | 22 |
+| `models.go` | 684 | 5 | 0 | 22 |
 | `handlers.go` | 662 | 4 | 0 | 22 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
+| `knowledge_base.go` | 643 | 3 | 0 | 15 |
 | `defense_ladder.go` | 642 | 1 | 0 | 4 |
-| `knowledge_base.go` | 641 | 3 | 0 | 15 |
-| `adapt.go` | 616 | 3 | 0 | 4 |
+| `adapt.go` | 622 | 3 | 0 | 4 |
 | `oauth.go` | 601 | 8 | 0 | 11 |
-| `config.go` | 588 | 3 | 0 | 14 |
+| `config.go` | 594 | 3 | 0 | 14 |
 | `doctor.go` | 580 | 0 | 0 | 3 |
 | `lang_probe.go` | 550 | 4 | 0 | 2 |
 | `csp.go` | 536 | 5 | 0 | 5 |
@@ -172,7 +172,7 @@
 | `perm_tier.go` | 402 | 6 | 0 | 3 |
 | `token_meter.go` | 393 | 7 | 0 | 7 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
-| `modules.go` | 379 | 7 | 0 | 17 |
+| `modules.go` | 382 | 7 | 0 | 17 |
 | `extender.go` | 362 | 0 | 0 | 1 |
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
 | `shared_memory.go` | 346 | 3 | 0 | 12 |
@@ -187,13 +187,13 @@
 | `protocol_translator.go` | 306 | 0 | 0 | 2 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
 | `hardware.go` | 292 | 0 | 0 | 3 |
+| `mcp.go` | 288 | 0 | 0 | 4 |
 | `circuit.go` | 284 | 2 | 0 | 6 |
 | `resource_guardian.go` | 284 | 8 | 0 | 11 |
 | `router.go` | 282 | 3 | 0 | 12 |
-| `mcp.go` | 281 | 0 | 0 | 4 |
+| `web.go` | 280 | 2 | 0 | 4 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
-| `web.go` | 277 | 2 | 0 | 4 |
 | `anomaly_score.go` | 269 | 1 | 0 | 6 |
 | `update_cli.go` | 265 | 2 | 0 | 9 |
 | `mtls.go` | 254 | 0 | 0 | 4 |

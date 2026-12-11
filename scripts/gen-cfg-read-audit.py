@@ -59,6 +59,10 @@ def scan():
             i = j + 1
             if any(LOCAL_RE.match(l) for l in body):
                 continue
+            # 形参名叫 cfg 的（如 sgCachePut(fp, v, reason, cfg sgConfig)）不是全局 cfg
+            params = sig.split("(", 1)[1] if "(" in sig else ""
+            if re.search(r"(^|[,(\s])cfg\s+\*?\[?\]?[A-Za-z]", params):
+                continue
             reads = [l for l in body if READ_RE.search(l)]
             if not reads:
                 continue

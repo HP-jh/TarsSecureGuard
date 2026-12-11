@@ -141,6 +141,8 @@ func getModels() []ModelInfo {
 }
 
 func allCloudCfgs() []CloudCfg {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
 	var out []CloudCfg
 	if cfg.Cloud.OpenAI.BaseURL != "" && cfg.Cloud.OpenAI.APIKey != "" {
 		out = append(out, cfg.Cloud.OpenAI)

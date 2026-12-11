@@ -76,7 +76,10 @@ func serperSearch(query string, count int) (map[string]interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("X-API-KEY", cfg.Search.APIKey)
+	cfgMu.RLock()
+	searchKey := cfg.Search.APIKey
+	cfgMu.RUnlock()
+	req.Header.Set("X-API-KEY", searchKey)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := httpClientShort.Do(req)
 	if err != nil {

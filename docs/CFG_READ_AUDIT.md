@@ -2,33 +2,23 @@
 
 由 `python3 scripts/gen-cfg-read-audit.py --write` 生成；`check.sh` 3.56 步只校验不新增无锁读。
 
-汇总：读 `cfg` 的函数 **116** 个 —— 持锁 **92**、构建期 **8**、**无锁 16**。
+汇总：读 `cfg` 的函数 **112** 个 —— 持锁 **99**、构建期 **8**、**无锁 5**。
 
 ## 无锁读（迁移到 cfgSnapshot 的目标）
 
 | 文件 | 函数 | 读点 |
 | --- | --- | --- |
-| `adapt.go` | `applyModuleStates` | 2 |
 | `boot.go` | `runGateway` | 3 |
 | `device.go` | `discoverLocal` | 1 |
-| `dynamic_def.go` | `initDynadef` | 3 |
 | `installroots.go` | `resolveInstallDataRoots` | 2 |
-| `knowledge_base.go` | `deriveSystemKey` | 1 |
-| `mcp.go` | `callExternalMCPOpt` | 3 |
-| `mcp.go` | `externalServerNames` | 1 |
 | `model_alias.go` | `initModelAliases` | 2 |
-| `models.go` | `allCloudCfgs` | 5 |
-| `modules.go` | `setModuleEnabled` | 1 |
-| `mtls.go` | `NewMTLSManager` | 1 |
-| `mtls.go` | `mtlsFilesPresent` | 2 |
-| `semantic_guard.go` | `sgCachePut` | 2 |
 | `server.go` | `configureServerMTLS` | 2 |
-| `web.go` | `serperSearch` | 1 |
 
 ## 持锁读（已一致，无需迁移）
 
 | 文件 | 函数 | 读点 |
 | --- | --- | --- |
+| `adapt.go` | `applyModuleStates` | 1 |
 | `adapt.go` | `handleV35Profile` | 7 |
 | `adapt.go` | `handleV35UIMode` | 1 |
 | `adapt.go` | `profileTargetStates` | 1 |
@@ -74,9 +64,14 @@
 | `handlers.go` | `handleOnboardingAPIKey` | 1 |
 | `handlers.go` | `handleOnboardingDemo` | 7 |
 | `handlers.go` | `statusPayload` | 1 |
+| `knowledge_base.go` | `deriveSystemKey` | 1 |
+| `mcp.go` | `callExternalMCPOpt` | 3 |
+| `mcp.go` | `externalServerNames` | 1 |
 | `mesh_http.go` | `meshEnabled` | 1 |
 | `mesh_http.go` | `meshIdentity` | 4 |
 | `middleware_http.go` | `setSecurityHeaders` | 2 |
+| `models.go` | `allCloudCfgs` | 5 |
+| `modules.go` | `setModuleEnabled` | 1 |
 | `oauth.go` | `oauthConfig` | 1 |
 | `perm_tier.go` | `permTierRisks` | 1 |
 | `perm_tier.go` | `permTierSnapshot` | 1 |
@@ -117,6 +112,7 @@
 | `waf.go` | `wafEnabled` | 1 |
 | `waf.go` | `wafScannedHeaderList` | 1 |
 | `waf.go` | `wafStrict` | 1 |
+| `web.go` | `serperSearch` | 1 |
 | `web.go` | `webSearch` | 2 |
 | `whitelist.go` | `wlDefaultKeyAllowed` | 1 |
 | `whitelist.go` | `wlRollbackKind` | 2 |

@@ -69,6 +69,47 @@ def scan_file(path):
     return out
 
 
+def check_lock_io():
+    """locktiers 规则：TierConfig（cfgMu）内不做磁盘 IO——saveConfig 必须在锁外。
+
+    这次真踩到：applyPersona 用 defer cfgMu.Unlock() 包住整个函数，里面调 saveConfig，
+    加上 v5.5.79 让 saveConfig 自己取 cfgMu 后直接死锁（go test 超时）。
+    """
+    bad = []
+    for fn in sorted(os.listdir(ROOT)):
+        if not fn.endswith(".go") or fn.endswith("_test.go"):
+            continue
+        with open(os.path.join(ROOT, fn), "r", encoding="utf-8") as f:
+            lines = f.read().split(chr(10))
+        i, n = 0, len(lines)
+        while i < n:
+            if not FUNC_RE.match(lines[i]):
+                i += 1
+                continue
+            name = FUNC_RE.match(lines[i]).group(2)
+            j = i
+            while j < n and lines[j] != "}":
+                j += 1
+            body = lines[i : j + 1]
+            i = j + 1
+            text = "\n".join(body)
+            if "saveConfig(" not in text:
+                continue
+            if "defer cfgMu.Unlock()" in text:
+                bad.append(f"{fn}:{name} 用 defer 持锁却在锁内 saveConfig")
+                continue
+            depth = 0
+            for k, l in enumerate(body):
+                if re.search(r"cfgMu\.Lock\(\)", l):
+                    depth += 1
+                elif re.search(r"cfgMu\.Unlock\(\)", l):
+                    depth -= 1
+                elif depth > 0 and "saveConfig(" in l:
+                    bad.append(f"{fn}:{name} 在 cfgMu 锁内调用 saveConfig（第 {k + 1} 行）")
+                    break
+    return bad
+
+
 def check_whitelist_scope(build_phase):
     """白名单函数若被 config.go 之外的地方调用，就不再受 loadConfig 的 defer 保护。"""
     calls = {}
@@ -101,6 +142,8 @@ def main():
         for item in scan_file(os.path.join(ROOT, fn)):
             bad.append(item)
         total += 1
+    for b in check_lock_io():
+        bad.append(("./scripts", 0, "lock-io", b))
     scope_bad = check_whitelist_scope(
         ["validateAndCorrectConfig", "resolvePaths", "applyModulesFromConfig",
          "applyTenantsFromLoad", "enforceDefaultKeyChannel", "wlValidateOnLoad"])

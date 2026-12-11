@@ -212,8 +212,11 @@ func setModuleEnabled(id string, enabled bool) error {
 		}
 	}
 	modStates = next
-	cfg.Modules = next
 	modMu.Unlock()
+	cfgMu.Lock()
+	cfg.Modules = next
+	publishCfgLocked()
+	cfgMu.Unlock()
 	saveConfig()
 	markConfigLoaded() // saveConfig 回写后指纹已变，刷新基线避免热重载自我触发
 	return nil
