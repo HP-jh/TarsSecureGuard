@@ -37,7 +37,7 @@ import (
 // V33Config v3.3.0 转换中枢扩展段（顶层键：capabilities / modelCaps）
 
 func loadConfig() {
-	// v5.5.80：函数返回时（含 schema 失败等提前返回分支）发布一份配置快照。
+	// v5.5.81：函数返回时（含 schema 失败等提前返回分支）发布一份配置快照。
 	// 注册在最前，因此最后执行——保证在默认值补齐、迁移、别名重建之后才对外可见。
 	defer publishCfg()
 	// 配置变了，值层密钥缓存必须立刻失效，否则新 key 不会被清洗
@@ -229,7 +229,7 @@ func validateAndCorrectConfig() {
 func saveConfig() {
 	defer invalidateSecretCache()
 	// 落盘永远带当前 schemaVersion，避免老配置反复被迁移。
-	// v5.5.80：schemaVersion 的写入与序列化放进 cfgMu，避免与并发读撕裂；
+	// v5.5.81：schemaVersion 的写入与序列化放进 cfgMu，避免与并发读撕裂；
 	// 真正的磁盘写仍在锁外（locktiers：TierConfig 内不做 IO）。
 	cfgMu.Lock()
 	cfg.SchemaVersion = currentSchemaVersion

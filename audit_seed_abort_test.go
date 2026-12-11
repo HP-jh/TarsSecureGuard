@@ -19,17 +19,9 @@ import (
 // reseedAuditState 模拟进程重启 / 跨天：丢掉内存里的链头，强制下次写入重新读文件种种子。
 func reseedAuditState(t *testing.T) {
 	t.Helper()
-	auditV2Mu.Lock()
-	defer auditV2Mu.Unlock()
-	if auditV2File != nil {
-		if err := auditV2File.Close(); err != nil {
-			t.Fatalf("关闭审计文件: %v", err)
-		}
-		auditV2File = nil
+	if err := auditChain.Reset(); err != nil {
+		t.Fatalf("重置审计链: %v", err)
 	}
-	auditV2Day = ""
-	auditV2Seq = 0
-	auditV2PrevHash = auditV2Genesis
 }
 
 // auditEntryAt 取文件第 idx 条（0 起）可解析条目。超长行用按行切分读，避免再撞单行上限。

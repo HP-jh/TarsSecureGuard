@@ -15,13 +15,10 @@ import (
 func auditSandbox(t *testing.T) string {
 	t.Helper()
 	d := t.TempDir()
-	auditV2Mu.Lock()
 	auditV2Dir = filepath.Join(d, "audit")
-	auditV2Day = ""
-	auditV2Seq = 0
-	auditV2PrevHash = auditV2Genesis
-	auditV2File = nil
-	auditV2Mu.Unlock()
+	if err := auditChain.Reset(); err != nil {
+		t.Fatalf("重置审计链: %v", err)
+	}
 	if err := os.MkdirAll(auditV2Dir, 0755); err != nil {
 		t.Fatal(err)
 	}
@@ -38,14 +35,8 @@ func auditSandbox(t *testing.T) string {
 	auditSigningWhy = atomic.Value{}
 	auditKeyFpVal = atomic.Value{}
 	t.Cleanup(func() {
-		auditV2Mu.Lock()
-		if auditV2File != nil {
-			auditV2File.Close()
-			auditV2File = nil
-		}
+		_ = auditChain.Reset()
 		auditV2Dir = ""
-		auditV2Day = ""
-		auditV2Mu.Unlock()
 		auditKeyPathVar, auditAnchorPathVar = "", ""
 		auditKeyOnce = sync.Once{}
 		auditKeyVal, auditKeyErr = nil, nil

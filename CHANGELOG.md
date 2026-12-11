@@ -8,6 +8,47 @@
 
 ## [Unreleased]
 
+## [v5.5.81] - 2026-12-12
+
+刀 3 第七刀：审计哈希链**本体**搬进 `internal/core/audit`，根包只留策略与 HTTP 面。
+
+### Added
+- **`internal/core/audit/entry.go`**：`Entry`（字段、JSON 标签、序列化顺序与历史文件逐字节一致）、
+  `Genesis`、`AlgHMAC`、`MaxLineBytes`（8MB，与 `cmd/tsg-audit-verify` 对齐）、`DayLayout`。
+- **`internal/core/audit/chain.go`**：`Options`（Dir / RetentionDays / Logf / Sanitize / HashForWrite /
+  HashWant / KeyReadOnly / OnAppended / CheckAnchor / Now；前四项必填，缺了 `New` 直接报错）、
+  `Chain` 方法 `FilePath` / `Append` / `SeedFor` / `Verify` / `ListDates` / `Reset` / `Close`。
+- **`chain_test.go`** 两条：调用方预设的 `Hash`/`Alg` 被覆盖；损坏行（空 `prevHash`）验签报错不 panic。
+
+### Changed
+- `audit_v2.go` **523 → 310 行**：只保留 `AuditV2Entry` 别名、两个常量旧名、HMAC 策略
+  （`auditHashForWrite` / `auditHashWant`，密钥不可用降级 legacy 且只告警一次）、目录缓存
+  `auditV2DirPath`、装配 `mustAuditChain`、薄委托（`auditV2Write` / `auditV2FilePath` /
+  `auditV2Verify` / `auditV2ListDates` / `auditV2SeedFor`），以及 verify/export 两个 handler。
+- 链格式零变化：`Entry` 字段与标签原样搬；写盘仍是 `json.Marshal` + `\n`；HMAC 仍签
+  `prevHash + 规范化 JSON`；`seedFor` 的"读中止不跨坏行续链""末行损坏 fail-close"两条语义原样保留。
+- 续链与重置从"测试直接改包级变量"改为 `Chain.Reset()`：显式丢弃内存链头与文件句柄，
+  下次 `Append` 重新 seed。生产里它也覆盖"审计文件被外部轮转"这一合法场景。
+
+### 安全自审
+- **收紧了信任边界**：`Append` 不再接受调用方传入的 `Hash`/`Alg`，一律清零后由 `HashForWrite`
+  重算。原实现是"Hash 非空就信任"，上游一个 bug 就能写出看似带签名、实则未签的条目。
+- **修掉一个验签器 panic**：错误信息里 `prev[:8]` / `e.PrevHash[:8]` 遇到空/短字段会崩，
+  验签器最不该在"文件坏了"时自己先崩；改 `shortHash()` 安全截断。
+- **清洗口径统一**（行为变化，如实记录）：旧实现只对 `detail` 做 `scrubSecretValues`，其余字段
+  仅 `SanitizeField`；现在六个字段走同一口径（`scrubSecretValues(SanitizeField(s))`）。
+  单向更严，不影响历史链（历史文件的 hash 按旧字节算，验签用的是 `HashWant` 而非写入路径）。
+- 并发语义未变：写入走内部 mutex，`Verify`/`ListDates` 仍不加写锁（历史行为，读到半写行会被
+  JSON 解析挡下并上报断点）。未引入新锁，不存在与 `cfgMu` 的锁序问题。
+
+### 实测
+- `go test ./...` 全绿（含审计 v3、锚点、seed 中止、读中止 fail-close 全族）；`check.sh --attacks` ALL PASS。
+- 账本：149 文件、顶层 var 383→378（6 个链状态变量进结构体，新增 `auditChain`）、38,168→37,955 行、init 仍 6。
+
+### 未做
+- 知识库族（`knowledge_*` 3 文件 1,097 行）、租户/认证族（`tenant.go` 962 行 + `auth.go`/`authz_decide.go`）
+  仍在根包，留刀 3 后续两版；刀 4（`routes.go`/`handlers.go` → `internal/httpapi`）未开始。
+
 ## [v5.5.80] - 2026-12-12
 
 刀 3 第六刀：审计入口从"连调五个通道"改成"一个 Event + 有序分发"，落在 `internal/core/audit`。

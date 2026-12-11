@@ -136,7 +136,7 @@ func handleMeshCard(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	// v5.5.80：这张卡要原样交给对端验签，任何一个字段被打码都会让签名失效
+	// v5.5.81：这张卡要原样交给对端验签，任何一个字段被打码都会让签名失效
 	// （endpoint 被 IPv4 规则吃掉就是上一版的真故障）。整条响应跳过脱敏。
 	w.Header().Set("X-TSG-Mask", "off")
 	kernel.WriteJSON(w, c)

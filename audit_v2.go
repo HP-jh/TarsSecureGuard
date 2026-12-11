@@ -2,77 +2,47 @@ package main
 
 // v3.2.2 审计升级（audit v2）：结构化 JSONL + 哈希链防篡改。
 //
-// 设计目标：
-//   - 既有 auditLog / auditLogT 全量无损升级：老文本行（logs/audit-*.log + 内存 500 条）
-//     照旧供现有 UI / 检索使用，v2 结构化条目为增量落盘，二者并存零迁移。
-//   - 每条 v2 条目携带 prev_hash + 本条 SHA-256 hash 形成「链」：任何对历史行
-//     的增/删/改都会使其后所有条目的 hash 校验失败——篡改可检出、可定位。
-//   - 按天分文件（audit/audit-YYYY-MM-DD.jsonl），重启续链：当天首次写入前读回
-//     末行 seed（seq + prev_hash），链跨重启连续。
-//   - 保留期治理：audit.retentionDays > 0 时按天清理过期文件（0=永久保留）。
-//   - 验证与导出：
-//       GET /api/admin/audit/verify?date=YYYY-MM-DD  —— 重算全链，报告首个断点
-//       GET /api/admin/audit/export?date=YYYY-MM-DD  —— JSONL 下载（租户行级过滤）
-//   - [MT_AUDIT_ISOLATION] 延续：导出按 tenant 行级过滤；非全局角色只见本租户；
-//     verify 需 global 审计视野（链完整性是全局事实，逐租户验证无意义）。
+// v5.5.81：链的文件治理（按天分片、续链种子、保留期清理、全链重算）搬进
+// internal/core/audit，本文件只留"策略与 HTTP 面"：
+//   - 落盘怎么算 hash（HMAC 还是旧 SHA-256、密钥从哪来、密钥不可用怎么降级）→ auditHashForWrite；
+//   - 链外锚点写入/比对 → auditV3Checkpoint / auditV3CheckAnchor；
+//   - 目录位置、保留天数来自配置 → Options.Dir / RetentionDays。
 //
-// 零依赖：全部标准库（crypto/sha256、encoding/json）。
+// 为什么这么切：链的字节格式是被外部标尺（cmd/tsg-audit-verify）校验的契约，
+// 搬动时必须一个比特都不变；而"要不要 HMAC"是会变的策略。把策略留在根包，
+// 内部包只做"append 一行、验一遍、按时清理"，改策略不必碰链的机构。
+//
+// 既有行为逐条保留：目录不可用降级文本日志、seed 读到坏行时不跨过中间内容续链、
+// 验签密钥只读不造、读停必须按断点上报、锚点比对在链通过之后。
 
 import (
 	"bufio"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/core/audit"
+	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 )
 
-// ===================== 配置 =====================
+// AuditV2Entry 保留原名：v3 哈希、锚点、导出等代码都按这个名字引用它。
+type AuditV2Entry = audit.Entry
 
-// AuditCfg 审计 v2 配置段（config.json 顶层键 audit）
-
-// ===================== 条目与链状态 =====================
-
-// AuditV2Entry 审计 v2 结构化条目（JSONL 一行一条）
-type AuditV2Entry struct {
-	Seq      int    `json:"seq"`             // 当日文件内单调递增（从 1 起）
-	Ts       string `json:"ts"`              // RFC3339Nano
-	Action   string `json:"action"`          // 事件名（如 ACCESS_DENIED / GATEKEEPER_DENY）
-	Tenant   string `json:"tenant"`          // 租户 ID；全局事件为 "*"
-	Group    string `json:"group,omitempty"` // 用户组（可空）
-	User     string `json:"user"`            // 操作者；系统事件为 "system"
-	IP       string `json:"ip,omitempty"`    // 来源 IP（可空）
-	Detail   string `json:"detail"`          // 详情（沿用既有 detail 文本）
-	Trace    string `json:"trace,omitempty"` // 观测 trace id（可空）
-	PrevHash string `json:"prevHash"`        // 前一条 hash；当日首条为 64 个 "0"
-	Hash     string `json:"hash"`            // 本条 hash = SHA256(prevHash + 规范化JSON)
-	Alg      string `json:"alg,omitempty"`   // v5.5.6：hmac-sha256；空 = 5.5.6 之前的旧链
-}
+// 链的常量保留根包旧名（测试与 v3/锚点代码引用）。
+const (
+	auditV2Genesis      = audit.Genesis
+	auditV2MaxLineBytes = audit.MaxLineBytes
+)
 
 var (
 	auditKeyWarnOnce sync.Once
-	auditV2Mu        sync.Mutex
-	auditV2Dir       string // audit/ 目录；空 = 不可用（降级：只写旧文本日志）
-	auditV2Day       string // 当前打开文件对应的日期（YYYY-MM-DD）
-	auditV2Seq       int    // 当日已写入的最大 seq
-	auditV2PrevHash  string // 当日末条 hash（链头）
-	auditV2File      *os.File
-	auditV2LastSweep time.Time
+	auditV2Dir       string // audit/ 目录缓存；空 = 未解析
 )
-
-const auditV2Genesis = "0000000000000000000000000000000000000000000000000000000000000000"
-
-// auditV2MaxLineBytes 单条审计行的读取上限，与独立验签器 cmd/tsg-audit-verify 的
-// 8MB 对齐。两边阈值不一致时会出现最糟的组合：网关说"已验完"，第三方工具却还能
-// 读到更多——对同一份证据给出两个结论。
-const auditV2MaxLineBytes = 8 * 1024 * 1024
 
 // auditV2DirPath 审计目录（惰性创建；失败则 v2 落盘禁用，服务不中断）
 func auditV2DirPath() string {
@@ -88,271 +58,88 @@ func auditV2DirPath() string {
 	return d
 }
 
-// auditV2FilePath 指定日期的审计文件路径
-func auditV2FilePath(day string) string {
-	return filepath.Join(auditV2DirPath(), "audit-"+day+".jsonl")
-}
-
-// auditV2SeedFor 当日首次写入前从文件末行恢复链头（seq + prev_hash）。
-//
-// 第三个返回值非空表示种子读取不完整（超长行 / I/O 错误，sc.Err() 已命中）。
-// 这时绝不能把新条目接到"最后一条成功读到的行"上：链会悄悄跨过中间读不到的内容，
-// 写者认为续链成功、验签者认为断链，同一份证据两个结论。改为把中断标记当链头，
-// 新条目照写（审计不能因为文件有坏行就停止记录），但下一条验签必然在断点处报错。
-func auditV2SeedFor(day string) (int, string, string) {
-	f, err := os.Open(auditV2FilePath(day))
-	if err != nil {
-		return 0, auditV2Genesis, ""
-	}
-	defer f.Close()
-	var last string
-	lines := 0
-	sc := bufio.NewScanner(f)
-	// 与验签器/独立验签器同阈值：读的时候只认 8MB，才不会出现"写说读到了、验说没读到"
-	sc.Buffer(make([]byte, 64*1024), auditV2MaxLineBytes)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line != "" {
-			last = line
-			lines++
-		}
-	}
-	if rerr := sc.Err(); rerr != nil {
-		h := sha256.Sum256([]byte("seed-aborted:" + last + "|" + rerr.Error()))
-		seq := 0
-		var pe AuditV2Entry
-		if last != "" && json.Unmarshal([]byte(last), &pe) == nil {
-			seq = pe.Seq // seq 接着最后一条完整行，prev_hash 换成中断标记
-		}
-		reason := fmt.Sprintf("[AUDIT-V2] 续链种子读取中止（%v）：只读到前 %d 条完整行，链头改为中断标记，下一次验签会在断点报链断裂", rerr, lines)
-		return seq, hex.EncodeToString(h[:]), reason
-	}
-	if last == "" {
-		return 0, auditV2Genesis, ""
-	}
-	var e AuditV2Entry
-	if err := json.Unmarshal([]byte(last), &e); err != nil || e.Hash == "" {
-		// 末行损坏：不中断写链，从 0 重算会掩盖篡改——改为拒绝续链（fail-close：
-		// 新条目继续写，但链头指向损坏行的原始文本 hash，验证器会同时报告）
-		h := sha256.Sum256([]byte("corrupted-tail:" + last))
-		return 0, hex.EncodeToString(h[:]), ""
-	}
-	return e.Seq, e.Hash, ""
-}
-
-// auditV2Write 写入一条 v2 审计（内部含按天切换 / 续链 / 保留期清理）
-func auditV2Write(action, tenant, group, user, ip, detail, trace string) {
-	auditV2Mu.Lock()
-	defer auditV2Mu.Unlock()
-	dir := auditV2DirPath()
-	if dir == "" {
-		return // 目录不可用：降级为仅旧文本日志（已在调用方写入）
-	}
-	day := time.Now().Format("2006-01-02")
-	if auditV2File == nil || auditV2Day != day {
-		if auditV2File != nil {
-			auditV2File.Close()
-		}
-		seq, prev, seedBroken := auditV2SeedFor(day)
-		auditV2Seq, auditV2PrevHash = seq, prev
-		if seedBroken != "" {
-			logMsg(seedBroken)
-		}
-		f, err := os.OpenFile(auditV2FilePath(day), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0640)
-		if err != nil {
-			logMsg(fmt.Sprintf("[AUDIT-V2] 打开审计文件失败，v2 落盘暂停: %v", err))
-			auditV2File = nil
-			return
-		}
-		auditV2File, auditV2Day = f, day
-		auditV2SweepLocked()
-	}
-	// 审计是跨租户/跨角色的持久层：在这里统一清洗，调用方不需要记得。
-	action = kernel.SanitizeField(action)
-	tenant = kernel.SanitizeField(tenant)
-	group = kernel.SanitizeField(group)
-	user = kernel.SanitizeField(user)
-	ip = kernel.SanitizeField(ip)
-	detail = scrubSecretValues(kernel.SanitizeField(detail))
-	if tenant == "" {
-		tenant = "*"
-	}
-	if user == "" {
-		user = "system"
-	}
-	e := AuditV2Entry{
-		Seq:      auditV2Seq + 1,
-		Ts:       time.Now().Format(time.RFC3339Nano),
-		Action:   action,
-		Tenant:   tenant,
-		Group:    group,
-		User:     user,
-		IP:       ip,
-		Detail:   detail,
-		Trace:    trace,
-		PrevHash: auditV2PrevHash,
-	}
+// auditHashForWrite 决定"这条用什么算法、hash 是多少"。这是策略，不是链的机构。
+func auditHashForWrite(e audit.Entry) audit.Entry {
 	// v5.5.6：有密钥就走 HMAC 链，密钥不可用则降级为旧链（并只提示一次）
 	// v5.5.40：用 auditKeyForWrite——它会在运行中复核密钥文件是否还在，别拿缓存钥签到重启
 	if key, kerr := auditKeyForWrite(); kerr == nil {
-		e.Alg = auditAlgHMAC
+		e.Alg = audit.AlgHMAC
 		e.Hash = auditV3HashEntry(e, key)
+		return e
 	} else {
 		auditKeyWarnOnce.Do(func() {
 			logMsg(fmt.Sprintf("[AUDIT-V3] HMAC 密钥不可用，审计链降级为旧算法: %v", kerr))
 		})
-		e.Hash = auditV3HashLegacy(e)
 	}
-	line, err := json.Marshal(e)
+	e.Hash = auditV3HashLegacy(e)
+	return e
+}
+
+// auditHashWant 验签侧：按条目声明的算法重算，旧条目（alg 空）保持零 IO。
+func auditHashWant(e audit.Entry, key []byte) string {
+	if e.Alg == "" {
+		return auditV3HashLegacy(e)
+	}
+	return auditV3HashEntry(e, key)
+}
+
+// auditChain 全局链实例。构造失败直接 panic：一条没人能验的审计链比不写更危险。
+var auditChain = mustAuditChain()
+
+func mustAuditChain() *audit.Chain {
+	c, err := audit.New(audit.Options{
+		Dir: auditV2DirPath,
+		RetentionDays: func() int {
+			cfgMu.RLock()
+			defer cfgMu.RUnlock()
+			return cfg.Audit.RetentionDays
+		},
+		Logf: logMsg,
+		Sanitize: func(s string) string {
+			return scrubSecretValues(kernel.SanitizeField(s))
+		},
+		HashForWrite: auditHashForWrite,
+		HashWant:     auditHashWant,
+		KeyReadOnly: func() []byte {
+			k, _ := auditKeyReadOnly()
+			return k
+		},
+		OnAppended: auditV3Checkpoint,
+		CheckAnchor: func(day string, lastSeq int, lastHash string) string {
+			msg, _ := auditV3CheckAnchor(day, lastSeq, lastHash)
+			return msg
+		},
+	})
 	if err != nil {
-		return
+		panic("审计链初始化失败: " + err.Error())
 	}
-	if _, err := auditV2File.Write(append(line, '\n')); err != nil {
-		logMsg(fmt.Sprintf("[AUDIT-V2] 审计写入失败: %v", err))
-		return
-	}
-	auditV2Seq = e.Seq
-	auditV2PrevHash = e.Hash
-	if e.Alg == auditAlgHMAC {
-		// 链外锚点：让"尾部删几条 + 整链重算"都留下比对依据
-		auditV3Checkpoint(day, e.Seq, e.Hash)
-	}
+	return c
 }
 
-// auditV2EntryHash 规范化序列化后与 prevHash 一起取 SHA-256
-func auditV2EntryHash(e AuditV2Entry) string {
-	e.Hash = ""
-	b, _ := json.Marshal(e)
-	h := sha256.New()
-	h.Write([]byte(e.PrevHash))
-	h.Write(b)
-	return hex.EncodeToString(h.Sum(nil))
+// auditV2Write 写入一条 v2 审计（按天切换/续链/清理都在链内）。
+func auditV2Write(action, tenant, group, user, ip, detail, trace string) {
+	auditChain.Append(audit.Entry{
+		Action: action,
+		Tenant: tenant,
+		Group:  group,
+		User:   user,
+		IP:     ip,
+		Detail: detail,
+		Trace:  trace,
+	})
 }
 
-// auditV2SweepLocked 保留期清理（调用方持有 auditV2Mu）。每天最多执行一次。
-func auditV2SweepLocked() {
-	if !auditV2LastSweep.IsZero() && time.Since(auditV2LastSweep) < 24*time.Hour {
-		return
-	}
-	auditV2LastSweep = time.Now()
-	cfgMu.RLock()
-	retention := cfg.Audit.RetentionDays
-	cfgMu.RUnlock()
-	if retention <= 0 {
-		return
-	}
-	cutoff := time.Now().AddDate(0, 0, -retention).Format("2006-01-02")
-	entries, err := os.ReadDir(auditV2DirPath())
-	if err != nil {
-		return
-	}
-	for _, en := range entries {
-		name := en.Name()
-		if !strings.HasPrefix(name, "audit-") || !strings.HasSuffix(name, ".jsonl") {
-			continue
-		}
-		day := strings.TrimSuffix(strings.TrimPrefix(name, "audit-"), ".jsonl")
-		if len(day) == 10 && day < cutoff {
-			if err := os.Remove(filepath.Join(auditV2DirPath(), name)); err == nil {
-				logMsg(fmt.Sprintf("[AUDIT-V2] 保留期清理：%s（retention=%dd）", name, retention))
-			}
-		}
-	}
-}
+// auditV2SeedFor 续链种子（诊断/测试用；写入路径由链内部自动调用）。
+func auditV2SeedFor(day string) (int, string, string) { return auditChain.SeedFor(day) }
 
-// ===================== 验证与导出 =====================
+// auditV2FilePath 指定日期的审计文件路径
+func auditV2FilePath(day string) string { return auditChain.FilePath(day) }
 
 // auditV2Verify 重算指定日期全链，返回（总数， 首个断点序号, 错误说明）
-func auditV2Verify(day string) (int, int, string) {
-	f, err := os.Open(auditV2FilePath(day))
-	if err != nil {
-		return 0, 0, "审计文件不存在: " + day
-	}
-	defer f.Close()
-	prev := auditV2Genesis
-	seq := 0
-	// v5.5.38：验签是读路径，密钥只读不造。auditKey() 在密钥缺失时会"顺手生成一把新的"，
-	// 用在这里等于：密钥一丢（删了/写坏），一次验签就静默换钥，随后所有历史 HMAC 条目
-	// 全部"hash 不匹配"——把"密钥不可用"误报成"内容被篡改"。改成只读 + 明确诊断。
-	var verifyKey []byte
-	keyTried := false
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), auditV2MaxLineBytes)
-	lineNo := 0
-	for sc.Scan() {
-		lineNo++
-		line := strings.TrimSpace(sc.Text())
-		if line == "" {
-			continue
-		}
-		var e AuditV2Entry
-		if err := json.Unmarshal([]byte(line), &e); err != nil {
-			return seq, e.Seq, fmt.Sprintf("第 %d 行不是合法 JSON", lineNo)
-		}
-		if e.PrevHash != prev {
-			return seq, e.Seq, fmt.Sprintf("第 %d 条 prevHash 断链（期望 %s… 实际 %s…）", e.Seq, prev[:8], e.PrevHash[:8])
-		}
-		// v5.5.6：新条目走 HMAC（需要密钥），旧条目保持 SHA-256 兼容验证
-		var want string
-		switch e.Alg {
-		case "":
-			want = auditV3HashLegacy(e)
-		case auditAlgHMAC:
-			if !keyTried {
-				// 只在本日确实有 HMAC 条目时才碰密钥文件：纯旧链验签保持零 IO。
-				verifyKey, _ = auditKeyReadOnly()
-				keyTried = true
-			}
-			if len(verifyKey) != 32 {
-				// 密钥缺失 ≠ 内容被改：这两件事的报告必须能分开，否则恢复密钥后
-				// 运维会以为审计文件被动过。
-				return seq, e.Seq, "HMAC 密钥不可用：state/audit-hmac.key 不存在或不是 32 字节，本条无法验证（属密钥缺失，不是内容被篡改）；恢复密钥后请重验"
-			}
-			want = auditV3HashEntry(e, verifyKey)
-			if e.Seq != seq+1 {
-				return seq, e.Seq, fmt.Sprintf("seq 不连续：期望 %d 实际 %d（中间被删除）", seq+1, e.Seq)
-			}
-		default:
-			return seq, e.Seq, "未知链算法: " + e.Alg
-		}
-		if want != e.Hash {
-			return seq, e.Seq, fmt.Sprintf("第 %d 条 hash 不匹配（内容被篡改或损坏）", e.Seq)
-		}
-		prev = e.Hash
-		seq = e.Seq
-	}
-	if err := sc.Err(); err != nil {
-		// 读停在第 lineNo 行之后：可能是单行超出上限，也可能是磁盘读失败。
-		// 无论哪种，后面的条目都没被校验过——必须按断点上报，不能把"验了一半"
-		// 说成"全链通过"（独立验签器一直是这么做的，这里补齐对齐）。
-		return seq, seq + 1, fmt.Sprintf("读取中止：第 %d 行之后无法继续（%v）；已验 seq=%d，其余内容未被校验", lineNo+1, err, seq)
-	}
-	if seq == 0 {
-		return 0, 0, "当日无审计条目"
-	}
-	// 链外锚点：尾部截断 / 整链重算在这里露馅
-	if msg, _ := auditV3CheckAnchor(day, seq, prev); msg != "" {
-		return seq, seq, msg
-	}
-	return seq, 0, ""
-}
+func auditV2Verify(day string) (int, int, string) { return auditChain.Verify(day) }
 
 // auditV2ListDates 列出已有审计文件日期（升序，供导出/验证参数提示）
-func auditV2ListDates() []string {
-	entries, err := os.ReadDir(auditV2DirPath())
-	if err != nil {
-		return nil
-	}
-	var days []string
-	for _, en := range entries {
-		name := en.Name()
-		if strings.HasPrefix(name, "audit-") && strings.HasSuffix(name, ".jsonl") {
-			days = append(days, strings.TrimSuffix(strings.TrimPrefix(name, "audit-"), ".jsonl"))
-		}
-	}
-	sort.Strings(days)
-	return days
-}
+func auditV2ListDates() []string { return auditChain.ListDates() }
 
 // auditDeepWanted 解析 deep 参数。只认明确的正值：拼错/留空都按"不深度复核"处理，
 // 悄悄降级成深度扫（或悄悄当成深扫）都会让"这次到底是怎么验的"变得不可预期。
@@ -486,7 +273,7 @@ func handleAuditExport(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	var b strings.Builder
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), auditV2MaxLineBytes)
+	sc.Buffer(make([]byte, 64*1024), audit.MaxLineBytes)
 	exported, skipped, lineNo := 0, 0, 0
 	for sc.Scan() {
 		lineNo++

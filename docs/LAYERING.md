@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 383 · init 6 · 行数 38168（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 378 · init 6 · 行数 37955（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -96,7 +96,7 @@
 | `version` | `runtime_globals.go` | 38 |
 | `tools` | `tools.go` | 26 |
 | `mu` | `runtime_globals.go` | 25 |
-| `logs` | `runtime_globals.go` | 14 |
+| `logs` | `runtime_globals.go` | 13 |
 | `memory` | `runtime_globals.go` | 12 |
 | `kb` | `knowledge_base.go` | 10 |
 | `configPath` | `runtime_globals.go` | 8 |
@@ -160,9 +160,8 @@
 | `lang_probe.go` | 550 | 4 | 0 | 2 |
 | `csp.go` | 536 | 5 | 0 | 5 |
 | `i18n_engine.go` | 535 | 3 | 0 | 9 |
-| `audit_v3.go` | 532 | 15 | 0 | 18 |
+| `audit_v3.go` | 532 | 15 | 0 | 17 |
 | `gatekeeper.go` | 526 | 4 | 0 | 14 |
-| `audit_v2.go` | 524 | 8 | 0 | 7 |
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
 | `collab_http.go` | 466 | 4 | 0 | 1 |
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
@@ -183,6 +182,7 @@
 | `middleware_http.go` | 319 | 0 | 0 | 2 |
 | `knowledge_merge.go` | 317 | 0 | 0 | 7 |
 | `connectors.go` | 315 | 1 | 0 | 4 |
+| `audit_v2.go` | 311 | 3 | 0 | 7 |
 | `routes.go` | 307 | 0 | 0 | 1 |
 | `protocol_translator.go` | 306 | 0 | 0 | 2 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
@@ -263,7 +263,7 @@
 | `rate_limit_global.go` | 54 | 0 | 0 | 2 |
 | `agent_plan_llm.go` | 50 | 0 | 0 | 3 |
 | `mcp_pin_http.go` | 49 | 0 | 0 | 2 |
-| `config_alias.go` | 47 | 0 | 0 | 39 |
+| `config_alias.go` | 47 | 0 | 0 | 38 |
 | `stages.go` | 45 | 2 | 0 | 1 |
 | `config_store.go` | 43 | 1 | 0 | 2 |
 | `ssrf_guard.go` | 42 | 0 | 0 | 3 |
