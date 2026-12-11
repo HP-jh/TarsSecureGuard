@@ -14,7 +14,8 @@
 | `API_ROUTES.md` | 路由注册清单（172 条，含 `requireRole(...)` 包装原文） | **自动生成**：`python3 scripts/gen-route-index.py --check`，与 `routes.go` 不一致就红 |
 | `api-reference.md` | 对外 API 口径（叙述版） | 手工维护；与路由表交叉校验，见下一行 |
 | `API_COVERAGE.md` | 172 条路由的"已叙述/未叙述"逐条台账 | **自动生成**：`python3 scripts/check-api-docs.py --write` |
-| `spec/api-docs-uncovered.baseline` | 未叙述路由数上限（当前 120，只许降） | `check.sh` 3.7 步比对；幽灵路由直接红 |
+| `spec/api-docs-uncovered.baseline` | 未叙述路由数上限（当前 0，只许降） | `check.sh` 3.7 步比对；幽灵路由直接红 |
+| `LAYERING.md` | 根包结构账本：结构快照、`init()` 副作用、跨文件共享状态、逐文件画像 | **自动生成**：`python3 scripts/gen-layer-map.py --check`（`check.sh` 3.9 步），结构三项（文件 / 顶层 var / init）与代码不一致就红 |
 | `CODE_STANDARD.md` | 命名、错误形状、注释语言 | `scripts/style-check.py` |
 | `spec/_facts.md` | 仓库事实（文件数、行数、接口数） | `scripts/spec-facts.sh`（与工作树不一致就红） |
 | `frontend/`（入口 + `app.css` + `app.1…8`） | 事件只能走 `data-tsg-*` 委派（不许内联 `on…=`），动态实参必须过 `escHtml`；入口不许再出现内联 `<style>`/`<script>` | `scripts/check-html-events.py`（含 `--self-test`，扫整包），`check.sh` 3.8 步；`TestFrontendBundleIsSplit`（Go 测试） |
@@ -43,3 +44,4 @@
 - ~~前端 `index.html` 单文件~~：v5.5.67 做转义收口（79 处内联事件改 `data-tsg-*` 委派、`escHtml` 五字符全转、新增事件门禁）；v5.5.68 做拆分——样式独立成 `frontend/app.css`，脚本按原有分节切成 `app.1.core` … `app.8.data-init` 共 8 个文件（顺序加载、共享全局脚本作用域、去掉 IIFE 外壳但每文件显式 `'use strict'`），入口只剩 166 行骨架。`go:embed frontend/*` 与单二进制交付不变；`/app.css`、`/app.N.name.js` 由 `frontendAsset()` 出站（正则钉死形状，`/loading.html` 这类桌面壳专用文件不外露），并与入口同属公共路由。门禁加三处：`check-html-events.py` 改扫整包 + 新增"入口无内联 style/script"、`TestFrontendBundleIsSplit`（顺序 + 每文件 ≤800 行 + `'use strict'`）、`TestV420EmbedCompleteness` 改按目录枚举。
 - 实测发现（未修，记录在此）：管理面接口被限流返回 429 时，`initPersona` 的 `Promise.all` 整体 reject 且没有 catch 复位，职业页会永久停在「正在读取职业配置…」。属前端失败态健壮性缺口，与授权/事件无关，留待单独一轮。
 - ~~三条授权轨（requireRole / rbacCheck / policyDecideHTTP）~~：v5.5.66 已合并为单一函数 `authzDecide`（`authz_decide.go`），矩阵 → 路由角色下限 → 结论；11 条带角色下限的路由改由 `guardRoles(路径, handler, 角色…)` 注册，下限同时进中间件与 handler。**未合并**的是身份解析：中间件认 OAuth 会话（`identityFromRequest`），`requireRole` 仍只认 API Key（`userFromRequest`），合并会放宽会话角色在 agent 类路由上的可达面，属改默认安全姿态，须真机验证后再动。
+- **根包 god package 三层拆（进行中，已立账未动刀）**：v5.5.69 只做"立账"——`docs/LAYERING.md`（自动生成）+ `scripts/gen-layer-map.py` + `check.sh` 3.9 步门禁，把结构事实钉住：**159 文件 / 39,224 行 / 398 顶层 var / 6 处 `init()`**，`cfg` 被 59 个文件引用、`cfgMu` 39、`mu` 26。取证结论决定了拆法：除空壳 `build_profile_*.go` 外**没有文件能原样搬走**，必须按"符号批次 + 同组搬迁"切。四刀顺序与每刀验收写在 `docs/adr/0012-root-layering-plan.md`（先适配器无状态叶子 → 适配器剩余 → 核心层分块 → HTTP 面收尾），**本轮零代码变更，第一刀留到下一轮**。分层边界（`cfg`/`mu`/`logs` 归核心层还是抽独立 state 包）属下一轮首个设计决策，需带耦合数据再定。

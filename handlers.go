@@ -39,7 +39,7 @@ func handleFrontend(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(html))
 		return
 	}
-	// v5.5.68：拆出来的样式与脚本（/app.css、/app.N.name.js）单独出站。
+	// v5.5.69：拆出来的样式与脚本（/app.css、/app.N.name.js）单独出站。
 	if data, ctype, ok := frontendAsset(path); ok {
 		w.Header().Set("Content-Type", ctype)
 		w.Header().Set("Cache-Control", "no-store")

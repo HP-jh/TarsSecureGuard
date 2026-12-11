@@ -80,6 +80,15 @@ else
   bad "check-html-events 自测失败（门禁本身不可信）"; cat /tmp/tsg_html_self.log
 fi
 
+# 3.9) 根包结构账本不许悄悄过期（v5.5.69）：根包要按三层拆（见 ADR-0012），拆之前先立账。
+#      只校验结构性三项——文件数 / 顶层 var 数 / init() 数。行数只记录不校验：
+#      根包每天都在长行数，拿行数当红线只会逼人去改基线。
+if python3 scripts/gen-layer-map.py --check >/tmp/tsg_layer.log 2>&1; then
+  ok "$(grep -o '根包账本与代码一致.*' /tmp/tsg_layer.log | head -1)"
+else
+  bad "根包结构账本过期"; head -6 /tmp/tsg_layer.log
+fi
+
 # 4) 全量测试
 if "$GO" test -count=1 ./... >/tmp/tsg_test.log 2>&1; then
   ok "go test ./...（含 pkg/ 子包）"
