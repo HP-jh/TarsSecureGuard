@@ -317,3 +317,486 @@ CSP 现状：是否启用、是否 report-only、是否开 nonce、当前生效�
 Prompt Injection 检测（Tripwire）状态：`enabled`、引擎版本、
 已启用模块（normalize/injection/exfil/decode/markdown）。禁用时也返回 200，
 只是 `enabled:false`——探针别把"关着"当"挂了"。
+
+---
+
+## 15. 站点与搜索
+
+### GET `/`
+前端单页。公共路由（`/`、`/index.html`、`/admin` 三者同源同内容），免鉴权。
+首启时在 `<body>` 上注入 `data-first-run="1"` 让前端走引导页；HTML 出口还会埋一个
+一次性蜜令牌，抓取回传者会被标记。**必须 `Content-Type: text/html` + `no-store`**，
+否则引导态和令牌会被缓存住。
+
+### POST /api/search
+`webSearch` 模块的网页搜索：body `{"query":"…"}`（也认 `q`），返回前 8 条结果。
+模块关闭时走模块闸门；搜索失败不报 5xx，而是返回空结果 + `message`——搜索供应商
+抖动不该被当成网关故障。
+
+### ALL /api/feishu/
+飞书集成的占位端点：原样回显 `endpoint` 与一句"配置 App ID/Secret 后启用"。
+它存在的意义是让前端的探测请求有个确定的形状，而不是 404。
+
+### GET /api/admin/kingdom/status
+模块王国注册表（`kingdomRegistry`）：分类法 `taxonomy`、兼容旧接口的 `legacy` 模块清单
+和版本号。未初始化时返回 `{"error":"kingdom not initialized"}` 而不是空结构。
+
+---
+
+## 16. 对话与上游协议兼容
+
+### POST /api/chat/test
+聊天测试台：发一次对话，结果进内存历史（供页面"最近测试"列表）。
+
+### GET /api/chat/test/history
+测试台历史，`{"history":[…],"total":n}`。**只在内存里**，重启即空。
+
+### POST /api/urgent/chat
+紧急对话：只需 `{"prompt":"…"}`，直连 `qwen2.5-3b` 走最短路（`routeChat`），
+返回 `{success, response, agent:"urgent-responder", backend}`。
+上游失败时把错误塞进 `response` 且仍回 200——它被设计成"有话说"而不是"报错"。
+
+### GET /v1/ · GET /v1
+OpenAI 兼容入口。`/v1` 本身返回服务名、版本和可用端点清单；`/v1/models` 给模型列表；
+`/v1/chat/completions` 是主补全路径。兼容端点的错误体按上游 spec 输出
+`{"error":{"message":…}}`（方法不对是 405），**不套本仓的 i18n 错误形状**。
+
+### POST /v1/messages
+Anthropic 原生协议透传：收 `AnthropicMessageRequest`，翻译后走同一条上游链路。
+客户端把 base_url 指过来就能用，不需要改 SDK。
+
+### POST /v1beta/models/
+路径形如 `/v1beta/models/{model}:generateContent`。Gemini 兼容：模型名从路径里 `extractGeminiModelFromPath` 取，再走适配层。
+同样是"协议翻译端点"，错误体沿 OpenAI 兼容形状。
+
+---
+
+## 17. 本地模型与设备
+
+### GET /api/models
+模型列表，分页 `?limit=`（默认 15，上限 50）+ `?offset=`。与 `/api/admin/models`
+是同一处理器、两条路由：一条给前端展示，一条受 `localModels` 模块闸门管。
+
+### GET /api/admin/models
+同上，但带模块闸门（`moduleRoute("localModels")`）。模块关闭时整条路径不可用。
+
+### POST /api/admin/models/start
+加载本地模型。**L2 熔断期直接拒**（资源守护器释放后自动恢复），避免"一边熔断
+一边加载"把内存打爆。加载动作记审计。
+
+### POST /api/admin/models/stop
+停止本地模型，返回 `{success:true, running:false}`，记 `MODEL_STOP` 审计。
+
+### GET /api/admin/models/status
+`{running, model}`：当前是否在跑、跑的是哪个。
+
+### GET /api/admin/device
+设备信息（CPU/内存/磁盘/GPU 的探测结果），`getDeviceInfo()` 原样返回。
+
+### POST /api/admin/device/scan
+按当前硬件给出可落地的模型推荐（内置几条量化版本，含体积与下载地址）。
+它是"建议"不是"自动下载"。
+
+### POST /api/admin/model/download
+发起模型下载任务：body 指定名称与地址，进度写进 `dlState`，前端轮询下面的状态接口。
+
+### GET /api/admin/model/download/status
+全部下载任务的进度快照（按名称排序），供进度条轮询。
+
+### POST /api/admin/models/open
+在系统文件管理器里打开模型目录（Windows `explorer`、macOS `open`、Linux `xdg-open`）。
+首次运行向导用得上；**不下载、不改文件**。
+
+### GET /api/admin/fallback/status
+回退策略状态：`enabled`、失败阈值 3、目标 `local`、`autoRecover` 与历史。
+当前是固定回执形状，参数不来自配置文件——改这里要连文案一起改，否则会骗人。
+
+---
+
+## 18. 安全中心
+
+### GET /api/admin/security/decisions
+防护决策短账本 + 计数。`?limit=`（1–100，默认 30）、`?kind=dlp`、`?verdict=deny`
+过滤；`?lite=1` 只回事件不回统计，给高频轮询用。
+
+### GET /api/admin/security/threats
+威胁库视图（`threatDB` 快照），支持按类型/状态过滤。只读。
+
+### GET /api/admin/security/anomaly
+动态防护打分面板：挑战/封禁两条阈值、半衰期、客户端近 10 条打分与规则命中。
+阈值来自运行时配置，改配置即时反映。
+
+### POST /api/admin/security/resolve
+把一条威胁标为已处理：body `{"id":"…"}`。只改状态，不动原始证据。
+
+### GET /api/admin/security/quarantine
+隔离区清单（`quarantineDB` 快照）+ 总数。
+
+### POST /api/admin/security/quarantine/restore
+从隔离区恢复：body `{"id":"…"}`。恢复动作记审计，保留原隔离记录。
+
+### GET /api/admin/security/mcp/servers
+对每个配置的外部 MCP 服务器做安全评估（`evaluateMCPServer`），返回逐台结论。
+只读，不拉起进程。
+
+### POST /api/admin/security/mcp/validate
+对单个 MCP 服务器做一次校验：body `{"name":"…"}`。校验结果不回写配置。
+
+### GET /api/admin/mcp/pins
+MCP 工具钉扎快照（哪些 server/tool 已被批准）。**路由角色下限 `admin`/`global_admin`**，
+由 `guardRoles` 同时写进中间件与处理器。
+
+### POST /api/admin/mcp/pins/approve
+批准一个工具钉扎：body `{"server":"…","tool":"…"}`。同样限 `admin`/`global_admin`。
+
+### GET · POST /api/admin/security/profile
+GET 返回当前安全档位与生效矩阵（`secProfileSnapshot`）；POST 改档位，可带
+`profile`、`overrides`、`challenge` 等字段。改档位属改默认安全姿态，限
+`admin`/`global_admin`。
+
+### POST /api/admin/security/csp/update
+改 CSP 运行参数：`enabled`、`reportOnly`、`customPolicy`、`reportURI`。传空对象即无操作。
+
+### GET /api/admin/security/csp/reports
+CSP 违规报告（最多最近 100 条）。
+
+### POST /api/admin/security/csp-report
+浏览器 `report-uri` 上报入口。**请求体硬上限 64 KiB**，超了直接 400；
+不做鉴权之外的额外校验——它必须能被浏览器匿名打到。
+
+### POST /api/admin/tripwire/scan
+手动跑一次 Prompt Injection 检测：body `{"text":"…","direction":"inbound|outbound","source":"user|model|tool"}`。
+返回命中项与处置建议，**不执行任何处置**。
+
+---
+
+## 19. 管理运维
+
+### GET /api/admin/audit-logs
+审计查询，按租户硬隔离（`MT_AUDIT_ISOLATION`）：`global_admin`/`global_auditor` 可查全部，
+`?tenant=x` 定向跨租户查询会记 `AUDIT_CROSS_TENANT_ACCESS`；`admin`/`auditor` 仅本租户；
+`team_lead` 仅本租户本组；`user`/`readonly` 在矩阵层就被拒。
+
+### POST /api/admin/config/revert
+回滚到上一份合法配置。仅 `admin`（处理器内直接判角色，不走矩阵）。
+回滚前的那份会被存成"上一份"，所以连点两次是来回切，不是一路向前。
+
+### GET /api/admin/hardware/assessment
+硬件评估（`hardwareAdvisor` 模块）：CPU/内存/磁盘评分与推荐档位。只读。
+
+### GET /api/admin/sidecar/status
+边车（sidecar）模块状态快照：模块清单、拒绝清单、告警位。只读。
+
+### POST /api/admin/sidecar/reload
+全量重载边车模块，含"重新纳管此前停用的模块"。**会改变运行态**，限管理员。
+
+### ALL /api/ext/
+路径形如 `/api/ext/{模块}/{路径…}`，边车反向代理。模块 ID 先过注册表校验（与 manifest 一致才放行），再按剩余路径转发。
+它挂在完整中间件链之后：WAF / RBAC / 限流 / 审计全部生效——**代理不是后门**。
+
+### GET /api/admin/iprep/status
+IP 信誉表快照：`enabled`、逐 IP 分数、封禁位。只读。
+
+### POST /api/admin/iprep/unban
+解封一个 IP：body `{"ip":"…"}`。处理器内判角色（需 `admin`），并清掉对应信誉分。
+
+### GET /api/admin/router/status
+智能路由透明化：每个 arm 的统计、最近决策、探索率 epsilon。评分榜与动态防护页的数据源。
+
+### GET · POST /api/admin/scoreboard
+模型评分榜。GET 读；POST 触发一次"把边车跑完的 lm-eval 结果导入"，属于手动刷新。
+
+### GET /api/admin/guard/status
+资源守护器面板：当前档位（L0 正常 / L1 降级 / L2 熔断 / L3 停机流程）、生态位、
+内存上限、L3 触发时间、模型加载熔断位。
+
+### GET /api/admin/defense/ladder
+防御阶梯只读面板。**不改任何判定**：缺口修复建议只作为文本返回，由人自己执行。
+
+### GET /api/admin/semantic/status
+语义防护灰区画像：`enabled`、总判定数、灰区数、缓存长度、配置。只读。
+
+### POST /api/admin/v32/auto-discovery/scan
+触发一次本地发现扫描（`autoDiscovery` 模块）。当前实现是"记日志 + 回执"，
+真正扫描在下面的 results 里同步做。
+
+### GET /api/admin/v32/auto-discovery/results
+本地发现结果（`discoverLocal()`）：本机可用的模型/运行时/工具。
+
+### POST /api/admin/shutdown
+从前端发起的合法关闭。要先有身份（`identityFromRequest`），再走自保护流程，
+不是无脑 `os.Exit`——否则任何人都能一键停网关。
+
+---
+
+## 20. 租户与共享上下文
+
+### GET /api/admin/tenants/status
+租户状态面板（矩阵类 `tenant.status`）：`global_admin` 看全部，
+`admin`/`auditor`/`team_lead` 仅本租户，`user`/`readonly` 在矩阵层已拒。
+
+### GET /api/admin/whitelist/status
+零信任白名单注册表：动态 kinds 的完整性状态 + 静态清单（`wlRegistryView`）。
+
+### GET /api/admin/audit/group-summary
+按组审计视图：`?tenant=x&group=y`。`team_lead` 自动限定本租户本组；
+`global_admin` 可跨租户，跨租户查询同样记 `AUDIT_CROSS_TENANT_ACCESS`。
+
+### GET /api/admin/v322/status
+v3.2.2 治理层总览：共享记忆/共享信息的规模、守门人、OAuth、审计 v2 状态。
+`admin.read` 类，聚合但不泄密（只给计数与开关，不给内容）。
+
+### GET · POST · DELETE /api/context/memory
+共享记忆 REST：GET 按 `?prefix=` 列条目，POST 写入，DELETE 删除。租户由身份决定，
+不是请求参数——客户端改不了自己的作用域。
+
+### GET · POST · DELETE /api/context/info
+共享信息 REST：同上形状，`?limit=` 控制 GET 的条数。信息是"事实卡片"，
+记忆是"对话摘要"，两者分开存，键空间也分开。
+
+### POST /api/context/build
+组装一次上下文包（`buildContextPack`）：body 是 `ContextBuildOpts`，空 body 等于全默认，
+两者都没指定时默认把共享信息与共享记忆都带上。返回 `{success, pack}`。
+
+---
+
+## 21. 更新与 MCP 市场
+
+### GET /api/admin/installer-info
+给前端"打开本地客户端"按钮做决策：`hasDesktopClient`、`platform`、`arch`。
+探测的是本机有没有桌面客户端，不是"要不要装"。
+
+### GET /api/v1/mcp/marketplace
+MCP 市场清单：内置集成（`Registry`）逐个带上版本/安装/启用/运行/进程号/是否有更新。
+
+### GET /api/v1/mcp/marketplace/check-all
+对每个已安装集成跑一次更新检查，返回 `name/current/latest/hasUpdate`。
+会打网络，属于"慢接口"，前端要显示进度。
+
+### ALL /api/v1/mcp/marketplace/
+路径形如 `/api/v1/mcp/marketplace/{name}/{action}`，按 `action` 分派：空 → 状态，`download` / `enable` / `disable` / `update`。
+未知集成 404、未知动作 404——不猜。
+
+### GET /api/v1/mcp/community/sources
+社区包源清单（`registry`）：信任级别、启用状态、上次刷新时间。
+
+### POST /api/v1/mcp/community/sources/
+新增包源。`personal` 信任级别是"个人源"，其包默认要显式确认才装。
+
+### DELETE /api/v1/mcp/community/sources/delete/
+路径尾部带 `{id}`。删除一个包源（连带它的缓存包）。
+
+### POST /api/v1/mcp/community/sources/refresh/
+路径尾部带 `{id}`。刷新单个源：重新拉索引、更新缓存。
+
+### POST /api/v1/mcp/community/refresh-all
+刷新全部源。失败源单独记，不影响其它源。
+
+### GET /api/v1/mcp/community/packages
+缓存里的包清单，`?q=` 按名称/描述模糊搜、`?source=` 按源过滤。
+
+### GET /api/v1/mcp/community/packages/
+路径尾部带 `{id}`。单个包详情（清单字段 + 下载地址 + sha256 + 签名）。
+
+### POST /api/v1/mcp/community/packages/download/
+路径形如 `/{id}/download`。下载并安装：先下到临时文件，**sha256 缺失即拒收**，再按信任锚验签，
+两者都过才落到安装目录，最后记审计。个人源的包会在响应头带
+`X-Personal-Package: true` 提示前端先确认。验签失败一律 400，文件不落地。
+
+### POST /api/v1/mcp/community/packages/verify/
+路径形如 `/{id}/verify`。只验不装：跑 sha256 与签名两关，逐关返回 OK/FAIL 明细，便于排查"为什么装不上"。
+
+### POST /mcp
+MCP 外部端点（JSON-RPC 风格）：body 是 MCP 请求体，经 `mcpExternal` 模块闸门。
+模块关闭时整条路径不可用。
+
+---
+
+## 22. 智能体与工具
+
+### POST /api/agents/
+路径即 `/api/agents/{id}`：取第 5 段当 agentID，用指定智能体跑一次对话。ID 不存在走默认助手。
+
+### GET /api/agents
+智能体清单：内置 4 个（通用/代码/写作/安全分析）+ 用户自定义。
+
+### POST /api/chat/team
+多智能体协作：body 是 `AgentTeamRequest`，按角色分派后汇总。
+
+### POST /api/tools/
+路径形如 `/api/tools/{name}`，直接调用内置工具：工具名从路径取，body 是参数 map。工具必须在白名单注册表里，
+且与 `/api/admin/tools/catalog` 同源——页面上看不到的工具，这里也调不到。
+
+### POST /api/agent/loop
+启动一次智能体循环（多步计划执行），必须先有身份。返回循环 ID 与首步状态。
+
+### POST /api/agent/loop/resume
+从暂停/待确认处恢复循环。恢复同样要身份，且只能恢复自己的循环。
+
+### GET /api/agent/plans
+列出 `state/plans` 下的计划文件，返回 `{plans, count}`。目录不存在时给空列表而不是报错。
+
+---
+
+## 23. 观测
+
+### GET /metrics
+Prometheus 拉取端点（`text/plain; version=0.0.4`）。走 `gatewayMiddleware` 鉴权
+（`X-API-Key`），RBAC 归入 app 端点类——全角色可读，`readonly` 也能拉。
+**输出保证不含任何密钥**，这是它敢开放给只读角色的前提。
+
+### GET /api/admin/traces
+最近 trace 与 span 时间线，`?limit=`（上限 = 环形缓冲容量）。在内存里，重启即失，不落盘。
+
+---
+
+## 24. 治理层（v3.2–v3.8）
+
+### GET /api/admin/v32/providers
+Provider 注册表面板：顺序、熔断状态、`keySet` 布尔。`?lite=1` 精简。
+**永不输出密钥本体**，只有"有没有配"。
+
+### POST /api/admin/v32/providers/probe
+手动触发健康探测：全量，或 `?id=xxx` 单个。与 `auto-discovery/scan` 同级（`admin.write`）。
+
+### GET /api/admin/v32/pool
+HTTP 连接池指标（`poolStats`）：空闲/在用/复用率。
+
+### POST /api/admin/v32/pool/tune
+运行时调参：`{"adaptive":true|false,"maxIdlePerHost":32}`。请求体上限 4 KiB。
+
+### GET /api/admin/runtime/languages
+运行时语言探测报告（首次调用触发探测并缓存）：`available`/`missing` 两类清单。
+
+### GET /api/admin/tools/catalog
+工具目录：与 `tools_allowlist.go` 共用同一注册表，保证"页面上看到的"就是"模型能用的"。
+
+### GET /api/admin/kb/backup/export
+导出知识库备份（`{filename, content}`），`LevelPublic` 脱敏级别，限管理员并记审计。
+
+### GET /api/admin/mcp/status
+MCP 总览：外部服务器数、已批准 pin 数。只读，不拉起进程。
+
+### GET /api/admin/v32/cache
+缓存指标（`cacheStats`）：命中率、条目数、容量。
+
+### GET · POST /api/admin/v33/capabilities
+GET 能力矩阵（`capKnown` + 描述 + 自动改道开关）；POST 写覆盖层
+`{"model":…,"capabilities":null|{…}}`，`null` 表示"恢复自动推断"。
+
+### GET · POST /api/admin/v34/meter
+Token 计量。GET 回今日/各天/按模型 top/最近明细；POST 清零并记 `METER_RESET` 审计。
+
+### POST /api/v34/meter/estimate
+按文本估算 tokens 与成本参考：`{"text":"…","model":"…"}`。纯计算，不调上游。
+
+### GET · POST /api/admin/v34/connectors
+GET 目录 + 实例；POST 启用/更新/禁用实例。目录是内置模板，实例是用户配置。
+
+### GET · POST /api/admin/v35/profile
+GET 档案清单 + 当前模块态；POST `apply`/`save`/`delete` 一个档案。
+档案 = 一组模块开关的命名快照，"当前档案"由模块态是否与档案闭合态完全一致推断。
+
+### GET · POST /api/admin/v35/adaptive
+GET 建议列表 + 模块使用画像；POST 应用一条建议（应用后仍可回退）。
+
+### GET · POST /api/admin/v35/ui-mode
+GET 当前 UI 模式；POST 切换 `beginner`|`advanced`。只影响前端呈现密度，不改权限。
+
+### GET /api/admin/v37/extender
+扩展器探测：逐目标 `detect()` 是否已安装 + 端点信息，汇总已安装数。
+
+### GET /api/admin/v38/personas
+职业（persona）清单 + 当前职业。`?lite=1` 只回精简字段——前端首屏用 lite 版本。
+
+### POST /api/admin/v38/persona/select
+切换职业：body `{"id":"…"}`。切换会连带改变模型推荐与链路提示。
+
+### GET /api/admin/v38/persona/current
+当前职业详情 + 持久化的职业状态（`cfg.Persona`）。
+
+### GET /api/admin/v38/model-matrix
+模型矩阵：扫描本机模型，按当前职业需求标注匹配度。
+
+### POST /api/admin/v38/model-preheat
+按当前职业自动匹配并"预热"模型。当前实现是记日志 + 返回预热状态，**不真的拉起模型**。
+
+### GET /api/admin/v38/model-catalog
+按职业给的模型目录：`?persona=`（默认当前）、`?limit=`（截断）。
+
+### GET /api/admin/v38/model-recommend
+按职业 + 任务类推荐模型：`?persona=`、`?task=`（默认职业任务类）、`?limit=`（默认 5）。
+
+### GET /api/admin/v38/chainopt/status
+链路优化状态：当前职业、会话提示（`currentChatHints`）与优化建议。只读。
+
+### POST /api/agent/shell
+网关自带智能体的受限 shell。三道闸门：`intent` 必填（没声明就拒并记
+`AGENT_SHELL_DENY`）、`cap_token` 必须由 `/api/agent/intent` 签发且绑定同一
+用户/命令/意图、每次调用都写审计并带六层闸门轨迹与 actor/phase。
+路由角色下限 `agent`/`verifier`/`admin`/`global_admin`。
+
+### POST /api/agent/intent
+为一条命令声明意图，换取能力令牌：`{"cmd":"kb.add","intent":"记录审计结论"}`。
+令牌绑定用户 + 命令 + 意图，换不了别的命令。
+
+### GET · POST /api/agent/plan
+GET 回计划模板与来源清单（`templates`、`maxSteps`）；POST 按目标生成计划。
+生成的计划**不执行**，执行要走 `/api/agent/plan/run`。
+
+### POST /api/agent/plan/run
+执行计划：`{"plan":…,"cap_token":"…","cap_tokens":{"s1":"…"}}`。
+按 step_id 给每步单独的能力令牌，未列出的步骤回落到 `cap_token`。
+角色下限含 `team_lead`/`user`——计划执行不是管理员专属。
+
+### GET /api/agent/capabilities
+"我这个角色能调哪些命令"的清单。验证者看到的是一份只读能力表。
+
+### GET /api/admin/agent/tokens
+列出当前存活的能力令牌（`capList`）。限 `admin`/`global_admin`。
+
+### POST /api/admin/agent/tokens/revoke
+吊销能力令牌，三选一：`{"jti":…}` / `{"user":…}` / `{"all":true}`。
+吊销立即生效，不等令牌自然过期。
+
+---
+
+## 25. 国际化
+
+### GET /api/i18n/bundle
+某个语言的完整语言包：`?lang=`，缺省按 `Accept-Language` 猜（`pickLang`）。
+
+### GET /api/i18n/t
+单键翻译：`?key=…&lang=…&n=<数量>`。`n` 用来选复数形态；缺 `key` 直接 400。
+
+### GET /api/i18n/languages
+可用语言清单，按语言码排序。
+
+### GET /api/i18n/dashboard
+i18n 面板数据：各语言条目数、缺失键、回退统计。
+
+### POST /api/admin/i18n/reload
+强制重载语言包（改完语言文件不用重启）。
+
+### GET /api/i18n/stream
+SSE：语言包变更通知。**非敏感只读流**，但公共路由不等于允许任意站点读取——
+响应里显式删掉 `Access-Control-Allow-Origin`，让跨源 `EventSource` 在浏览器层被拒。
+
+---
+
+## 26. OAuth
+
+### GET /oauth/login
+302 到 IdP（`oidcFetchDiscovery` 后取授权端点）。OAuth 未配置时 **503 fail-close**，
+不会退化成"本地放行"。
+
+### GET /oauth/callback
+IdP 回调：换 token、验签、发会话（`tsg_s_*` 前缀）。公共路由，靠 state + 验签自保。
+IdP 带 `error` 回来时也走到这里，返回明确错误而不是 500。
+
+### POST /oauth/logout
+注销 OAuth 会话。**只接受会话令牌**（`tsg_s_*`），拿 API Key 来注销会被 400 拒掉——
+API Key 不是会话，注销它没有语义。
+
+### GET /api/admin/oauth/status
+OAuth 配置健康视图：是否启用、缺哪几项、当前会话数。只给开关与计数，不泄密。

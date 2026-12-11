@@ -28,7 +28,12 @@ REF_MD = os.path.join(ROOT, "docs", "api-reference.md")
 COVER_MD = os.path.join(ROOT, "docs", "API_COVERAGE.md")
 BASELINE = os.path.join(ROOT, "docs", "spec", "api-docs-uncovered.baseline")
 
-PATH_RE = re.compile(r"(?<![\w>`])(/api/[A-Za-z0-9_./{}\-]+|/health|/ws/events)")
+PATH_RE = re.compile(
+    r"(?<![\w>`/])(/api/[A-Za-z0-9_./{}\-]+|/v1beta/[A-Za-z0-9_./{}\-]+"
+    r"|/v1(?:/[A-Za-z0-9_./{}\-]+)?|/oauth/[A-Za-z0-9_./{}\-]+"
+    r"|/health|/ws/events|/mcp|/metrics)(?![\w])"
+)
+ROOT_INLINE = "`/`"
 
 
 def registered_routes():
@@ -52,6 +57,10 @@ def documented_paths(text):
         p = m.group(1).split("?")[0].rstrip("/").rstrip(".,;:，。")
         if len(p) > 1:
             paths.add(p)
+    # 根路径单独认：`/` 太短，放进 PATH_RE 会把正文里所有斜杠都当接口。
+    # 约定写成行内代码 `/`（通常出现在 `### GET `/`` 这种标题里），一处即可。
+    if ROOT_INLINE in text:
+        paths.add("/")
     return paths
 
 
@@ -81,7 +90,12 @@ def self_test():
     if compare(reg, doc2) != ([], []):
         print("[FAIL] 自测：全叙述时误报")
         return 1
-    print("[PASS] 自测：幽灵路由与覆盖缺口都能抓到，全叙述时零误报")
+    # 根路径：只有行内代码 `/` 才算叙述过，正文里的斜杠不算
+    got = documented_paths("见 ### GET /api/a 与 `/`，另见 a/b 与 http://x/y")
+    if got != {"/", "/api/a"}:
+        print("[FAIL] 自测：根路径识别不对（得到 %s）" % sorted(got))
+        return 1
+    print("[PASS] 自测：幽灵路由与覆盖缺口都能抓到，全叙述时零误报，根路径按 `/` 认")
     return 0
 
 
