@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"io"
 	"net/http"
 	"os"
@@ -181,7 +182,7 @@ func callExternalMCPOpt(serverName, method, toolName string, args map[string]int
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, server.Command, server.Args...)
-	applyHiddenWindow(cmd)
+	platform.ApplyHiddenWindow(cmd)
 	stdin, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	cmd.Stderr = io.Discard

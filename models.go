@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"io"
 	"net/http"
 	"os"
@@ -206,7 +207,7 @@ func startLocalModel(id string) error {
 
 	cmd := exec.Command(serverPath, "-m", modelPath, "--port", strconv.Itoa(modelPort), "-ngl", "0", "-c", "4096")
 	cmd.Dir = llamaDir
-	applyHiddenWindow(cmd)
+	platform.ApplyHiddenWindow(cmd)
 
 	if err := cmd.Start(); err != nil {
 		mu.Lock()

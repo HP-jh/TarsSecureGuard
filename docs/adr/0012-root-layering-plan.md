@@ -1,8 +1,8 @@
 # ADR-0012：根包拆包先立账再动刀，四刀推进、每刀可回滚
 
-- 状态：已采纳（计划；账本随 v5.5.69 落地，搬代码自下一轮开始）
+- 状态：已采纳（执行中；账本 v5.5.69 落地，刀 1 v5.5.70 落地，刀 2–4 未开始）
 - 日期：2026-12-11
-- 影响面：仓库根包（`package main`，159 文件 / 39,224 行）、`docs/LAYERING.md`、`scripts/check.sh`
+- 影响面：仓库根包（`package main`）、`internal/platform`、`docs/LAYERING.md`、`scripts/check.sh`
 
 ## 背景
 
@@ -63,6 +63,36 @@ HTTP 处理器、策略判定、外部适配器、共享状态和启动装配，
 4. `bash scripts/check.sh --attacks` 全绿（含 `--shuffle`、六目标交叉编译、攻击集）；
 5. 每刀一个 commit，可单独 revert；
 6. **账本数字必须下降**——跑完一刀文件数/顶层 `var` 数没降，说明那一刀没真拆，只是搬了代码位置。
+
+## 刀 1 落地记录（v5.5.70）
+
+刀 1 的判据是"无状态叶子"：搬走它，既不需要把根包的状态传进去，也不需要它反向调用根包。
+用 `go/ast` 逐文件算过"引用了别的文件定义的符号"数量，真正为 0 的只有 13 个文件，其中属于
+适配器层的是下面这 7 个（其余分属 HTTP 面与核心层，按第 4 刀/第 3 刀再动）：
+
+| 原文件 | 去处 | 导出符号 |
+|---|---|---|
+| `hardware_linux.go` / `hardware_windows.go` / `hardware_darwin.go` | `internal/platform/mem_*.go` | `PhysicalMemoryGB()` |
+| `process_other.go` / `process_windows.go` | `internal/platform/hidden_*.go` | `ApplyHiddenWindow(cmd)` |
+| `tier1_unix.go` / `tier1_windows.go` | `internal/platform/proctree_*.go` | `Tier1ExecCmd(cmd, timeout)` |
+
+顺手做掉两件必然发生的事：
+
+1. **darwin 的内存探测不再走 `runCmd`**：改成 `syscall.Sysctl("hw.memsize")`。内存总量是只读常量，
+   为它占一条 tier1 命令白名单条目没有道理，搬包正好把这层依赖去掉，而不是搬到新包再想办法塞回去。
+2. **Windows 的 Job Object 代码去重**：`tier1_windows.go` 与 `sidecar_hub_windows.go` 原本各写了一份
+   "建 KillOnClose Job + 按 pid 绑定 + 失败降级单进程 Kill"，现在共用 `platform.AttachKillTree(cmd)`。
+   这是拆包该有的副产品——同一段进程树清理逻辑此前有两个副本，改一处漏一处就是"某条路径杀不干净"。
+
+## 刀 2–4 没开始的原因（诚实记录）
+
+刀 2 的门槛不是"再搬几个文件"，而是**共享状态的归属决策**：`cfg` 被 59 个文件引用、`cfgMu` 39、
+`mu` 26、`logs` 14。搬任何一条非叶子路径（`syslog`、`av_compat`、`guard_rust`、`circuit`、`pool`），
+都要先回答"这些状态放核心层还是抽独立 state 包、访问器是只读还是读写"。这个决定一旦定错，
+回滚成本远高于重做一遍；而定对需要有真机行为对照，不是一次性改完就能验的。
+
+所以本 ADR 的执行顺序保持：**先机制（刀 1 已验）→ 再状态归属（刀 2 的第一个 commit 应该是
+`internal/state` 的设计 + 一个最窄的试点，而不是批量搬文件）→ 核心层分块 → HTTP 面收尾**。
 
 ## 本轮做与不做（v5.5.69）
 

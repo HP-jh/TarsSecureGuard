@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package platform
 
 // v3.0.1 Tier 1 Windows 平台执行器（[TIER1_PROC_TIMEOUT] 进程树清理）：
 // 子进程绑定 Job Object（JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE），超时时
@@ -10,6 +10,7 @@ package main
 
 import (
 	"os/exec"
+	"sync"
 	"syscall"
 	"time"
 	"unsafe"
@@ -58,20 +59,71 @@ type jobObjectExtendedLimitInfo struct {
 	PeakJobMemoryUsed     uintptr
 }
 
-// tier1ExecCmd 启动命令并以 deadline 看护：超时清理整棵进程树。
-// 返回 timedOut 表示是否因超时被强制清理。
-func tier1ExecCmd(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
-	applyHiddenWindow(cmd)
-
-	var job syscall.Handle
-	if h, _, _ := procCreateJobObjectW.Call(0, 0); h != 0 {
-		job = syscall.Handle(h)
-		info := jobObjectExtendedLimitInfo{}
-		info.BasicLimitInformation.LimitFlags = jobObjectLimitKillOnJobClose
-		procSetInformationJobObj.Call(
-			uintptr(job), jobObjectExtendedLimitInfoClass,
-			uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
+// newKillOnCloseJob 建一个"句柄关闭即杀"的 Job；失败返回 0（调用方降级为单进程 Kill）。
+func newKillOnCloseJob() syscall.Handle {
+	h, _, _ := procCreateJobObjectW.Call(0, 0)
+	if h == 0 {
+		return 0
 	}
+	job := syscall.Handle(h)
+	info := jobObjectExtendedLimitInfo{}
+	info.BasicLimitInformation.LimitFlags = jobObjectLimitKillOnJobClose
+	procSetInformationJobObj.Call(
+		uintptr(job), jobObjectExtendedLimitInfoClass,
+		uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
+	return job
+}
+
+// assignToJob 把已启动的进程绑进 Job。os.Process 无公开句柄，按 pid 重开。
+func assignToJob(job syscall.Handle, pid int) bool {
+	if job == 0 || pid <= 0 {
+		return false
+	}
+	hProc, _, _ := procOpenProcess.Call(processSetQuota|processTerminate, 0, uintptr(pid))
+	if hProc == 0 {
+		return false
+	}
+	defer procCloseHandle.Call(hProc)
+	r, _, _ := procAssignProcessToJobObj.Call(uintptr(job), hProc)
+	return r != 0
+}
+
+func pidOf(cmd *exec.Cmd) int {
+	if cmd == nil || cmd.Process == nil {
+		return 0
+	}
+	return cmd.Process.Pid
+}
+
+// AttachKillTree 在 cmd.Start 成功后把进程绑进 KillOnClose Job，返回幂等的强杀函数：
+// 绑定成功则清整棵进程树，失败降级为单进程 Kill。sidecar 与 tier1 共用这一份实现
+// （此前同款代码在 sidecar_hub_windows.go 与 tier1_windows.go 各写了一遍）。
+func AttachKillTree(cmd *exec.Cmd) func() {
+	job := newKillOnCloseJob()
+	if !assignToJob(job, pidOf(cmd)) && job != 0 {
+		procCloseHandle.Call(uintptr(job))
+		job = 0
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			if job != 0 {
+				procTerminateJobObject.Call(uintptr(job), 1)
+				procCloseHandle.Call(uintptr(job))
+				return
+			}
+			if cmd != nil && cmd.Process != nil {
+				_ = cmd.Process.Kill()
+			}
+		})
+	}
+}
+
+// Tier1ExecCmd 启动命令并以 deadline 看护：超时清理整棵进程树。
+// 返回 timedOut 表示是否因超时被强制清理。
+func Tier1ExecCmd(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
+	ApplyHiddenWindow(cmd)
+	job := newKillOnCloseJob()
 
 	if err = cmd.Start(); err != nil {
 		if job != 0 {
@@ -79,22 +131,9 @@ func tier1ExecCmd(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err erro
 		}
 		return false, err
 	}
-
-	if job != 0 {
-		// os.Process 无公开句柄：按 pid 用 PROCESS_SET_QUOTA|PROCESS_TERMINATE 重开
-		hProc, _, _ := procOpenProcess.Call(
-			processSetQuota|processTerminate, 0, uintptr(cmd.Process.Pid))
-		if hProc != 0 {
-			if r, _, _ := procAssignProcessToJobObj.Call(uintptr(job), hProc); r == 0 {
-				// 绑定失败：Job 无用，降级为单进程 Kill
-				procCloseHandle.Call(uintptr(job))
-				job = 0
-			}
-			procCloseHandle.Call(hProc)
-		} else {
-			procCloseHandle.Call(uintptr(job))
-			job = 0
-		}
+	if !assignToJob(job, pidOf(cmd)) && job != 0 {
+		procCloseHandle.Call(uintptr(job))
+		job = 0
 	}
 
 	done := make(chan error, 1)

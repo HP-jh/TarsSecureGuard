@@ -1,13 +1,13 @@
 //go:build windows
 
-package main
+package platform
 
 import (
 	"syscall"
 	"unsafe"
 )
 
-// physicalMemoryGB Windows：GlobalMemoryStatusEx 取物理内存总量
+// PhysicalMemoryGB Windows：GlobalMemoryStatusEx 取物理内存总量
 type memoryStatusEx struct {
 	dwLength     uint32
 	dwMemoryLoad uint32
@@ -20,7 +20,7 @@ type memoryStatusEx struct {
 	ullAvailExt  uint64
 }
 
-func physicalMemoryGB() float64 {
+func PhysicalMemoryGB() float64 {
 	var m memoryStatusEx
 	m.dwLength = uint32(unsafe.Sizeof(m))
 	proc := syscall.NewLazyDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")

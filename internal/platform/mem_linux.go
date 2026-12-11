@@ -1,6 +1,6 @@
 //go:build linux
 
-package main
+package platform
 
 import (
 	"os"
@@ -8,8 +8,8 @@ import (
 	"strings"
 )
 
-// physicalMemoryGB Linux：/proc/meminfo MemTotal（kB）
-func physicalMemoryGB() float64 {
+// PhysicalMemoryGB Linux：/proc/meminfo MemTotal（kB）
+func PhysicalMemoryGB() float64 {
 	data, err := os.ReadFile("/proc/meminfo")
 	if err != nil {
 		return 0

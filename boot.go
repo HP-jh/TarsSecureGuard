@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"github.com/HP-jh/TarsSecureGuard/kingdom"
 	"github.com/HP-jh/TarsSecureGuard/pkg/mcp"
 	"github.com/HP-jh/TarsSecureGuard/pkg/mcp/community"
@@ -43,7 +44,7 @@ func runGateway() {
 	// v3.0.0 A/B 线初始化：守护器状态恢复 + IP 信誉表加载 + 内存软上限
 	loadGuardState()
 	ipRepLoad()
-	applyMemorySoftLimit(int(physicalMemoryGB() * 1024))
+	applyMemorySoftLimit(int(platform.PhysicalMemoryGB() * 1024))
 	// v3.0.0 C 线初始化：bandit 状态恢复 + lm-eval 离线评测导入（可选，相对参考）
 	rtLoad()
 	sbLoadLMEval()
@@ -92,7 +93,7 @@ func runGateway() {
 	initStability()
 	syslogInit()
 	initSelfProtect()
-	// v5.5.69：防护五层启动打点（一行日志 + critical 缺口落审计；只读，不阻塞）
+	// v5.5.70：防护五层启动打点（一行日志 + critical 缺口落审计；只读，不阻塞）
 	initDefenseLadder()
 	initAVCompat()
 	syslogWrapStartup()

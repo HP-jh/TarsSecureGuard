@@ -5,10 +5,10 @@ import (
 	"testing"
 )
 
-// frontendSource 返回"整个网页前端"的合并文本（v5.5.69）。
+// frontendSource 返回"整个网页前端"的合并文本（v5.5.70）。
 //
 // 背景：前端在 v5.5.67 前是 index.html 一个文件，测试普遍直接读它并断言
-// `strings.Contains(html, …)`。v5.5.69 把样式与脚本拆成 app.css / app.1…app.8，
+// `strings.Contains(html, …)`。v5.5.70 把样式与脚本拆成 app.css / app.1…app.8，
 // 入口只剩骨架。这些断言的意图是"前端里有这段"，不是"入口文件里有这段"，
 // 所以统一改读整包：入口 + 样式 + 全部脚本。
 //

@@ -8,6 +8,38 @@
 
 ## [Unreleased]
 
+## [v5.5.70] - 2026-12-11
+
+根包拆包的**刀 1**：把适配器层里真正"无状态"的平台叶子搬进 `internal/platform`。
+判据不是"看着像适配器"，而是用 `go/ast` 算出来的：搬走它，既不用把根包状态传进去，
+也不用它反向调用根包。159 个文件里满足这个条件的只有 13 个，属于适配器层的 7 个本轮搬完。
+
+### Changed
+- **平台叶子进 `internal/platform`**：`PhysicalMemoryGB()`（linux/windows/darwin）、
+  `ApplyHiddenWindow(cmd)`（windows / 非 windows 双实现）、`Tier1ExecCmd(cmd, timeout)`
+  （unix 进程组 / windows Job Object）。根包侧 7 个文件删除，调用点 8 处改限定名，
+  行数与文件数同步下降：**159 → 152 文件、39,224 → 38,913 行、398 → 391 顶层 var**。
+- **darwin 内存探测去掉 `runCmd` 依赖**：改用 `syscall.Sysctl("hw.memsize")`。内存总量是只读常量，
+  不该占一条 tier1 命令白名单条目——搬包正好把这层依赖消掉，而不是搬过去再塞回来。
+- **Windows 进程树清理去重**：`tier1_windows.go` 与 `sidecar_hub_windows.go` 此前各写一份
+  "建 KillOnClose Job + 按 pid 绑定 + 失败降级单进程 Kill"，现共用 `platform.AttachKillTree(cmd)`。
+  `sidecar_hub_windows.go` 从 70 行降到 38 行。
+
+### Added
+- `internal/platform/proctree_windows.go` 新增 `AttachKillTree`，把 Job Object 的"建、绑、降级、幂等强杀"
+  收成一处；`Tier1ExecCmd` 与 sidecar 都走它。
+
+### 实测
+- 六目标交叉编译通过（linux/amd64·arm64、darwin/amd64·arm64、windows/amd64·arm64）；
+  其中 windows 目标此前因 Job 符号被搬走而红过一次，正是这次去重解决的。
+- `go test ./...` 全绿；`bash scripts/check.sh --attacks` **ALL PASS，15 项**。
+- 账本三项全部下降（文件 −7、顶层 var −7），符合 ADR-0012 的"每刀数字必须下降"验收。
+
+### 未做（如实记录）
+- **刀 2–4 未开始**。刀 2 的前提是共享状态归属决策（`cfg` 59 文件、`cfgMu` 39、`mu` 26、`logs` 14），
+  这个决定需要真机行为对照，不适合在一轮里顺手做掉；刀 3（核心层）、刀 4（HTTP 面）在其后。
+  详见 `docs/adr/0012-root-layering-plan.md`。
+
 ## [v5.5.69] - 2026-12-11
 
 这一版对根包 god package 只做一件事：**立账**。四项链路债的前三条（前端单文件、

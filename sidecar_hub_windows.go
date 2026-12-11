@@ -10,15 +10,13 @@ package main
 
 import (
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"os/exec"
-	"sync"
-	"syscall"
-	"unsafe"
 )
 
 // sidecarPrepareOS 在 cmd.Start 前设置进程属性。
 func sidecarPrepareOS(cmd *exec.Cmd, m *sidecarModule) error {
-	applyHiddenWindow(cmd)
+	platform.ApplyHiddenWindow(cmd)
 	if m.User != "" {
 		auditLog("SIDECAR_PRIVILEGE_KEEP", "sidecarHub", fmt.Sprintf(
 			"模块 %s manifest 指定 user=%q：Windows 无 setuid 机制，按当前用户运行（传输层 token 鉴权不受影响）",
@@ -28,43 +26,7 @@ func sidecarPrepareOS(cmd *exec.Cmd, m *sidecarModule) error {
 }
 
 // sidecarAttachOS 在 cmd.Start 成功后返回进程树强杀函数（幂等）。
-// Job 创建/绑定失败时降级为单进程 Kill（tier1_windows.go 同款策略）。
+// Job 创建/绑定失败时降级为单进程 Kill——与 tier1 共用 internal/platform 那一份实现。
 func sidecarAttachOS(cmd *exec.Cmd, m *sidecarModule) func() {
-	var once sync.Once
-	job := syscall.Handle(0)
-	if h, _, _ := procCreateJobObjectW.Call(0, 0); h != 0 {
-		job = syscall.Handle(h)
-		info := jobObjectExtendedLimitInfo{}
-		info.BasicLimitInformation.LimitFlags = jobObjectLimitKillOnJobClose
-		procSetInformationJobObj.Call(
-			uintptr(job), jobObjectExtendedLimitInfoClass,
-			uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info))
-		if cmd.Process != nil {
-			hProc, _, _ := procOpenProcess.Call(
-				processSetQuota|processTerminate, 0, uintptr(cmd.Process.Pid))
-			if hProc != 0 {
-				if r, _, _ := procAssignProcessToJobObj.Call(uintptr(job), hProc); r == 0 {
-					procCloseHandle.Call(uintptr(job))
-					job = 0
-				}
-				procCloseHandle.Call(hProc)
-			} else {
-				procCloseHandle.Call(uintptr(job))
-				job = 0
-			}
-		} else {
-			procCloseHandle.Call(uintptr(job))
-			job = 0
-		}
-	}
-	return func() {
-		once.Do(func() {
-			if job != 0 {
-				procTerminateJobObject.Call(uintptr(job), 1)
-				procCloseHandle.Call(uintptr(job))
-			} else if cmd.Process != nil {
-				_ = cmd.Process.Kill()
-			}
-		})
-	}
+	return platform.AttachKillTree(cmd)
 }

@@ -34,6 +34,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"html"
 	"os"
 	"os/exec"
@@ -235,7 +236,7 @@ func tier1Run(caller string, argv []string) (string, error) {
 	cmd.Stdout = &out
 	cmd.Stderr = &out
 	start := time.Now()
-	timedOut, err := tier1ExecCmd(cmd, tier1Timeout)
+	timedOut, err := platform.Tier1ExecCmd(cmd, tier1Timeout)
 	dur := time.Since(start).Milliseconds()
 	if timedOut {
 		// [TIER1_PROC_TIMEOUT]：超时已强制清理整棵进程树（平台实现负责）

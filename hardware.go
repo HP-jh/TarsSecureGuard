@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"net/http"
 	"runtime"
 	"time"
@@ -75,7 +76,7 @@ func assessHardware() HardwareAssessment {
 	a.Timestamp = nowStamp()
 	a.CPU.Cores = runtime.NumCPU()
 	a.CPU.Arch = runtime.GOARCH
-	a.Memory.PhysicalGB = physicalMemoryGB()
+	a.Memory.PhysicalGB = platform.PhysicalMemoryGB()
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	a.Memory.SysAllocGB = float64(ms.Sys) / 1024 / 1024 / 1024

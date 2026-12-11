@@ -1,10 +1,5 @@
 package main
 
-import (
-	"os/exec"
-	"runtime"
-)
-
 // v3.2.1：桌面客户端模式标记——true 时不自动打开浏览器（Tauri 壳以 sidecar 拉起网关并传 --no-browser）
 var noBrowser = false
 
@@ -15,18 +10,6 @@ func scanNoBrowserFlag(args []string) bool {
 		}
 	}
 	return false
-}
-func openBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		cmd = exec.Command("open", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	cmd.Start()
 }
 
 // sensitiveGatewayFiles v4.6.3（安全评审红线）：网关自身安全资产 denylist。

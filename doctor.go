@@ -14,6 +14,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"io"
 	"net"
 	"net/http"
@@ -430,7 +431,7 @@ func countGGUF(dir string) int {
 
 func (d *doctorChecks) checkResources() {
 	cat := "资源"
-	ram := physicalMemoryGB()
+	ram := platform.PhysicalMemoryGB()
 	switch {
 	case ram < 2:
 		d.add(doctorCheck{cat, "内存", doctorFail, fmt.Sprintf("物理内存 %.1f GB（< 2 GB，低于最低要求）", ram),

@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 159 · 顶层 var 398 · init 6 · 行数 39224（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 152 · 顶层 var 391 · init 6 · 行数 38913（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -98,7 +98,7 @@
 | `tools` | `tools.go` | 26 |
 | `logs` | `runtime_globals.go` | 14 |
 | `memory` | `runtime_globals.go` | 12 |
-| `kb` | `knowledge_base.go` | 11 |
+| `kb` | `knowledge_base.go` | 10 |
 | `configPath` | `runtime_globals.go` | 8 |
 | `httpClientShort` | `runtime_globals.go` | 7 |
 | `preg` | `provider_registry.go` | 6 |
@@ -149,14 +149,14 @@
 | `security_360.go` | 749 | 5 | 0 | 9 |
 | `chat.go` | 745 | 0 | 0 | 20 |
 | `observability.go` | 690 | 24 | 0 | 17 |
-| `models.go` | 681 | 5 | 0 | 23 |
+| `models.go` | 682 | 5 | 0 | 23 |
+| `tier1.go` | 662 | 13 | 0 | 4 |
 | `handlers.go` | 661 | 4 | 0 | 22 |
-| `tier1.go` | 661 | 13 | 0 | 4 |
 | `defense_ladder.go` | 642 | 1 | 0 | 4 |
 | `knowledge_base.go` | 641 | 3 | 0 | 15 |
 | `adapt.go` | 616 | 3 | 0 | 4 |
 | `oauth.go` | 614 | 8 | 0 | 12 |
-| `doctor.go` | 579 | 0 | 0 | 3 |
+| `doctor.go` | 580 | 0 | 0 | 3 |
 | `lang_probe.go` | 550 | 4 | 0 | 2 |
 | `csp.go` | 543 | 5 | 0 | 6 |
 | `gatekeeper.go` | 535 | 4 | 0 | 15 |
@@ -168,7 +168,7 @@
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
 | `agent_loop_http.go` | 447 | 1 | 0 | 10 |
 | `whitelist.go` | 438 | 5 | 0 | 6 |
-| `firewall_driver.go` | 419 | 6 | 1 | 10 |
+| `firewall_driver.go` | 419 | 6 | 1 | 9 |
 | `perm_tier.go` | 407 | 6 | 0 | 4 |
 | `token_meter.go` | 397 | 7 | 0 | 8 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
@@ -186,11 +186,11 @@
 | `routes.go` | 307 | 0 | 0 | 1 |
 | `protocol_translator.go` | 306 | 0 | 0 | 2 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
-| `hardware.go` | 291 | 0 | 0 | 3 |
+| `hardware.go` | 292 | 0 | 0 | 3 |
 | `resource_guardian.go` | 284 | 8 | 0 | 11 |
 | `circuit.go` | 282 | 2 | 0 | 6 |
 | `router.go` | 282 | 3 | 0 | 12 |
-| `mcp.go` | 280 | 0 | 0 | 4 |
+| `mcp.go` | 281 | 0 | 0 | 4 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
 | `web.go` | 277 | 2 | 0 | 5 |
@@ -209,7 +209,7 @@
 | `guardsupport.go` | 211 | 4 | 0 | 16 |
 | `chat_route.go` | 207 | 1 | 0 | 7 |
 | `scoreboard.go` | 204 | 3 | 0 | 5 |
-| `clientlauncher.go` | 198 | 2 | 0 | 5 |
+| `clientlauncher.go` | 199 | 2 | 0 | 5 |
 | `custom_tools.go` | 195 | 1 | 0 | 7 |
 | `guard_events.go` | 185 | 4 | 0 | 3 |
 | `config_schema.go` | 184 | 2 | 0 | 3 |
@@ -217,7 +217,7 @@
 | `runtime_ops.go` | 172 | 0 | 0 | 5 |
 | `chain_opt.go` | 171 | 6 | 0 | 5 |
 | `ws_events.go` | 167 | 4 | 0 | 3 |
-| `boot.go` | 159 | 0 | 0 | 1 |
+| `boot.go` | 160 | 0 | 0 | 1 |
 | `challenge.go` | 159 | 2 | 0 | 6 |
 | `guard_rust.go` | 157 | 3 | 0 | 3 |
 | `semantic_guard_chain.go` | 149 | 1 | 0 | 2 |
@@ -229,7 +229,6 @@
 | `agent_intent_http.go` | 126 | 0 | 0 | 5 |
 | `agent_plan_adapters.go` | 126 | 0 | 0 | 5 |
 | `agent_plan_plan.go` | 122 | 1 | 0 | 2 |
-| `tier1_windows.go` | 119 | 7 | 0 | 8 |
 | `self_protect_windows.go` | 118 | 8 | 0 | 2 |
 | `chain_risk.go` | 116 | 3 | 0 | 5 |
 | `pii_response_json.go` | 116 | 1 | 0 | 1 |
@@ -257,7 +256,6 @@
 | `mesh_api.go` | 84 | 0 | 0 | 2 |
 | `path_guard.go` | 82 | 0 | 0 | 1 |
 | `host_guard.go` | 76 | 0 | 0 | 1 |
-| `sidecar_hub_windows.go` | 71 | 0 | 0 | 2 |
 | `build_profile.go` | 70 | 1 | 0 | 4 |
 | `device.go` | 70 | 0 | 0 | 3 |
 | `server.go` | 65 | 0 | 0 | 3 |
@@ -272,25 +270,20 @@
 | `syslog_unix.go` | 42 | 1 | 0 | 3 |
 | `device_windows.go` | 39 | 0 | 0 | 2 |
 | `self_protect_unix.go` | 39 | 0 | 0 | 2 |
-| `browser.go` | 38 | 2 | 0 | 4 |
 | `main.go` | 38 | 0 | 0 | 0 |
 | `frontend_assets.go` | 35 | 1 | 0 | 1 |
-| `tier1_unix.go` | 35 | 0 | 0 | 1 |
 | `installroots.go` | 34 | 0 | 0 | 1 |
-| `hardware_windows.go` | 33 | 0 | 0 | 1 |
+| `sidecar_hub_windows.go` | 33 | 0 | 0 | 2 |
 | `maxbytes.go` | 32 | 0 | 0 | 1 |
-| `hardware_linux.go` | 29 | 0 | 0 | 1 |
 | `memory.go` | 28 | 0 | 0 | 2 |
 | `device_other.go` | 26 | 0 | 0 | 2 |
 | `guard_rust_unix.go` | 25 | 0 | 0 | 1 |
 | `drift_bridge.go` | 24 | 0 | 0 | 1 |
 | `kingdom_status.go` | 23 | 0 | 0 | 1 |
-| `hardware_darwin.go` | 19 | 0 | 0 | 1 |
+| `browser.go` | 21 | 2 | 0 | 3 |
 | `secret_mask_test_helpers.go` | 18 | 0 | 0 | 0 |
-| `process_windows.go` | 17 | 0 | 0 | 1 |
 | `av_compat_other.go` | 12 | 0 | 0 | 1 |
 | `guard_rust_windows.go` | 12 | 0 | 0 | 1 |
-| `process_other.go` | 11 | 0 | 0 | 1 |
 | `runtime_status.go` | 9 | 0 | 0 | 1 |
 | `build_profile_sensor.go` | 8 | 0 | 0 | 0 |
 | `build_profile_default.go` | 7 | 0 | 0 | 0 |

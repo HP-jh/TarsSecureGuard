@@ -11,6 +11,7 @@ package main
 import (
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"net/http"
 	"os"
 	"os/exec"
@@ -159,7 +160,7 @@ func openBrowserOrClient(targetURL string) {
 		}
 		logMsg("[client-launcher] 客户端调起失败，回退到浏览器")
 	}
-	openBrowser(targetURL)
+	platform.OpenBrowser(targetURL)
 }
 
 // dirExists 目录存在性检查

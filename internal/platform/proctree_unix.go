@@ -1,6 +1,6 @@
 //go:build !windows
 
-package main
+package platform
 
 // v3.0.1 Tier 1 Unix 平台执行器（[TIER1_PROC_TIMEOUT] 进程树清理）：
 // 子进程自建进程组（Setpgid），超时后 kill(-pgid, SIGKILL) 清理整棵进程树，
@@ -12,9 +12,9 @@ import (
 	"time"
 )
 
-// tier1ExecCmd 启动命令并以 deadline 看护：到期 kill 整个进程组。
+// Tier1ExecCmd 启动命令并以 deadline 看护：到期 kill 整个进程组。
 // 返回 timedOut 表示是否因超时被强制清理。
-func tier1ExecCmd(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
+func Tier1ExecCmd(cmd *exec.Cmd, timeout time.Duration) (timedOut bool, err error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err = cmd.Start(); err != nil {
 		return false, err
