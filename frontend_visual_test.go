@@ -17,7 +17,9 @@ func TestFrontendHeroPanelExists(t *testing.T) {
 		`class="hero-panel" id="hero-panel"`,
 		`id="gauge-fill"`,
 		`id="gauge-score-num"`,
-		`onclick="runQuickScan()"`,
+		// v5.5.67：内联事件改为 data-tsg-* 委派（见 scripts/check-html-events.py），
+		// 断言的是"一键体检按钮绑在 runQuickScan 上"这件事，而不是绑定写法。
+		`data-tsg-click="runQuickScan"`,
 		`id="hero-chips"`,
 	} {
 		if !strings.Contains(html, want) {
