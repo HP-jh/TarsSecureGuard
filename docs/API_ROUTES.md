@@ -80,16 +80,16 @@
 | `/api/admin/security/quarantine/restore` | `handleSecurity360QuarantineRestore` |
 | `/api/admin/security/mcp/servers` | `handleSecurity360MCPServers` |
 | `/api/admin/security/mcp/validate` | `handleSecurity360MCPValidate` |
-| `/api/admin/mcp/pins` | `requireRole(handleMCPPinsStatus, "admin", "global_admin")` |
-| `/api/admin/mcp/pins/approve` | `requireRole(handleMCPPinsApprove, "admin", "global_admin")` |
-| `/api/admin/security/profile` | `requireRole(handleSecProfile, "admin", "global_admin")` |
+| `/api/admin/mcp/pins` | `guardRoles("/api/admin/mcp/pins", handleMCPPinsStatus, "admin", "global_admin")` |
+| `/api/admin/mcp/pins/approve` | `guardRoles("/api/admin/mcp/pins/approve", handleMCPPinsApprove, "admin", "global_admin")` |
+| `/api/admin/security/profile` | `guardRoles("/api/admin/security/profile", handleSecProfile, "admin", "global_admin")` |
 | `/api/admin/security/csp` | `handleAdminCSPStatus` |
 | `/api/admin/security/csp/update` | `handleAdminCSPUpdate` |
 | `/api/admin/security/csp/reports` | `handleAdminCSPReports` |
 | `/api/admin/security/csp-report` | `handleCSPReport` |
 | `/api/admin/tripwire/status` | `handleTripwireStatus` |
 | `/api/admin/tripwire/scan` | `handleTripwireScan` |
-| `/api/admin/limits/effective` | `requireRole(handleEffectiveLimits, "admin", "global_admin")` |
+| `/api/admin/limits/effective` | `guardRoles("/api/admin/limits/effective", handleEffectiveLimits, "admin", "global_admin")` |
 
 ## registerAdminOpsRoutes
 
@@ -233,13 +233,13 @@
 | `/api/admin/v38/model-catalog` | `moduleRoute("persona", handleV38ModelCatalog)` |
 | `/api/admin/v38/model-recommend` | `moduleRoute("persona", handleV38ModelRecommend)` |
 | `/api/admin/v38/chainopt/status` | `moduleRoute("persona", handleV38ChainOptStatus)` |
-| `/api/agent/shell` | `requireRole(handleAgentShell, "agent", "verifier", "admin", "global_admin")` |
-| `/api/agent/intent` | `requireRole(handleAgentIntent, "agent", "verifier", "admin", "global_admin")` |
-| `/api/agent/plan` | `requireRole(handleAgentPlan, "agent", "verifier", "admin", "global_admin", "team_lead", "user")` |
-| `/api/agent/plan/run` | `requireRole(handleAgentPlanRun, "agent", "admin", "global_admin", "team_lead", "user")` |
-| `/api/agent/capabilities` | `requireRole(handleAgentCapabilities, "agent", "verifier", "admin", "global_admin")` |
-| `/api/admin/agent/tokens` | `requireRole(handleAgentTokens, "admin", "global_admin")` |
-| `/api/admin/agent/tokens/revoke` | `requireRole(handleAgentTokensRevoke, "admin", "global_admin")` |
+| `/api/agent/shell` | `guardRoles("/api/agent/shell", handleAgentShell, "agent", "verifier", "admin", "global_admin")` |
+| `/api/agent/intent` | `guardRoles("/api/agent/intent", handleAgentIntent, "agent", "verifier", "admin", "global_admin")` |
+| `/api/agent/plan` | `guardRoles("/api/agent/plan", handleAgentPlan, "agent", "verifier", "admin", "global_admin", "team_lead", "user")` |
+| `/api/agent/plan/run` | `guardRoles("/api/agent/plan/run", handleAgentPlanRun, "agent", "admin", "global_admin", "team_lead", "user")` |
+| `/api/agent/capabilities` | `guardRoles("/api/agent/capabilities", handleAgentCapabilities, "agent", "verifier", "admin", "global_admin")` |
+| `/api/admin/agent/tokens` | `guardRoles("/api/admin/agent/tokens", handleAgentTokens, "admin", "global_admin")` |
+| `/api/admin/agent/tokens/revoke` | `guardRoles("/api/admin/agent/tokens/revoke", handleAgentTokensRevoke, "admin", "global_admin")` |
 
 ## registerI18nRoutes
 
