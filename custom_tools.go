@@ -27,14 +27,6 @@ import (
 //   5. 每次调用落审计 CUSTOM_TOOL_CALL（目标 URL + 结果状态）
 
 // CustomTool 用户自定义 HTTP 转发工具定义
-type CustomTool struct {
-	Name          string            `json:"name"`
-	Description   string            `json:"description"`
-	Endpoint      string            `json:"endpoint"`
-	Method        string            `json:"method"` // GET | POST（默认 GET）
-	Headers       map[string]string `json:"headers,omitempty"`
-	SecretHeaders map[string]string `json:"secretHeaders,omitempty"` // 值支持 env:VAR 引用
-}
 
 // customToolClient SSRF 加固的专用 HTTP 客户端（与全局 httpClient 隔离）。
 // v3.2.2 性能升级 v1：Transport 保留独立（SSRF 拨号校验必须与主池隔离），

@@ -25,13 +25,6 @@ import (
 )
 
 // CSPConfig v4.34.0 CSP 配置（嵌在 security 配置段内）
-type CSPConfig struct {
-	Enabled      bool   `json:"cspEnabled"`      // 默认 true
-	ReportOnly   bool   `json:"cspReportOnly"`   // report-only 模式（默认 false）
-	CustomPolicy string `json:"cspCustomPolicy"` // 自定义策略覆盖（空则自动推导）
-	ReportURI    string `json:"cspReportURI"`    // 违规报告接收地址（空则使用内置端点）
-	NonceEnabled bool   `json:"cspNonceEnabled"` // 使用 nonce 替代 'unsafe-inline'（默认 false，需前端配合）
-}
 
 // CSPDirective 单条 CSP 指令
 type CSPDirective struct {

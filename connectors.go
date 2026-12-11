@@ -49,12 +49,6 @@ type ConnectorTemplate struct {
 }
 
 // ConnectorInstance 用户启用的连接器实例（config v34.connectors）
-type ConnectorInstance struct {
-	Template string            `json:"template"` // 模板 ID
-	Name     string            `json:"name,omitempty"`
-	Params   map[string]string `json:"params,omitempty"`
-	Enabled  bool              `json:"enabled"`
-}
 
 // builtinConnectorTemplates 内置连接器目录（全部公网 HTTPS；免费或可选 env 令牌）
 var builtinConnectorTemplates = []ConnectorTemplate{

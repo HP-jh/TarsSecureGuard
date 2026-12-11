@@ -27,11 +27,6 @@ import (
 
 // PermTierCfg 权限后果档配置段（config.json 顶层键 permTier）。
 // 默认由 loadConfig 兜底：mode=observe、observedAt=首次启动时间、l3=deny。
-type PermTierCfg struct {
-	Mode       string `json:"mode"`       // observe（默认，观察期）| auto（生效）| off（关闭）
-	L3         string `json:"l3"`         // deny（默认，直接拒）| confirm（每次确认后放行一次）
-	ObservedAt string `json:"observedAt"` // 观察期起点（RFC3339）；空 = 用户显式选了观察模式，不到期
-}
 
 const (
 	permTierObserveWindow = 7 * 24 * time.Hour

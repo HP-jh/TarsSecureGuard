@@ -8,11 +8,11 @@
 
 | 指标 | 实测值 | 口径 |
 |---|---:|---|
-| Go 文件（全仓，含 crownext） | 499 | `*.go`，排除 `.git` / `target` / `node_modules` |
-| Go 文件（主树，不含 crownext） | 440 | 同上 |
-| Go 行数（全仓） | 88,161 | 物理行 |
-| Go 行数（主树） | 79,700 | 物理行 |
-| Go 包（`go list ./...`） | 34 | 含 `pkg/*` 与实验线 |
+| Go 文件（全仓，含 crownext） | 501 | `*.go`，排除 `.git` / `target` / `node_modules` |
+| Go 文件（主树，不含 crownext） | 442 | 同上 |
+| Go 行数（全仓） | 88,280 | 物理行 |
+| Go 行数（主树） | 79,819 | 物理行 |
+| Go 包（`go list ./...`） | 35 | 含 `pkg/*` 与实验线 |
 | 测试函数（主树） | 895 | `func Test*`，不含 crownext |
 | 测试函数（全仓） | 1042 | 含实验线 |
 | TestV / TestM 命名测试 | 194 | 版本化/里程碑测试 |
@@ -20,7 +20,7 @@
 | HTTP 路由注册（全仓） | 214 | 含实验线 |
 | 审计动作码（唯一） | 165 | `auditLog("UPPER_CASE")` 去重 |
 | Provider 档案 | 31 | `providers/*.json` |
-| 含中文的 Go 文件 | 403 | 主树 |
+| 含中文的 Go 文件 | 405 | 主树 |
 
 ## 债务计数（用于回归门禁）
 
@@ -41,8 +41,8 @@
 ## 超 800 行文件
 
 - `waf.go` — 1316 行
-- `tenant.go` — 962 行
 - `adapters.go` — 930 行
+- `tenant.go` — 929 行
 - `sidecar_hub.go` — 926 行
 
 ## 最大文件
@@ -50,13 +50,13 @@
 | 文件 | 行数 |
 |---|---:|
 | `waf.go` | 1316 |
-| `tenant.go` | 962 |
 | `adapters.go` | 930 |
+| `tenant.go` | 929 |
 | `sidecar_hub.go` | 926 |
 | `tools.go` | 799 |
-| `config.go` | 776 |
-| `persona.go` | 775 |
 | `model_lib.go` | 760 |
+| `security_360.go` | 748 |
+| `chat.go` | 744 |
 
 ## 构建边界
 

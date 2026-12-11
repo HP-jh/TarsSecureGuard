@@ -14,219 +14,27 @@ import (
 
 // ===================== 配置 =====================
 // V4101Config v4.10.1 Surpass 扩展段（顶层键：modelAliases / stickyRouter）
-type V4101Config struct {
-	ModelAliases []ModelAlias `json:"modelAliases"` // 模型别名表
-
-}
-
-type Config struct {
-	// SchemaVersion 配置版本号（迁移链见 configschema.go）。缺省 0 视为历史配置。
-	SchemaVersion int `json:"schemaVersion"`
-	Cloud         struct {
-		OpenAI   CloudCfg   `json:"openai"`
-		DeepSeek CloudCfg   `json:"deepseek"`
-		Custom   []CloudCfg `json:"custom"`
-	} `json:"cloud"`
-	Search struct {
-		Engine string `json:"engine"` // builtin | serper
-		APIKey string `json:"apiKey"`
-	} `json:"search"`
-	// Update 发布物签名策略（对 SHA256SUMS 清单的 Ed25519 分离签名）
-	Update struct {
-		TrustedKeys      []string `json:"trustedKeys"`      // base64 公钥，可多把轮换
-		RequireSignature bool     `json:"requireSignature"` // true = 无签名拒装
-	} `json:"update"`
-	// Mesh 去中心化组网（v5.0 最小实现，默认关闭）
-	Mesh struct {
-		Enabled  bool     `json:"enabled"`
-		NodeID   string   `json:"nodeId"`
-		AgentID  string   `json:"agentId"`
-		Level    int      `json:"level"`
-		Endpoint string   `json:"endpoint"`
-		Peers    []string `json:"peers"`
-	} `json:"mesh"`
-	// Community 社区 MCP 包信任策略（验证锚 + 未签名策略）
-	Community struct {
-		TrustedKeys   []string `json:"trustedKeys"`   // base64 Ed25519 公钥，可多把轮换
-		AllowUnsigned bool     `json:"allowUnsigned"` // 显式放行未签名包（默认 false）
-	} `json:"community"`
-	Security struct {
-		WAFEnabled        bool        `json:"wafEnabled"`
-		Mode              string      `json:"mode"` // normal | strict（off 已废弃：安全模块不可关闭）
-		APIKey            string      `json:"apiKey"`
-		FirewallLock      *bool       `json:"firewallLock"`    // v1 兼容字段：默认 true（见 firewallPolicyLegacy）
-		AuditLogEnabled   bool        `json:"auditLogEnabled"` // 审计日志开关（默认 true）
-		Firewall          FirewallCfg `json:"firewall"`
-		DefaultKeyAllowed *bool       `json:"defaultKeyAllowed"` // v3.0.4 零信任：默认密钥通道显式 enable（nil=false，见 whitelist.go [ZT_DEFAULT_DENY]）
-		PIIMaskEnabled    bool        `json:"piimaskEnabled"`    // v4.31.0：响应流出 PII 自动脱敏开关
-		PIIMaskLevel      string      `json:"piimaskLevel"`      // v4.31.0：脱敏强度 full | partial | hash（默认 full）
-		DLPEnabled        *bool       `json:"dlpEnabled"`        // v5.2：工具出站参数 DLP（nil=默认开启）
-		CSP               CSPConfig   `json:"csp"`               // v4.34.0：CSP 策略自动生成与 report-only 模式
-		// v5.5 L1/L4：安全分档（balanced 默认 / strict / relaxed），按路由类可覆盖。
-		// 空值等价于 balanced，保证存量配置行为不变。
-		// v5.5：中信号命中走"人工确认一次"（nil=开启）。关掉即回到字段命中直接 403。
-		ChallengeEnabled *bool `json:"challengeEnabled,omitempty"`
-		// v5.5 L0：字段层影子模式（nil=关）。开启后中信号命中只记录不阻断，用于规则灰度。
-		ShadowFields *bool `json:"shadowFields,omitempty"`
-		// v5.5 L3-2：链式越权告警（读敏感源 → 外写，nil=开启）。只告警不阻断。
-		ChainRiskWarn    *bool             `json:"chainRiskWarn,omitempty"`
-		RustGuardShadow  *bool             `json:"rustGuardShadow,omitempty"` // v5.5 P2-R1：Rust 守卫 sidecar 影子对拍（nil=关）
-		Profile          string            `json:"profile,omitempty"`
-		ProfileOverrides map[string]string `json:"profileOverrides,omitempty"`
-		// v5.5.16：自定义反代头增补扫描清单（不动默认清单，只增不减）。
-		// 面向"反代自己造了一条头、但要把它当不可信输入审"的部署（如 X-Real-IP、X-Client-Info）。
-		ExtraWAFHeaders []string `json:"extraWafHeaders,omitempty"`
-	} `json:"security"`
-	Users   []User     `json:"users"`   // 多用户 RBAC（空则回退单管理员模式）
-	Tenants TenantsCfg `json:"tenants"` // v3.0.4 多租户配置（user/group/role 三层，见 tenant.go）
-	MCP     struct {
-		ExternalServers []ExtServer `json:"externalServers"`
-	} `json:"mcp"`
-	Paths struct {
-		ModelDir     string   `json:"modelDir"`
-		LlamaDir     string   `json:"llamaDir"`
-		AllowedRoots []string `json:"allowedRoots"`
-	} `json:"paths"`
-	// v2.0.0 模块化：「决策即配置」——所有可选项均为 config 分选项，默认最优安全档
-	Modules      map[string]bool  `json:"modules"`      // 功能模块开关（security-core 不在此列，不可关闭）
-	CustomTools  []CustomTool     `json:"customTools"`  // 用户自定义 HTTP 转发工具（SSRF 加固）
-	CustomAgents []CustomAgentDef `json:"customAgents"` // 用户自定义 agent 角色
-	Direct       DirectCfg        `json:"direct"`       // 系统直连层传输切换点
-	// v3.0.1 修复：v3 扩展段（resource / rateLimit / ipReputation / semanticGuard /
-	// router / tier1 均为顶层键）此前不在 Config 主结构内，saveConfig 重写 config.json
-	// 时整段丢失——tier1.enabled 等开关一次热重载即被静默重置（违反 [TIER1_TOGGLE]）。
-	// 匿名内嵌后字段按各自 JSON 标签提升到顶层、随 cfg 持久化；运行时读值仍统一走
-	// v3Config() 快照（guardsupport.go），此处只作落盘载体。
-	V3Config
-	// v3.2.0 连接层扩展段（provider registry / circuit / responseCache / pool），
-	// 同样匿名内嵌提升到顶层，随 cfg 持久化（见 providerregistry.go / circuit.go /
-	// adapters.go / pool.go）。
-	V32Config
-	// v3.3.0 转换中枢扩展段（顶层键：capabilities / modelCaps）
-	V33Config
-	V34Config
-	V35Config
-	// v3.2.2 治理层扩展段（顶层键：oauth / gatekeeper / audit）——
-	// 共享记忆 / 共享信息的上限段（sharedMemory）为松散 map 段，走 cfgInt 读取。
-	OAuth      OAuthCfg      `json:"oauth"`
-	Gatekeeper GatekeeperCfg `json:"gatekeeper"`
-	Audit      AuditCfg      `json:"audit"`
-	// v5.5.58：权限后果档（看/动/管）。只约束外部工具（mcp/conn），
-	// 内置工具的安全语义仍由守门人硬编码规则负责。见 perm_tier.go。
-	PermTier PermTierCfg `json:"permTier"`
-	// v3.8.0 职业系统扩展段（顶层键：persona）
-	V38Config
-	// v4.3.1 接线：tripwire 入站/出站扫描开关（默认 true）与零信任 mTLS（默认关，
-	// 仅当显式 enabled 且证书材料齐备时才切换 TLS 监听）
-	Tripwire *TripwireCfg `json:"tripwire"`
-	MTLS     MTLSConfig   `json:"mtls"`
-	V4101Config
-	// v4.15.1 unified install path + persistent data
-	InstallRoot string `json:"installRoot"` // empty = platform default
-	DataRoot    string `json:"dataRoot"`    // empty = platform default
-}
 
 // TripwireCfg tripwire 扫描开关（nil 或未填 = 默认启用）
-type TripwireCfg struct {
-	Enabled *bool `json:"enabled"`
-}
 
 // FirewallCfg 防火墙策略档位（passive | dynamic-ban | os-link，默认 passive）
-type FirewallCfg struct {
-	Policy      string `json:"policy"`
-	BanDuration string `json:"banDuration"` // dynamic-ban 封禁时长，默认 10m
-}
 
 // DirectCfg 系统直连层传输切换（native | grpc-sidecar，默认 native）
-type DirectCfg struct {
-	Transport   string `json:"transport"`
-	GRPCSidecar struct {
-		Address string `json:"address"` // 仅允许 127.0.0.1/localhost/unix socket
-	} `json:"grpcSidecar"`
-}
 
 // CustomAgentDef 用户自定义 agent 角色
-type CustomAgentDef struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Prompt string `json:"prompt"`
-	Model  string `json:"model"` // 绑定模型（可空 = auto）
-}
 
 // User 单用户配置（RBAC）
-type User struct {
-	Name    string   `json:"name"`
-	APIKey  string   `json:"apiKey"`
-	Role    string   `json:"role"`   // admin | user | readonly | team_lead | auditor | global_admin | global_auditor
-	Tenant  string   `json:"tenant"` // v3.0.4 所属租户（空 = default；全局角色忽略）
-	Groups  []string `json:"groups"` // v3.0.4 所属组（组级配额 / 组级审计视图）
-	Enabled bool     `json:"enabled"`
-}
-
-type CloudCfg struct {
-	Name    string   `json:"name"`
-	BaseURL string   `json:"baseUrl"`
-	APIKey  string   `json:"apiKey"`
-	Models  []string `json:"models"`
-}
 
 // ProviderOverride v3.2.0 单个 provider 的运行时覆盖（config.json providers 段）
-type ProviderOverride struct {
-	APIKey  string   `json:"apiKey"`
-	BaseURL string   `json:"baseUrl"`
-	Enabled *bool    `json:"enabled"`
-	Models  []string `json:"models"`
-}
 
 // V32Config v3.2.0 连接层扩展段（顶层键：providers / circuit / responseCache / pool）
-type V32Config struct {
-	Providers map[string]ProviderOverride `json:"providers"`
-	Circuit   struct {
-		FailureThreshold int `json:"failureThreshold"` // 连续失败熔断阈值，默认 5
-		OpenSeconds      int `json:"openSeconds"`      // 熔断冷却时长，默认 30
-		ProbeIntervalSec int `json:"probeIntervalSec"` // 健康探测间隔，默认 60；0 = 关闭
-	} `json:"circuit"`
-	ResponseCache struct {
-		Enabled    *bool `json:"enabled"`    // 默认 true
-		TTLSec     int   `json:"ttlSec"`     // 默认 300
-		MaxEntries int   `json:"maxEntries"` // 默认 256
-	} `json:"responseCache"`
-	Pool struct {
-		MaxIdleConnsPerHost int `json:"maxIdleConnsPerHost"` // 默认 32
-	} `json:"pool"`
-}
 
 // V35Config v3.5.0 极致模块化与自适应扩展段（顶层键：ui / moduleProfiles）
-type V35Config struct {
-	UI struct {
-		Mode string `json:"mode"` // beginner | advanced（默认 advanced）
-	} `json:"ui"`
-	ModuleProfiles map[string]map[string]bool `json:"moduleProfiles"` // 自定义裁剪档案（快照）
-}
 
 // V33Config v3.3.0 转换中枢扩展段（顶层键：capabilities / modelCaps）
 // V34Config v3.4.0 测量器扩展段（顶层键：pricing）
-type V34Config struct {
-	Pricing struct {
-		Overrides map[string]*Pricing `json:"overrides"` // 定价覆盖层：provider/model 或裸模型 → 定价
-	} `json:"pricing"`
-	Connectors []ConnectorInstance `json:"connectors"` // 连接器实例（v3.4.0 连接器生态）
-}
 
 // V33Config v3.3.0 转换中枢扩展段（顶层键：capabilities / modelCaps）
-type V33Config struct {
-	Capabilities struct {
-		AutoReroute *bool `json:"autoReroute"` // 能力改道开关（默认 true）
-	} `json:"capabilities"`
-	ModelCaps map[string][]string `json:"modelCaps"` // 能力覆盖层：模型名或 provider/model → 能力数组
-}
-
-type ExtServer struct {
-	Name    string   `json:"name"`
-	Command string   `json:"command"`
-	Args    []string `json:"args"`
-	Enabled bool     `json:"enabled"`
-}
 
 func loadConfig() {
 	// 配置变了，值层密钥缓存必须立刻失效，否则新 key 不会被清洗

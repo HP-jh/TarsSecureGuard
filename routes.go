@@ -119,7 +119,7 @@ func registerSecurityRoutes(mux *http.ServeMux) {
 	// （v4.3.1 只接了 chat 链路入站/出站，管理面一直是缺口）
 	mux.HandleFunc("/api/admin/tripwire/status", handleTripwireStatus)
 	mux.HandleFunc("/api/admin/tripwire/scan", handleTripwireScan)
-	// v5.5.74：数值配置"0 = 默认"的生效值查询。脚本与面板问网关，不猜配置文件。
+	// v5.5.75：数值配置"0 = 默认"的生效值查询。脚本与面板问网关，不猜配置文件。
 	mux.HandleFunc("/api/admin/limits/effective", guardRoles("/api/admin/limits/effective", handleEffectiveLimits, "admin", "global_admin"))
 }
 
@@ -139,7 +139,7 @@ func registerAdminOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/router/status", handleRouterStatus)   // v3.0.0 C 线：路由决策透明化
 	mux.HandleFunc("/api/admin/scoreboard", handleScoreBoard)        // v3.0.0 C 线：模型评分榜
 	mux.HandleFunc("/api/admin/guard/status", handleGuardStatus)     // v3.0.0 A 线：资源守护器面板数据
-	mux.HandleFunc("/api/admin/defense/ladder", handleDefenseLadder) // v5.5.74：防护五层面板（只读）
+	mux.HandleFunc("/api/admin/defense/ladder", handleDefenseLadder) // v5.5.75：防护五层面板（只读）
 	mux.HandleFunc("/api/admin/semantic/status", handleSemanticStatus)
 	mux.HandleFunc("/api/admin/v32/auto-discovery/scan", moduleRoute("autoDiscovery", handleDiscoveryScan))
 	mux.HandleFunc("/api/admin/v32/auto-discovery/results", moduleRoute("autoDiscovery", handleDiscoveryResults))
@@ -166,7 +166,7 @@ func registerKnowledgeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/kb/list", handleKBList)
 	mux.HandleFunc("/api/kb/get", handleKBGet)
 	mux.HandleFunc("/api/kb/setkey", handleKBSetKey)
-	// v5.5.74：合并双知识库。写入/查询/列举/删除/统计全部走"v1 存储 + pkg/kb 索引"，
+	// v5.5.75：合并双知识库。写入/查询/列举/删除/统计全部走"v1 存储 + pkg/kb 索引"，
 	// 不再有"只进内存、重启即丢"的旁路；旧 pkg/kb 处理器保留在包里但不再挂路由。
 	mux.HandleFunc("/api/kb/ingest", handleKBUnifiedIngest)
 	mux.HandleFunc("/api/kb/query", handleKBUnifiedQuery)

@@ -28,10 +28,6 @@ import (
 )
 
 // Pricing 模型定价（USD / 1M tokens）
-type Pricing struct {
-	Input  float64 `json:"input"`
-	Output float64 `json:"output"`
-}
 
 // MeterEntry 单次调用计量记录
 type MeterEntry struct {

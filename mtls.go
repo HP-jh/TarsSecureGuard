@@ -22,16 +22,6 @@ import (
 )
 
 // MTLSConfig holds zero-trust mTLS settings.
-type MTLSConfig struct {
-	Enabled            bool   `json:"enabled"`
-	ServerCertPath     string `json:"server_cert_path"`
-	ServerKeyPath      string `json:"server_key_path"`
-	ClientCAPath       string `json:"client_ca_path"`       // for server-side client validation
-	ClientCertPath     string `json:"client_cert_path"`     // for outbound client cert
-	ClientKeyPath      string `json:"client_key_path"`      // for outbound client key
-	InsecureSkipVerify bool   `json:"insecure_skip_verify"` // dev only, default false
-	SessionTickets     bool   `json:"session_tickets"`      // 0-RTT style resumption
-}
 
 // DefaultMTLSConfig returns a secure-by-default configuration.
 func DefaultMTLSConfig() MTLSConfig {

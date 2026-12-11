@@ -51,17 +51,8 @@ import (
 // ===================== 配置 =====================
 
 // GKRule 单条守门人规则
-type GKRule struct {
-	Tools       []string `json:"tools"`  // 工具名模式（尾部 * 通配）
-	Action      string   `json:"action"` // allow | deny | confirm
-	Description string   `json:"description"`
-}
 
 // GatekeeperCfg 守门人配置段（config.json 顶层键 gatekeeper）
-type GatekeeperCfg struct {
-	Enabled *bool    `json:"enabled"` // 默认 true
-	Rules   []GKRule `json:"rules"`   // 配置规则（只能加严）
-}
 
 func gatekeeperEnabled() bool {
 	cfgMu.RLock()

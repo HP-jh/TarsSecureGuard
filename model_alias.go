@@ -14,11 +14,6 @@ import (
 )
 
 // ModelAlias 单个别名映射项
-type ModelAlias struct {
-	Alias      string `json:"alias"`      // 短别名，如 "c37"
-	Target     string `json:"target"`     // 目标完整模型名，如 "claude-3-7-sonnet-20250219"
-	ProviderID string `json:"providerId"` // 可选：强制路由到指定 provider（空则走自动解析）
-}
 
 // ModelAliasRegistry 线程安全别名注册表
 type ModelAliasRegistry struct {

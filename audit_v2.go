@@ -37,10 +37,6 @@ import (
 // ===================== 配置 =====================
 
 // AuditCfg 审计 v2 配置段（config.json 顶层键 audit）
-type AuditCfg struct {
-	// RetentionDays 审计文件保留天数；0 = 永久保留（默认）
-	RetentionDays int `json:"retentionDays"`
-}
 
 // ===================== 条目与链状态 =====================
 

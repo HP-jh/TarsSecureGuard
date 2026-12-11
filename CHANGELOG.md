@@ -8,6 +8,37 @@
 
 ## [Unreleased]
 
+## [v5.5.75] - 2026-12-11
+
+刀 3 第一刀（A 案）：配置类型族 39 个类型搬进新建的 `internal/state`，根包保留类型别名。
+
+### Changed
+- **`internal/state/config_types.go`**（新）：`Config` 及其依赖闭包共 39 个类型
+  （`CloudCfg`/`FirewallCfg`/`User`/`Tenant*`/`Persona*`/`Pricing`/`MTLSConfig`/`CSPConfig` …）。
+  闭包由 AST 独立统计得出：涉及 14 个源文件，全部类型**零方法**，跨包依赖只有
+  `encoding/json` 与 `time`——这是能整族搬走的前提。
+- **`config_alias.go`**（新）：39 行 `type X = state.X`。别名不产生新类型，
+  根包 59 个文件的 `cfg.Security.X` 读法、`saveConfig(cfg)` 传值、JSON 标签全部零改动。
+- 源文件已删对应类型定义（`config.go` 等 14 个），行数净变化见账本。
+- **`.gitignore`**：运行时目录规则 `state/` 会误伤源码包，加 `!internal/state/` 例外。
+
+### 为什么先只搬类型、不搬变量
+`cfg`/`cfgMu` 是两个不同的东西：类型是**形状**，变量是**生命周期**。先把形状搬走，
+调用点零改动就能验证"这族类型确实自成闭包"；变量搬迁（原子快照 holder）留到下一版，
+届时 diff 只会碰到读写点，不会和类型定义混在一起。一次改两件事，出问题分不清是谁的。
+
+### 安全自审
+- 类型搬走但**别名指向同一底层类型**，不存在"新旧两个 Config"——`reflect` 看到的仍是 39 个类型，
+  JSON 反序列化、schema 迁移链、审计里的 `cfg` 打印口径均不变。
+- 无方法体搬迁 = 无逻辑改动；`go vet` 与根包 16s 测试全绿。
+- 隐性风险一条：若后续给这些类型加方法，必须写在 `internal/state` 里
+  （Go 不允许给外部包类型定义方法），这一点已写进包注释。
+
+### 实测
+- 六目标交叉编译通过；`bash scripts/check.sh --attacks` ALL PASS。
+- 账本（只统计根包）：文件 147→148（新增 `config_alias.go`）、顶层 var 381→381
+  （别名不是 var）、行数 38,359→38,018、`init()` 仍 6。
+
 ## [v5.5.74] - 2026-12-11
 
 刀 2 第四刀：SSRF 判定与拨号实现搬进 `internal/platform`，**审计点改成入参**。

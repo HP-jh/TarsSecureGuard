@@ -37,54 +37,8 @@ func cfgInt(section, key string) int {
 }
 
 // v3CfgSections v3.0.0 新增配置段（存于 cfg.V3，随主配置持久化与热重载）
-type V3Config struct {
-	Resource struct {
-		MemLimitMB int `json:"memLimitMB"` // 0 = auto（min(物理10%,384MB)，eco 档 128MB）
-	} `json:"resource"`
-	RateLimit struct {
-		ChatPerMin  int `json:"chatPerMin"`  // chat 类默认 60
-		AdminPerMin int `json:"adminPerMin"` // admin 类默认 10
-		ModelPerMin int `json:"modelPerMin"` // 模型操作默认 6
-		PerIPTotal  int `json:"perIpTotal"`  // 单 IP 总量默认 240/分（防洗端点绕过分维度）
-		WindowSec   int `json:"windowSec"`   // 全局滑窗秒数，默认 10
-		MaxReq      int `json:"maxReq"`      // 全局滑窗最大请求数，默认 120
-	} `json:"rateLimit"`
-	IPReputation struct {
-		Enabled   *bool    `json:"enabled"`   // 默认 true
-		Whitelist []string `json:"whitelist"` // 白名单 IP 不参与评分
-	} `json:"ipReputation"`
-	SemanticGuard struct {
-		Enabled      *bool  `json:"enabled"`      // 默认 true（security-core 静态 deny 不受此开关影响）
-		EngineURL    string `json:"engineUrl"`    // 本地 0.5B-1.5B 小模型引擎端点
-		FallbackMode string `json:"fallbackMode"` // 仅接受 "block"（安全评审裁定 1）
-		GrayIPPerMin int    `json:"grayIpPerMin"` // 灰区单 IP 上限，默认 5/分钟
-		CacheTTLMin  int    `json:"cacheTtlMin"`  // 指纹缓存 TTL，默认 60 分钟
-		Degrade      *bool  `json:"degrade"`      // 引擎不可用时降级为规则判定，默认 true；false 回退旧 503 语义
-	} `json:"semanticGuard"`
-	Router struct {
-		EpsilonStart float64 `json:"epsilonStart"` // ε-greedy 初始探索率，默认 0.1
-		EpsilonMin   float64 `json:"epsilonMin"`   // 衰减下限，默认 0.02
-		Enabled      *bool   `json:"enabled"`      // 默认 true（静态路由不受影响，仅叠加探索）
-	} `json:"router"`
-	// Tier1 v3.0.1 系统原生命令探测（安全评审裁定 TSG-TIER1-2026-0929）。
-	// 关闭仅影响硬件评估精度（回退 Tier 0），security-core 不受影响。
-	Tier1 struct {
-		Enabled         *bool `json:"enabled"`         // 默认 true，用户可关（[TIER1_TOGGLE]）
-		CacheTTLSeconds int   `json:"cacheTtlSeconds"` // 静态属性缓存 TTL，60-3600 clamp，默认 300
-	} `json:"tier1"`
-	// Sidecar v3.0.1 外置模块宿主（v3.0.0 定稿协议）：modules.d/{id}.json manifest
-	// 声明模块入口，artifact 的 SHA-256 摘要由管理员钉扎于此（安全评审裁定 3）——
-	// 校验不过拒绝加载并审计；config 为经 /init 下发给模块的配置（模块自声明 schema）。
-	Sidecar struct {
-		Modules map[string]SidecarPin `json:"modules"`
-	} `json:"sidecar"`
-}
 
 // SidecarPin 单个 sidecar 模块的管理员确认项
-type SidecarPin struct {
-	SHA256 string          `json:"sha256"` // modules.d/{id}/<artifact> 的 SHA-256（hex，小写）
-	Config json.RawMessage `json:"config"` // 可选：POST /init 下发给模块的配置原文
-}
 
 var (
 	v3cfgMu sync.RWMutex

@@ -35,50 +35,17 @@ import (
 // ===================== 配置结构 =====================
 
 // TenantsCfg v3.0.4 多租户配置段（config.json 顶层键 tenants）
-type TenantsCfg struct {
-	GlobalTokenCapPerDay int         `json:"globalTokenCapPerDay"` // 全局 token 硬上限（各租户配额之和不得超过）
-	Tenants              []TenantCfg `json:"list"`
-}
 
 // TenantCfg 单租户定义（schema 白名单字段集——本结构即 team 配置 schema 的代码层实现，
 // 租户段只允许运营项字段；试图添加安全项字段会在未知键校验时被拒，[CFG_TEAM_SCHEMA]）
-type TenantCfg struct {
-	ID                 string          `json:"id"`
-	Name               string          `json:"name"`
-	Enabled            *bool           `json:"enabled"` // 默认 true
-	Quota              TenantQuota     `json:"quota"`
-	Router             TenantRouter    `json:"router"`
-	RateLimit          TenantRateLimit `json:"rateLimit"`
-	Groups             []GroupCfg      `json:"groups"`
-	AuditRetentionDays int             `json:"auditRetentionDays"` // 运营项：租户审计保留期（天，0=随全局）
-}
 
 // TenantQuota 租户配额（tokens 估算口径：字符数/4）
-type TenantQuota struct {
-	TokensPerDay         int `json:"tokensPerDay"`         // 租户日配额（0=不限）
-	TokensPerUserPerDay  int `json:"tokensPerUserPerDay"`  // 单用户日配额
-	TokensPerGroupPerDay int `json:"tokensPerGroupPerDay"` // 单组日配额
-}
 
 // TenantRouter 模型路由偏好（在全局候选集内的子集，运营项）
-type TenantRouter struct {
-	PreferredBackends []string `json:"preferredBackends"`
-}
 
 // TenantRateLimit 租户级限流阈值（运营项；只允许比全局更严，放宽即校验拒绝）
-type TenantRateLimit struct {
-	ChatPerMin  int `json:"chatPerMin"`
-	AdminPerMin int `json:"adminPerMin"`
-	ModelPerMin int `json:"modelPerMin"`
-}
 
 // GroupCfg 组定义（user/group/role 三层的 group 层）
-type GroupCfg struct {
-	ID     string        `json:"id"`
-	Name   string        `json:"name"`
-	Quota  *TenantQuota  `json:"quota,omitempty"`  // 组级配额（Rule C：须 ≤ 租户配额）
-	Router *TenantRouter `json:"router,omitempty"` // 组级路由偏好（取值范围同租户）
-}
 
 // 合法角色枚举（[RBAC_NO_INHERIT]：每个角色逐格显式授权，零继承）
 var tenantRoles = map[string]bool{

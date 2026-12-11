@@ -44,19 +44,6 @@ import (
 // ===================== 配置 =====================
 
 // OAuthCfg OAuth / IdP 配置段（config.json 顶层键 oauth）
-type OAuthCfg struct {
-	Enabled           bool              `json:"enabled"`
-	IssuerURL         string            `json:"issuerUrl"` // 如 https://idp.example.com/realms/main
-	ClientID          string            `json:"clientId"`
-	ClientSecret      string            `json:"clientSecret"`
-	RedirectURL       string            `json:"redirectUrl"` // 如 http://127.0.0.1:18889/oauth/callback
-	Scope             string            `json:"scope"`       // 默认 openid profile
-	RoleClaim         string            `json:"roleClaim"`   // 默认 roles
-	RoleMap           map[string]string `json:"roleMap"`     // IdP 角色 → TSG 角色
-	DefaultRole       string            `json:"defaultRole"` // 无映射时回退（空=拒绝）
-	SessionTTLMinutes int               `json:"sessionTtlMinutes"`
-	UserClaim         string            `json:"userClaim"` // 默认 preferred_username
-}
 
 func oauthConfig() OAuthCfg {
 	cfgMu.RLock()

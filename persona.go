@@ -32,62 +32,16 @@ import (
 // ===================== 数据模型 =====================
 
 // Persona 职业模板
-type Persona struct {
-	ID                string            `json:"id"`
-	Name              string            `json:"name"`
-	Description       string            `json:"description"`
-	Icon              string            `json:"icon"`
-	AgeRange          string            `json:"ageRange"`  // 适配年龄段
-	ShortTags         []string          `json:"shortTags"` // 快捷标签
-	DefaultModules    map[string]bool   `json:"defaultModules"`
-	DefaultConnectors []string          `json:"defaultConnectors"`
-	DefaultMCPTools   []string          `json:"defaultMCPTools"`
-	DefaultChatbox    string            `json:"defaultChatbox"` // 默认 chatbox 角色
-	ModelPrefs        PersonaModelPrefs `json:"modelPrefs"`
-	ResourceStrategy  ResourceStrategy  `json:"resourceStrategy"`
-	ChainOpt          ChainOptimization `json:"chainOptimization"`
-	MemoryPrompt      string            `json:"memoryPrompt"` // 写入全局记忆的提示词
-}
 
 // PersonaModelPrefs 模型偏好
-type PersonaModelPrefs struct {
-	PreferredProviders []string `json:"preferredProviders"` // 优先 provider 顺序
-	RequiredCaps       []string `json:"requiredCaps"`       // 必需能力
-	NiceToHaveCaps     []string `json:"niceToHaveCaps"`     // 锦上添花能力
-	FallbackTier       string   `json:"fallbackTier"`       // 降档目标 tier
-	ContextWindowMin   int      `json:"contextWindowMin"`   // 最小上下文窗口需求
-}
 
 // ResourceStrategy 资源策略
-type ResourceStrategy struct {
-	MaxConcurrent  int      `json:"maxConcurrent"`  // 最大并发请求
-	CachePriority  bool     `json:"cachePriority"`  // 优先走缓存
-	LowPowerMode   bool     `json:"lowPowerMode"`   // 低功耗模式
-	StabilityFirst bool     `json:"stabilityFirst"` // 稳定性优先（学生等）
-	PreloadModels  []string `json:"preloadModels"`  // 预加载模型列表
-}
 
 // ChainOptimization 调用链优化配置
-type ChainOptimization struct {
-	OptimizeTextGen bool   `json:"optimizeTextGen"` // 文字生成链路优化
-	FloatingWidget  bool   `json:"floatingWidget"`  // 启用悬浮框
-	ToolChainPref   string `json:"toolChainPref"`   // 工具链偏好
-	RetryPolicy     string `json:"retryPolicy"`     // 重试策略：gentle / aggressive
-	TimeoutBoostMs  int    `json:"timeoutBoostMs"`  // 超时增益（ms）
-}
 
 // PersonaState 当前职业状态（持久化在 cfg 中）
-type PersonaState struct {
-	CurrentID          string    `json:"currentId"`
-	SelectedAt         time.Time `json:"selectedAt"`
-	AutoModulesApplied bool      `json:"autoModulesApplied"`
-	AutoMemoryWritten  bool      `json:"autoMemoryWritten"`
-}
 
 // V38Config v3.8.0 配置段（匿名嵌入 Config）
-type V38Config struct {
-	Persona PersonaState `json:"persona"`
-}
 
 // 内置职业目录
 var builtInPersonas = []Persona{
