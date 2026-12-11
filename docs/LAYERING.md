@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 148 · 顶层 var 381 · init 6 · 行数 38595（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 147 · 顶层 var 381 · init 6 · 行数 38546（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -253,8 +253,8 @@
 | `mesh_api.go` | 84 | 0 | 0 | 2 |
 | `path_guard.go` | 82 | 0 | 0 | 1 |
 | `host_guard.go` | 76 | 0 | 0 | 1 |
+| `device.go` | 75 | 0 | 0 | 3 |
 | `build_profile.go` | 70 | 1 | 0 | 4 |
-| `device.go` | 70 | 0 | 0 | 3 |
 | `syslog.go` | 70 | 0 | 0 | 7 |
 | `server.go` | 65 | 0 | 0 | 3 |
 | `sidecar_hub_unix.go` | 60 | 0 | 0 | 2 |
@@ -265,7 +265,6 @@
 | `mcp_pin_http.go` | 49 | 0 | 0 | 2 |
 | `audit_log.go` | 45 | 0 | 0 | 2 |
 | `stages.go` | 45 | 2 | 0 | 1 |
-| `device_windows.go` | 39 | 0 | 0 | 2 |
 | `self_protect_unix.go` | 39 | 0 | 0 | 2 |
 | `main.go` | 38 | 0 | 0 | 0 |
 | `frontend_assets.go` | 35 | 1 | 0 | 1 |
@@ -274,12 +273,12 @@
 | `maxbytes.go` | 32 | 0 | 0 | 1 |
 | `logging.go` | 28 | 0 | 0 | 3 |
 | `memory.go` | 28 | 0 | 0 | 2 |
-| `device_other.go` | 26 | 0 | 0 | 2 |
 | `drift_bridge.go` | 24 | 0 | 0 | 1 |
 | `kingdom_status.go` | 23 | 0 | 0 | 1 |
 | `browser.go` | 21 | 2 | 0 | 3 |
 | `secret_mask_test_helpers.go` | 18 | 0 | 0 | 0 |
 | `av_compat_other.go` | 12 | 0 | 0 | 1 |
+| `platform_shim.go` | 11 | 0 | 0 | 1 |
 | `runtime_status.go` | 9 | 0 | 0 | 1 |
 | `build_profile_sensor.go` | 8 | 0 | 0 | 0 |
 | `build_profile_default.go` | 7 | 0 | 0 | 0 |

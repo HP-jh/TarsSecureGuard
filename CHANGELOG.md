@@ -8,6 +8,22 @@
 
 ## [Unreleased]
 
+## [v5.5.73] - 2026-12-11
+
+刀 2 第三刀：磁盘容量与窗口属性这两条平台实现搬进 `internal/platform`。
+选它们是因为零业务耦合——只调 `Statfs` / `GetDiskFreeSpaceExW`，不读配置、不写审计。
+
+### Changed
+- **`internal/platform/disk*.go`**：`DiskUsage` 结构 + `GetDiskUsage(path)`（Unix `Statfs` /
+  Windows `kernel32!GetDiskFreeSpaceExW`）+ `HideWindowAttr()`。
+- 根包用**类型别名 + 薄委托**接住旧名：`type diskUsage = platform.DiskUsage`、
+  `getDiskUsage` / `hideWindowAttr` 各一行转发。这三个名字在 `doctor`、`hardware`、
+  `device`、`clientlauncher` 里直接使用，改名只会制造无意义 diff。
+
+### 实测
+- `go test ./...` 全绿；linux / windows / darwin 三平台编译通过。
+- 账本：文件 148→146、行数 38,595→38,5xx（见 `docs/LAYERING.md`），`init()` 仍 6。
+
 ## [v5.5.72] - 2026-12-11
 
 刀 2 第二刀：Rust 守卫 sidecar 的**传输侧**搬进 `internal/platform`，根包只留策略。

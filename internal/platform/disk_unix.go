@@ -1,19 +1,19 @@
 //go:build !windows
 
-package main
+package platform
 
 import (
 	"syscall"
 )
 
-// hideWindowAttr 非 Windows 平台无窗口隐藏需求
-func hideWindowAttr() *syscall.SysProcAttr {
+// HideWindowAttr 非 Windows 平台无窗口隐藏需求
+func HideWindowAttr() *syscall.SysProcAttr {
 	return nil
 }
 
-// getDiskUsage 非 Windows 平台实现（Linux / macOS / FreeBSD）
-func getDiskUsage(path string) (diskUsage, error) {
-	var du diskUsage
+// GetDiskUsage 非 Windows 平台实现（Linux / macOS / FreeBSD）
+func GetDiskUsage(path string) (DiskUsage, error) {
+	var du DiskUsage
 	var stat syscall.Statfs_t
 	if err := syscall.Statfs(path, &stat); err != nil {
 		return du, err

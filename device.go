@@ -4,7 +4,13 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 )
+
+// getDiskUsage / hideWindowAttr 是平台实现的薄委托：这两个名字在被 doctor、hardware、
+// clientlauncher 等多处直接使用，改名只会制造无意义的 diff。
+func getDiskUsage(path string) (diskUsage, error) { return platform.GetDiskUsage(path) }
 
 // ===================== 设备信息 =====================
 func getDeviceInfo() map[string]interface{} {
@@ -35,10 +41,9 @@ func getDeviceInfo() map[string]interface{} {
 	}
 }
 
-type diskUsage struct {
-	Total uint64
-	Free  uint64
-}
+// diskUsage 是 platform.DiskUsage 的别名：字段名不变，调用点零改动。
+// 磁盘容量的平台实现（Statfs / GetDiskFreeSpaceEx）已搬进 internal/platform。
+type diskUsage = platform.DiskUsage
 
 // ===================== 本地服务发现 =====================
 func discoverLocal() map[string]interface{} {
