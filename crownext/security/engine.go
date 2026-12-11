@@ -66,7 +66,7 @@ func (e *ScoreEngine) Evaluate(ctx context.Context) (*Report, error) {
 	report := &Report{
 		Dimensions:      make([]Dimension, 0, len(e.evaluators)),
 		GeneratedAt:     time.Now(),
-		Version:         "5.5.70",
+		Version:         "5.5.71",
 		Recommendations: make([]string, 0),
 	}
 

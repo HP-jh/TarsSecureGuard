@@ -1,6 +1,6 @@
 package main
 
-// 审计链断链的处置工具（v5.5.70 实验分支 exp/audit-chain-break）。
+// 审计链断链的处置工具（v5.5.71 实验分支 exp/audit-chain-break）。
 //
 // 背景：链一旦断在某一条（比如第 273 条），运维只有两条路：
 //   A. 重算锚点：把断点之后的 prevHash/hash 全部重算，让链"重新连续"；

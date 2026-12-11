@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"io/fs"
 	"net"
 	"net/http"
@@ -39,7 +40,7 @@ func handleFrontend(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(html))
 		return
 	}
-	// v5.5.70：拆出来的样式与脚本（/app.css、/app.N.name.js）单独出站。
+	// v5.5.71：拆出来的样式与脚本（/app.css、/app.N.name.js）单独出站。
 	if data, ctype, ok := frontendAsset(path); ok {
 		w.Header().Set("Content-Type", ctype)
 		w.Header().Set("Cache-Control", "no-store")
@@ -314,8 +315,8 @@ func handleAuditLogs(w http.ResponseWriter, r *http.Request) {
 	}
 	// 读取当日审计日志文件
 	lines := []string{}
-	if logFileDir != "" {
-		name := filepath.Join(logFileDir, fmt.Sprintf("audit-%s.log", time.Now().Format("2006-01-02")))
+	if platform.LogFileDir() != "" {
+		name := filepath.Join(platform.LogFileDir(), fmt.Sprintf("audit-%s.log", time.Now().Format("2006-01-02")))
 		if data, err := os.ReadFile(name); err == nil {
 			for _, line := range strings.Split(string(data), "\n") {
 				if strings.TrimSpace(line) != "" {

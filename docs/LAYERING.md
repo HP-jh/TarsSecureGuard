@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 152 · 顶层 var 391 · init 6 · 行数 38913（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 150 · 顶层 var 383 · init 6 · 行数 38734（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -119,7 +119,6 @@
 | `sharedInfo` | `shared_info.go` | 4 |
 | `starting` | `runtime_globals.go` | 4 |
 | `wafBlocks` | `runtime_globals.go` | 4 |
-| `wafLogs` | `runtime_globals.go` | 4 |
 | `agentKnownChecks` | `agent_plan_plan.go` | 3 |
 | `anomaly` | `anomaly_score.go` | 3 |
 | `currentModel` | `runtime_globals.go` | 3 |
@@ -127,19 +126,20 @@
 | `frontendFS` | `embed.go` | 3 |
 | `modelLoadFuse` | `resource_guardian.go` | 3 |
 | `sgStats` | `semantic_guard.go` | 3 |
+| `wafLogs` | `runtime_globals.go` | 3 |
 | `chainSensitiveReads` | `chain_risk.go` | 2 |
 | `failReq` | `runtime_globals.go` | 2 |
 | `fetchClient` | `runtime_globals.go` | 2 |
 | `ggufModels` | `models.go` | 2 |
 
-（共 65 个跨文件共享的顶层 var，此处只列前 40 个）
+（共 63 个跨文件共享的顶层 var，此处只列前 40 个）
 
 ## 四、逐文件画像
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
 | `waf.go` | 1317 | 24 | 0 | 13 |
-| `tenant.go` | 961 | 8 | 0 | 24 |
+| `tenant.go` | 963 | 8 | 0 | 24 |
 | `adapters.go` | 931 | 6 | 1 | 6 |
 | `sidecar_hub.go` | 927 | 7 | 0 | 8 |
 | `tools.go` | 800 | 2 | 0 | 9 |
@@ -150,8 +150,8 @@
 | `chat.go` | 745 | 0 | 0 | 20 |
 | `observability.go` | 690 | 24 | 0 | 17 |
 | `models.go` | 682 | 5 | 0 | 23 |
+| `handlers.go` | 662 | 4 | 0 | 22 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
-| `handlers.go` | 661 | 4 | 0 | 22 |
 | `defense_ladder.go` | 642 | 1 | 0 | 4 |
 | `knowledge_base.go` | 641 | 3 | 0 | 15 |
 | `adapt.go` | 616 | 3 | 0 | 4 |
@@ -241,7 +241,6 @@
 | `admin_scope.go` | 100 | 0 | 0 | 2 |
 | `chat_playground.go` | 100 | 2 | 0 | 2 |
 | `agent_plan_run.go` | 99 | 0 | 0 | 2 |
-| `logging.go` | 99 | 4 | 0 | 4 |
 | `semantic_guard_degrade.go` | 98 | 1 | 0 | 1 |
 | `config_view.go` | 96 | 1 | 0 | 2 |
 | `lock_tiers.go` | 96 | 1 | 0 | 3 |
@@ -251,23 +250,21 @@
 | `model_alias.go` | 91 | 1 | 0 | 3 |
 | `runtime_globals.go` | 88 | 32 | 0 | 32 |
 | `direct.go` | 86 | 0 | 0 | 2 |
-| `syslog.go` | 86 | 2 | 0 | 9 |
 | `security_360_actions.go` | 85 | 0 | 0 | 2 |
 | `mesh_api.go` | 84 | 0 | 0 | 2 |
 | `path_guard.go` | 82 | 0 | 0 | 1 |
 | `host_guard.go` | 76 | 0 | 0 | 1 |
 | `build_profile.go` | 70 | 1 | 0 | 4 |
 | `device.go` | 70 | 0 | 0 | 3 |
+| `syslog.go` | 70 | 0 | 0 | 7 |
 | `server.go` | 65 | 0 | 0 | 3 |
 | `sidecar_hub_unix.go` | 60 | 0 | 0 | 2 |
 | `secret_mask.go` | 59 | 0 | 1 | 7 |
 | `rate_limit_global.go` | 54 | 0 | 0 | 2 |
-| `syslog_windows.go` | 53 | 1 | 0 | 3 |
 | `agent_plan_llm.go` | 50 | 0 | 0 | 3 |
 | `mcp_pin_http.go` | 49 | 0 | 0 | 2 |
 | `audit_log.go` | 45 | 0 | 0 | 2 |
 | `stages.go` | 45 | 2 | 0 | 1 |
-| `syslog_unix.go` | 42 | 1 | 0 | 3 |
 | `device_windows.go` | 39 | 0 | 0 | 2 |
 | `self_protect_unix.go` | 39 | 0 | 0 | 2 |
 | `main.go` | 38 | 0 | 0 | 0 |
@@ -275,6 +272,7 @@
 | `installroots.go` | 34 | 0 | 0 | 1 |
 | `sidecar_hub_windows.go` | 33 | 0 | 0 | 2 |
 | `maxbytes.go` | 32 | 0 | 0 | 1 |
+| `logging.go` | 28 | 0 | 0 | 3 |
 | `memory.go` | 28 | 0 | 0 | 2 |
 | `device_other.go` | 26 | 0 | 0 | 2 |
 | `guard_rust_unix.go` | 25 | 0 | 0 | 1 |

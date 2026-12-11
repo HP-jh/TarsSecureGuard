@@ -1,0 +1,84 @@
+package main
+
+// ===================== v3.2.2 性能升级 v1 测试（根包部分）=====================
+// 覆盖：池化客户端复用、tier1 预编译正则行为不变。
+// 日志管线（常开句柄/轮转/并发）的测试随实现搬进 internal/platform。
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+)
+
+// ---- 池化客户端 ----
+
+func TestV322PooledHTTPClientSharesTransport(t *testing.T) {
+	c1 := pooledHTTPClient(5 * time.Second)
+	c2 := pooledHTTPClient(9 * time.Second)
+	if c1.Transport == nil || c2.Transport == nil {
+		t.Fatal("池化客户端必须挂共享 Transport")
+	}
+	if fmt.Sprintf("%p", c1.Transport) != fmt.Sprintf("%p", c2.Transport) {
+		t.Fatal("不同超时的池化客户端应共享同一 Transport（连接复用前提）")
+	}
+	if c1.Timeout != 5*time.Second || c2.Timeout != 9*time.Second {
+		t.Fatal("超时应各自生效")
+	}
+}
+
+func TestV322PooledHTTPClientReuse(t *testing.T) {
+	// 同一 host 连续两次请求应复用连接（poolConnReused 递增）
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("ok"))
+	}))
+	defer srv.Close()
+	c := pooledHTTPClient(5 * time.Second)
+	// v5.5.71：这里原来有两个毛病，被 -shuffle=on 一起暴露出来——
+	// 1) 断言的是全局累计计数器，正常顺序下靠"别的用例已经加过 1"蒙混过关，
+	//    打乱顺序后必红；改成先取基线、只看本用例的增量。
+	// 2) Body.Close() 前没读完，连接不会被放回空闲池，"复用"本身就不成立。
+	base := poolConnReused.Load()
+	for i := 0; i < 2; i++ {
+		resp, err := c.Get(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		resp.Body.Close()
+	}
+	if got := poolConnReused.Load() - base; got < 1 {
+		t.Fatalf("第二次请求应命中空闲连接, 本用例增量=%d（全局=%d）", got, poolConnReused.Load())
+	}
+}
+
+func TestV322CustomToolTransportTuned(t *testing.T) {
+	tr, ok := customToolClient.Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("customToolClient 应保留独立 Transport（SSRF 隔离）")
+	}
+	if tr.MaxIdleConnsPerHost != 8 || tr.MaxIdleConns != 64 {
+		t.Fatalf("customTool Transport 池参数应已调优: %+v", tr)
+	}
+	if tr.DialContext == nil {
+		t.Fatal("SSRF 拨号校验必须保留")
+	}
+}
+
+// ---- tier1 正则行为不变 ----
+
+func TestV322Tier1RegexHoisted(t *testing.T) {
+	var v map[string]interface{}
+	if err := tier1ParseClixmlJSON(`<S>{"a":1}</S>`, &v); err != nil || v["a"] != float64(1) {
+		t.Fatalf("CLIXML 解析行为应不变: %v %v", err, v)
+	}
+	if g := tier1ParseLspciGPU(`00:02.0 "VGA compatible controller" "Intel" "UHD Graphics"`); g != "Intel UHD Graphics" {
+		t.Fatalf("lspci 解析行为应不变: %q", g)
+	}
+	kv := tier1ParseSPXML("<key>Model</key><string>Mac14,2</string>")
+	if kv["Model"] != "Mac14,2" {
+		t.Fatalf("plist 解析行为应不变: %v", kv)
+	}
+}

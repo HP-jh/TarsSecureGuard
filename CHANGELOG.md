@@ -8,6 +8,39 @@
 
 ## [Unreleased]
 
+## [v5.5.71] - 2026-12-11
+
+根包拆包**刀 2 的第一刀**：把适配器层里两条真正的 I/O 通道搬出去——系统日志（`log/syslog` /
+`eventcreate`）与日志文件句柄管线（常开句柄 + 按天轮转）。选它们当试点，是因为它们碰的状态
+全是包内私有的（互斥锁、句柄表、目录），不需要先把 `cfg`/`mu`/`logs` 的归属定下来。
+
+### Changed
+- **`internal/platform/syslog.go` + `syslog_{unix,windows}.go`**：`SyslogLevel` 与
+  `SyslogInit/Write/Close` 搬进平台包。根包 `syslog.go` 只保留"一条事件同时落三条通道"
+  的策略（系统日志 + 按前缀文件日志 + 内存日志）——这三条通道各有各的宿主，缝它们的胶水
+  必须留在根包，否则平台包就得反向依赖网关。级别常量用 `type SyslogLevel = platform.SyslogLevel`
+  别名 + `const` 一一映射，调用点零改动。
+- **`internal/platform/filelog.go`**：`InitFileLogging(dir)` / `FileLog(prefix,line)` /
+  `CloseFileLogHandles()` / `LogFileDir()`。根包 `logging.go` 从 98 行降到 25 行，只剩
+  "日志目录 = exe 同目录的 logs/"这条部署知识 + 两个薄委托；`handlers.go`、`tenant.go`
+  读审计日志文件改走 `platform.LogFileDir()`，不再直接读根包的 `logFileDir`。
+- **测试跟着实现搬**：`TestV322FileLog{PersistentHandle,DayRollover,Concurrent}` 与两个
+  A/B 基准从 `perf_filelog_http_test.go` 切到 `internal/platform/filelog_test.go`，
+  原文件改名 `perf_pool_http_test.go` 只留池化与 tier1 解析用例。用例名保留 `TestV322`
+  前缀：仓库 spec 统计按全仓计 `TestV/TestM` 命名数，改名会让基线无故漂移。
+
+### 实测
+- `go test ./...` 全绿，`go test ./internal/platform/` 新增的三条日志用例与两个基准通过。
+- 六目标交叉编译通过；`bash scripts/check.sh --attacks` **ALL PASS，15 项**。
+- 账本继续下降：**文件 152→150、顶层 var 391→383、行数 38,913→38,734**，`init()` 仍 6。
+
+### 未做（如实记录）
+- **刀 2 的其余部分（`av_compat` / `guard_rust` / `circuit` / `pool` / `self_protect`）未动**。
+  它们依赖 `cfg`/`cfgMu`/`mu`/`logs` 这类跨 59/39/26/14 文件的共享状态，必须先有
+  `internal/state` 的形状决策；本轮试点的结论是"胶水留根包"这条路可行，但还没有到
+  能给状态定归属的程度。
+- 刀 3（核心层）、刀 4（HTTP 面）未开始。
+
 ## [v5.5.70] - 2026-12-11
 
 根包拆包的**刀 1**：把适配器层里真正"无状态"的平台叶子搬进 `internal/platform`。

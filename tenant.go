@@ -21,6 +21,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -834,10 +835,11 @@ func groupAuditSummary(tenant string, groups []string) map[string]int {
 		return nil
 	}
 	summary := map[string]int{}
-	if logFileDir == "" {
+	dir := platform.LogFileDir()
+	if dir == "" {
 		return summary
 	}
-	path := filepath.Join(logFileDir, fmt.Sprintf("audit-%s.log", time.Now().Format("2006-01-02")))
+	path := filepath.Join(dir, fmt.Sprintf("audit-%s.log", time.Now().Format("2006-01-02")))
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return summary
