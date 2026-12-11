@@ -8,6 +8,31 @@
 
 ## [Unreleased]
 
+## [v5.5.74] - 2026-12-11
+
+刀 2 第四刀：SSRF 判定与拨号实现搬进 `internal/platform`，**审计点改成入参**。
+这是本项里第一条"有副作用"的适配器搬迁——它原来直接调 `auditLog`。
+
+### Changed
+- **`internal/platform/ssrf.go`**：`SSRFSafeDialContext` / `SSRFGuardedClient` /
+  `SSRFRedirectURL` / `SSRFBlockReason`。判定逻辑一字未改，只是把"拒绝了要记哪条审计"
+  从写死的 `auditLog("SSRF_BLOCKED", ...)` 换成注入的 `report func(detail string)`。
+- **根包 `ssrf_guard.go`** 只剩四行委托 + `auditSSRFBlocked`（事件名与 here 不变：
+  `SSRF_BLOCKED` / actor `system`）。调用点与两个回归测试（`ssrf_regression_test`、
+  `ssrf_transition_test`）零改动，`ssrfBlockReason` 留薄委托。
+- 分界的意义：平台包里的判定代码**没有 auditLog**，谁想在不记审计的情况下复用这套判定，
+  必须显式传 `nil`——是个有意识的动作，而不是忘写。
+
+### 安全自审
+- 判定口径未变：仍走同一份 `isPrivate`/回环/链路本地/云元数据/过渡形式检查，
+  `SSRFBlockReason` 导出后根包测试用同一函数断言，未出现两套口径。
+- 审计未丢：报告函数是函数值直接传入（不是启动期注册的钩子），不存在"忘记 wire 就静默失声"的路径。
+- 测试证据：`go test .`（根包，16s）全绿，含 SSRF 回归与过渡形式两组用例。
+
+### 实测
+- 六目标交叉编译通过；`bash scripts/check.sh --attacks` ALL PASS（15 项）。
+- 账本：文件 147→147（`ssrf_guard.go` 留根包做策略与委托）、行数 38,546→38,359，`init()` 仍 6。
+
 ## [v5.5.73] - 2026-12-11
 
 刀 2 第三刀：磁盘容量与窗口属性这两条平台实现搬进 `internal/platform`。
@@ -22,7 +47,7 @@
 
 ### 实测
 - `go test ./...` 全绿；linux / windows / darwin 三平台编译通过。
-- 账本：文件 148→146、行数 38,595→38,5xx（见 `docs/LAYERING.md`），`init()` 仍 6。
+- 账本：文件 148→147、顶层 var 381→381、行数 38,595→38,546（`device.go` 留根包、新增一行委托文件），`init()` 仍 6。
 
 ## [v5.5.72] - 2026-12-11
 

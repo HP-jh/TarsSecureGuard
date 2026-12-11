@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 147 · 顶层 var 381 · init 6 · 行数 38546（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 147 · 顶层 var 381 · init 6 · 行数 38359（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -100,7 +100,7 @@
 | `memory` | `runtime_globals.go` | 12 |
 | `kb` | `knowledge_base.go` | 10 |
 | `configPath` | `runtime_globals.go` | 8 |
-| `httpClientShort` | `runtime_globals.go` | 7 |
+| `httpClientShort` | `runtime_globals.go` | 6 |
 | `preg` | `provider_registry.go` | 6 |
 | `allowedRoots` | `runtime_globals.go` | 5 |
 | `dyna` | `dynamic_def.go` | 5 |
@@ -122,12 +122,12 @@
 | `agentKnownChecks` | `agent_plan_plan.go` | 3 |
 | `anomaly` | `anomaly_score.go` | 3 |
 | `currentModel` | `runtime_globals.go` | 3 |
-| `downloadClient` | `runtime_globals.go` | 3 |
 | `frontendFS` | `embed.go` | 3 |
 | `modelLoadFuse` | `resource_guardian.go` | 3 |
 | `sgStats` | `semantic_guard.go` | 3 |
 | `wafLogs` | `runtime_globals.go` | 3 |
 | `chainSensitiveReads` | `chain_risk.go` | 2 |
+| `downloadClient` | `runtime_globals.go` | 2 |
 | `failReq` | `runtime_globals.go` | 2 |
 | `fetchClient` | `runtime_globals.go` | 2 |
 | `ggufModels` | `models.go` | 2 |
@@ -149,7 +149,7 @@
 | `security_360.go` | 749 | 5 | 0 | 9 |
 | `chat.go` | 745 | 0 | 0 | 20 |
 | `observability.go` | 690 | 24 | 0 | 17 |
-| `models.go` | 682 | 5 | 0 | 23 |
+| `models.go` | 682 | 5 | 0 | 22 |
 | `handlers.go` | 662 | 4 | 0 | 22 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
 | `defense_ladder.go` | 642 | 1 | 0 | 4 |
@@ -193,7 +193,7 @@
 | `mcp.go` | 281 | 0 | 0 | 4 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
-| `web.go` | 277 | 2 | 0 | 5 |
+| `web.go` | 277 | 2 | 0 | 4 |
 | `anomaly_score.go` | 269 | 1 | 0 | 6 |
 | `update_cli.go` | 265 | 2 | 0 | 9 |
 | `mtls.go` | 264 | 0 | 0 | 5 |
@@ -202,7 +202,6 @@
 | `i18n_bundles.go` | 237 | 1 | 0 | 1 |
 | `stability.go` | 232 | 4 | 0 | 8 |
 | `context_mcp.go` | 229 | 2 | 0 | 7 |
-| `ssrf_guard.go` | 229 | 0 | 0 | 3 |
 | `tools_allowlist.go` | 225 | 3 | 0 | 3 |
 | `rate_limit.go` | 216 | 2 | 1 | 4 |
 | `mesh_http.go` | 213 | 4 | 0 | 6 |
@@ -210,7 +209,7 @@
 | `chat_route.go` | 207 | 1 | 0 | 7 |
 | `scoreboard.go` | 204 | 3 | 0 | 5 |
 | `clientlauncher.go` | 199 | 2 | 0 | 5 |
-| `custom_tools.go` | 195 | 1 | 0 | 7 |
+| `custom_tools.go` | 195 | 1 | 0 | 6 |
 | `guard_events.go` | 185 | 4 | 0 | 3 |
 | `config_schema.go` | 184 | 2 | 0 | 3 |
 | `agents.go` | 172 | 0 | 0 | 6 |
@@ -265,6 +264,7 @@
 | `mcp_pin_http.go` | 49 | 0 | 0 | 2 |
 | `audit_log.go` | 45 | 0 | 0 | 2 |
 | `stages.go` | 45 | 2 | 0 | 1 |
+| `ssrf_guard.go` | 42 | 0 | 0 | 3 |
 | `self_protect_unix.go` | 39 | 0 | 0 | 2 |
 | `main.go` | 38 | 0 | 0 | 0 |
 | `frontend_assets.go` | 35 | 1 | 0 | 1 |
