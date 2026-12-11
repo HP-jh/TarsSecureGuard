@@ -1,0 +1,342 @@
+'use strict';
+/* TarsSecureGuard UI — 模块 4/8：页面：安全中心与防护决策
+   拆分自 v5.5.68：原来这些都在 index.html 的同一个 <script> 里，
+   现在按分节切成独立文件，按顺序加载，共享同一全局脚本作用域。 */
+// ===================== Page: Security Center =====================
+function renderSec360() {
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>安全中心</div>
+        <div class="card-actions"><button class="btn btn-primary btn-lg" id="sec360-scan-btn" data-tsg-click="sec360Scan">🔍 一键扫描</button></div>
+      </div>
+      <div id="sec360-content">
+        <div class="empty-state" data-sec360-placeholder><div class="empty-icon">🛡️</div><p>点击「一键扫描」开始安全检测（上面的五层评级是实时口径，扫描只补检查项覆盖率）</p></div>
+      </div>
+    </div>
+  `;
+}
+
+// 进页面先给权威口径：五层评级来自 /defense/ladder，与"有没有扫过"无关。
+// 旧实现要等用户点扫描才出现任何数字——工具装好了却先给一屏空白，等于没装。
+async function initSec360() {
+  const box = document.getElementById('sec360-content');
+  if (!box) return;
+  try {
+    const d = await API.get('/api/admin/defense/ladder');
+    // ladder 用 counts，security/status 用 gradeCounts：同一份数，两个字段名，
+    // 前端两处都认，免得换个入口就变成"登记 0 件"。
+    const gc = d.gradeCounts || d.counts || {};
+    const grade = d.grade || '—';
+    const tone = grade === 'A' ? 'var(--c-accent-green)' : grade === 'B' ? 'var(--c-accent-green)' : grade === 'C' ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
+    // 扫描一开始会把 content 整块换掉；此时不要再往里插，避免插到骨架屏上
+    if (!box.querySelector('[data-sec360-placeholder]')) return;
+    box.insertAdjacentHTML('afterbegin', `<div class="card" style="margin-bottom:var(--s-4)">
+      <div class="flex justify-between items-center" style="padding:var(--s-4)">
+        <div>
+          <div class="text-xs text-muted">防护五层评级（唯一权威口径）</div>
+          <div style="font-size:32px;font-weight:700;color:${tone}">${escHtml(String(grade))}</div>
+        </div>
+        <div class="text-sm text-muted" style="text-align:right">
+          登记 ${gc.total || 0} 件 · 生效 ${gc.on || 0} 件<br>
+          缺口 ${(gc.critical || 0) + (gc.warn || 0)}（critical ${gc.critical || 0}）
+        </div>
+      </div>
+    </div>`);
+  } catch (e) {
+    // 拿不到分级不影响扫描，保持空态即可
+  }
+}
+
+// ===================== Page: Guard Decisions =====================
+// 设计取径（2026 安全运营 UI 调研）：
+//   1. 先给结论再给证据：顶部只放"拒绝 / 待确认 / DLP 命中 / 事件总数"四个数；
+//   2. 队列按风险排序，默认只看最近 30 条，避免把审计长日志倒进页面；
+//   3. 状态不能只靠颜色：每个徽标同时带文字（拒绝/待确认/已放行），色盲可读；
+//   4. 原因是人话，工具名与用户是证据，不展示参数原文（参数可能含密钥/PII）。
+function renderRisk() {
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>运行时防护决策</div>
+        <div class="card-actions">
+          <span class="text-xs text-muted" id="risk-dlp-state">DLP 检测中…</span>
+          <button class="btn btn-ghost btn-sm" data-tsg-click="riskLoad" data-tsg-arg="" data-tsg-arg2="">刷新</button>
+        </div>
+      </div>
+      <div class="text-sm text-muted" style="margin-bottom:var(--s-3)">
+        最近 30 条守门人 / 出站 DLP / MCP 钉扎判定。先看红色「拒绝」，再看黄色「待确认」；长期证据仍以审计链为准。
+      </div>
+      <div class="grid grid-4 gap-3" id="risk-stats">
+        ${[
+          ['risk-deny', '拒绝', '已阻断的高风险动作', 'var(--c-accent-red)'],
+          ['risk-confirm', '待确认', '等待人工二次确认', 'var(--c-accent-yellow)'],
+          ['risk-dlp', 'DLP 命中', '参数外泄被拦', 'var(--c-accent-purple)'],
+          ['risk-total', '事件总数', '本次运行账本', 'var(--c-accent-blue)'],
+        ].map(([id, label, sub, color]) => `
+          <div class="stat-card" style="--stat-c1:${color};--stat-c2:${color};--stat-tint:rgba(255,255,255,.03)">
+            <div class="stat-label">${label}</div>
+            <div class="stat-value" id="${id}" style="font-size:28px">—</div>
+            <div class="stat-sub">${sub}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+    <div class="card" style="margin-top:var(--s-4)">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>判定队列</div>
+        <div class="card-actions" style="flex-wrap:wrap">
+          <button class="btn btn-ghost btn-sm" data-tsg-click="riskFilter" data-tsg-arg="" data-tsg-arg2="">全部</button>
+          <button class="btn btn-ghost btn-sm" data-tsg-click="riskFilter" data-tsg-arg="dlp" data-tsg-arg2="">数据外泄</button>
+          <button class="btn btn-ghost btn-sm" data-tsg-click="riskFilter" data-tsg-arg="gatekeeper" data-tsg-arg2="">动作策略</button>
+          <button class="btn btn-danger btn-sm" data-tsg-click="riskFilter" data-tsg-arg="" data-tsg-arg2="deny">只看拒绝</button>
+        </div>
+      </div>
+      <div class="table-wrap" id="risk-events">
+        <div class="empty-state"><div class="empty-icon">🧭</div><p>正在读取判定账本…</p></div>
+      </div>
+    </div>
+  `;
+}
+
+async function initRisk() { await window._riskLoad('', ''); }
+
+window._riskLoad = async function(kind, verdict) {
+  const el = document.getElementById('risk-events');
+  if (!el) return;
+  let qs = '?limit=30';
+  if (kind) qs += '&kind=' + encodeURIComponent(kind);
+  if (verdict) qs += '&verdict=' + encodeURIComponent(verdict);
+  try {
+    const data = await API.get('/api/admin/security/decisions' + qs);
+    const stats = data.stats || {};
+    const byVerdict = stats.byVerdict || {};
+    const byKind = stats.byKind || {};
+    const setNum = (id, n) => { const x = document.getElementById(id); if (x) x.textContent = (n == null ? '—' : n); };
+    setNum('risk-deny', byVerdict.deny || 0);
+    setNum('risk-confirm', byVerdict.confirm || 0);
+    setNum('risk-dlp', byKind.dlp || 0);
+    setNum('risk-total', stats.total || 0);
+    const state = document.getElementById('risk-dlp-state');
+    if (state) state.textContent = data.dlpEnabled === false ? 'DLP 已显式关闭' : '● DLP 出站防护已启用';
+
+    const events = data.events || [];
+    if (!events.length) {
+      el.innerHTML = '<div class="empty-state"><div class="empty-icon">✅</div><p>这个筛选条件下还没有判定记录</p></div>';
+      return;
+    }
+    const verdictMeta = {
+      deny: ['拒绝', 'var(--c-accent-red)', 'rgba(248,81,73,.12)'],
+      confirm: ['待确认', 'var(--c-accent-yellow)', 'rgba(210,153,34,.12)'],
+      allow: ['已放行', 'var(--c-accent-green)', 'rgba(63,185,80,.12)'],
+      quarantine: ['隔离', 'var(--c-accent-purple)', 'rgba(188,140,255,.12)'],
+    };
+    const kindLabel = { dlp: '数据外泄', gatekeeper: '动作策略', 'mcp-pin': 'MCP 钉扎', output: '输出检测' };
+    const rows = events.map(e => {
+      const [vLabel, vColor, vBg] = verdictMeta[e.verdict] || [e.verdict || '—', 'var(--c-text-muted)', 'transparent'];
+      const t = e.time ? e.time.replace('T', ' ').replace(/(\+[0-9:]+|Z)$/, '') : '—';
+      return `<tr>
+        <td style="white-space:nowrap"><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;color:${vColor};background:${vBg};border:1px solid ${vColor}33">${vLabel}</span></td>
+        <td style="white-space:nowrap" class="text-xs text-muted">${escHtml(kindLabel[e.kind] || e.kind || '')}</td>
+        <td><div class="text-sm" style="font-weight:600">${escHtml(e.tool || '')}</div><div class="text-xs text-muted">${escHtml(e.user || '')}</div></td>
+        <td class="text-sm">${escHtml(e.reason || '')}</td>
+        <td style="white-space:nowrap" class="text-xs text-muted">${escHtml(t)}</td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<table><thead><tr><th>判定</th><th>环节</th><th>工具 / 用户</th><th>原因</th><th>时间</th></tr></thead><tbody>${rows}</tbody></table>`;
+  } catch (e) {
+    el.innerHTML = `<div class="empty-state"><div class="empty-icon">❌</div><p>读取失败: ${escHtml(e.message)}</p></div>`;
+  }
+};
+
+window._riskFilter = function(kind, verdict) { window._riskLoad(kind, verdict); };
+
+
+window._sec360Scan = async function() {
+  const btn = document.getElementById('sec360-scan-btn');
+  const content = document.getElementById('sec360-content');
+  if (btn) { btn.disabled = true; btn.textContent = '扫描中...'; }
+  content.innerHTML = '<div style="text-align:center;padding:40px"><div class="skeleton" style="width:60%;height:14px;margin:10px auto"></div><div class="skeleton" style="width:40%;height:14px;margin:10px auto"></div></div>';
+
+  try {
+    // v5.2：扫描是异步任务，POST 只负责启动；结果从 /status 轮询，
+    // 不再用 GET 打 /scan（旧实现必然 405，按钮看起来永远没反应）。
+    let before = null;
+    try { before = await API.get('/api/admin/security/status'); } catch (e) { /* 首次运行没有旧结果 */ }
+    const oldScanTime = before && before.scanTime;
+    await API.post('/api/admin/security/scan', {});
+    let data = null;
+    for (let i = 0; i < 20; i++) {
+      await new Promise(res => setTimeout(res, 500));
+      data = await API.get('/api/admin/security/status');
+      if (data.scanned && data.scanTime !== oldScanTime) break;
+    }
+    const score = data.score || 0;
+    const categories = data.categories || [];
+    // 威胁列表单独拉：/status 只带分类分数，避免整体响应越过 P 机 HIPS 截断线。
+    let threats = [];
+    try {
+      const tr = await API.get('/api/admin/security/threats?limit=5');
+      threats = tr.threats || [];
+    } catch (e) { /* 没有威胁库时保持空列表 */ }
+    const circumference = 2 * Math.PI * 60;
+    const offset = circumference * (1 - score / 100);
+    const scoreColor = score >= 80 ? 'var(--c-accent-green)' : score >= 60 ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
+
+    // v5.5.67：安全口径统一到五层评级。这里的数字只表示"检查项覆盖率"，
+    // 不再叫"安全评分"——三个分数并列会互相打脸，用户不知道该信哪个。
+    const grade = (data.grade || '—');
+    const gc = data.gradeCounts || {};
+    const gradeTone = grade === 'A' ? 'var(--c-accent-green)' : grade === 'B' ? 'var(--c-accent-blue, var(--c-accent-green))' : grade === 'C' ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
+    let html = `<div class="card" style="margin-bottom:var(--s-4)">
+      <div class="flex justify-between items-center" style="padding:var(--s-4)">
+        <div>
+          <div class="text-xs text-muted">防护五层评级（唯一权威口径）</div>
+          <div style="font-size:32px;font-weight:700;color:${gradeTone}">${escHtml(String(grade))}</div>
+        </div>
+        <div class="text-sm text-muted" style="text-align:right">
+          登记 ${gc.total || 0} 件 · 生效 ${gc.on || 0} 件<br>
+          缺口 ${(gc.critical || 0) + (gc.warn || 0)}（critical ${gc.critical || 0}）
+        </div>
+      </div>
+    </div>
+    <div class="flex items-center gap-4" style="padding:var(--s-4)">
+      <div class="score-ring">
+        <svg><circle class="score-ring-bg" cx="70" cy="70" r="60"/><circle class="score-ring-fill" cx="70" cy="70" r="60" stroke="${scoreColor}" stroke-dasharray="${circumference}" stroke-dashoffset="${offset}"/></svg>
+        <div class="score-ring-text"><div class="score-ring-value" style="color:${scoreColor}">${score}</div><div class="score-ring-label">检查项覆盖率</div></div>
+      </div>
+      <div style="flex:1"><div class="grid grid-3 gap-2">
+        ${(categories || []).map(c => {
+          const cls = c.score >= 80 ? 'var(--c-accent-green)' : c.score >= 60 ? 'var(--c-accent-yellow)' : 'var(--c-accent-red)';
+          return `<div style="padding:var(--s-3);border-radius:var(--r-md);background:var(--c-bg-2);border:1px solid var(--c-border)">
+            <div class="flex justify-between items-center mb-2"><span class="text-sm" style="font-weight:600">${c.name || ''}</span><span style="color:${cls};font-weight:700">${c.score || 0}</span></div>
+            <div class="progress"><div class="progress-bar" style="width:${c.score || 0}%;background:${cls}"></div></div>
+          </div>`;
+        }).join('')}
+      </div></div>
+    </div>`;
+
+    if (threats.length > 0) {
+      html += `<div style="margin-top:var(--s-4)"><h4 class="text-sm" style="font-weight:700;margin-bottom:var(--s-3)">发现 ${threats.length} 个风险项</h4>`;
+      threats.forEach(t => {
+        const severity = t.level || t.severity || 'low';
+        const color = severity === 'high' ? 'var(--c-accent-red)' : severity === 'medium' ? 'var(--c-accent-yellow)' : 'var(--c-accent-blue)';
+        html += `<div style="padding:var(--s-3);border-radius:var(--r-sm);background:var(--c-bg-2);border:1px solid var(--c-border);margin-bottom:var(--s-2);display:flex;align-items:center;gap:var(--s-3)">
+          <div style="width:8px;height:8px;border-radius:50%;background:${color};box-shadow:0 0 6px ${color};flex-shrink:0"></div>
+          <div style="flex:1"><div class="text-sm" style="font-weight:600">${t.title || t.name || ''}</div><div class="text-xs text-muted">${t.description || t.detail || ''}</div></div>
+        </div>`;
+      });
+      html += '</div>';
+    }
+
+    content.innerHTML = html;
+  } catch (e) {
+    content.innerHTML = `<div class="empty-state"><div class="empty-icon">❌</div><p>扫描失败: ${escHtml(e.message)}</p></div>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '🔍 一键扫描'; }
+  }
+};
+
+// ===================== Page: Security Overview =====================
+async function refreshSecurityPane() {
+  try {
+    const d = await API.get('/api/admin/security/status');
+    const box = document.getElementById('security-content');
+    if (!box) return;
+    box.innerHTML = '<p class="text-sm">WAF ' + (d.waf !== false ? '开启' : '关闭') +
+      ' · 语义防护 ' + (d.semantic ? '开启' : '关闭（无模型时降级）') +
+      ' · 拦截 ' + fmtInt(d.blocked) + ' 次 · 威胁 ' + fmtInt(d.threats) + ' 条</p>';
+  } catch (e) {
+    const box = document.getElementById('security-content');
+    if (box) box.innerHTML = emptyRow('⚠️', '刷新失败：' + (e && e.message ? e.message : e));
+  }
+}
+window._refreshSecurity = refreshSecurityPane;
+
+function renderSecurity() {
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>安全总览</div>
+        <div class="card-actions"><button class="btn btn-success btn-sm" data-tsg-click="refreshSecurity">刷新</button></div>
+      </div>
+      <div id="security-content"><div class="skeleton" style="width:80%;height:14px;margin:10px 0"></div></div>
+    </div>
+  `;
+}
+
+// ===================== Page: WAF Logs =====================
+function renderWAF() {
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>WAF 拦截日志</div>
+        <div class="card-actions"><button class="btn btn-success btn-sm" data-tsg-click="loadWAF">刷新</button></div>
+      </div>
+      <div class="log-viewer" id="waf-logs" style="min-height:400px">${skeletonTable(7, 2)}</div>
+    </div>
+  `;
+}
+
+async function initWAF() { await window._loadWAF(); }
+window._loadWAF = async function() {
+  try {
+    const data = await API.get('/api/admin/security/waf-logs');
+    const logs = data.logs || data || [];
+    const el = document.getElementById('waf-logs');
+    if (!el) return;
+    if (Array.isArray(logs) && logs.length === 0) {
+      el.innerHTML = '<span style="color:var(--c-text-muted)">暂无 WAF 拦截记录 ✨</span>';
+      return;
+    }
+    el.innerHTML = (Array.isArray(logs) ? logs : [logs]).map(l =>
+      `<span class="log-line"><span class="ts">${typeof l === 'string' ? '' : (l.time || '')}</span>${escHtml(typeof l === 'string' ? l : JSON.stringify(l))}</span>`
+    ).join('');
+  } catch(e) { document.getElementById('waf-logs').textContent = '加载失败: ' + e.message; }
+};
+
+// ===================== Page: Agents =====================
+function renderAgents() {
+  return pageHeadCard('智能体', '内置与自定义角色',
+    '角色决定语气与默认能力，清单来自 /api/agents；点卡片直接进对话。') +
+    '<div id="agents-body"><div class="skeleton" style="height:80px"></div></div>';
+}
+function renderLogs() {
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>系统日志</div>
+        <div class="card-actions">
+          <select class="input" id="log-level" style="width:auto" data-tsg-change="loadLogs">
+            <option value="ALL">全部</option>
+            <option value="INFO">信息</option>
+            <option value="WARN">警告</option>
+            <option value="ERROR">错误</option>
+            <option value="WAF">WAF</option>
+          </select>
+          <button class="btn btn-success btn-sm" data-tsg-click="loadLogs">刷新</button>
+        </div>
+      </div>
+      <div class="log-viewer" id="system-logs" style="min-height:500px">加载中...</div>
+    </div>
+  `;
+}
+
+async function initLogs() { await window._loadLogs(); }
+window._loadLogs = async function() {
+  try {
+    const data = await API.get('/api/admin/logs');
+    const logs = data.logs || data || [];
+    const el = document.getElementById('system-logs');
+    if (!el) return;
+    const level = document.getElementById('log-level')?.value || 'ALL';
+    const filtered = Array.isArray(logs) ? logs.filter(l => {
+      if (level === 'ALL') return true;
+      return String(l).toUpperCase().includes(level);
+    }) : [logs];
+    el.innerHTML = filtered.slice(-200).map(l =>
+      `<span class="log-line">${escHtml(typeof l === 'string' ? l : JSON.stringify(l))}</span>`
+    ).join('') || '<span class="text-muted">暂无日志</span>';
+    el.scrollTop = el.scrollHeight;
+  } catch(e) { document.getElementById('system-logs').textContent = '加载失败: ' + e.message; }
+};

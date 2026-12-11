@@ -6,18 +6,13 @@ package main
 // 键盘用户会被困在遮罩里。用文本断言把这些"结构"钉住。
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
 
 func frontendIndex(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile("frontend/index.html")
-	if err != nil {
-		t.Fatalf("读取前端入口失败：%v", err)
-	}
-	return string(b)
+	return frontendSource(t)
 }
 
 func TestFrontendToastIsAnnounced(t *testing.T) {

@@ -6,19 +6,15 @@ import (
 	"testing"
 )
 
-// TestV466VersionBumped 版本号必须已升至 5.5.67
+// TestV466VersionBumped 版本号必须已升至 5.5.68
 func TestV466VersionBumped(t *testing.T) {
-	if version != "5.5.67" {
-		t.Fatalf("version expected 5.5.67, got %s", version)
+	if version != "5.5.68" {
+		t.Fatalf("version expected 5.5.68, got %s", version)
 	}
 }
 
 func v466Frontend(t *testing.T) string {
-	html, err := frontendFS.ReadFile("frontend/index.html")
-	if err != nil {
-		t.Fatalf("读取前端资源失败: %v", err)
-	}
-	return string(html)
+	return frontendSource(t)
 }
 
 // TestV466NoNativeAlertPrompt 前端不得再使用浏览器原生 alert()/prompt()——

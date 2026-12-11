@@ -1,0 +1,395 @@
+'use strict';
+/* TarsSecureGuard UI — 模块 1/8：核心：状态、API 层、事件委派、路由
+   拆分自 v5.5.68：原来这些都在 index.html 的同一个 <script> 里，
+   现在按分节切成独立文件，按顺序加载，共享同一全局脚本作用域。 */
+/* ================================================================
+   TarsSecureGuard UI v5.0 — 组件化 JavaScript
+   架构：类 React 组件模型，纯 vanilla JS 实现
+   - State: 集中式状态管理
+   - Router: 基于 hash 的页面路由
+   - Components: 声明式组件函数
+   - API: 统一的 API 层
+   ================================================================ */
+
+
+// ===================== State Management =====================
+const State = {
+  _data: {
+    currentPage: 'dashboard',
+    status: { version: '', shieldMode: '', stats: {}, models: [], device: {} },
+    apiKey: localStorage.getItem('tsg_api_key') || 'tars-gateway-key',
+    logs: [],
+    wafLogs: [],
+    modules: [],
+    pollTimer: null,
+    firstRun: false,
+  },
+  get(key) { return this._data[key]; },
+  set(key, value) { this._data[key] = value; this._notify(key, value); },
+  _listeners: {},
+  on(key, fn) { (this._listeners[key] = this._listeners[key] || []).push(fn); },
+  _notify(key, value) { (this._listeners[key] || []).forEach(fn => fn(value)); }
+};
+
+// ===================== Desktop / API Base =====================
+// 浏览器直连网关时页面由 127.0.0.1:18889 提供，相对路径即可；
+// Tauri 客户端页面由 tauri://localhost（Win 为 http://tauri.localhost）提供，
+// 必须显式指向本机网关，否则 /api/* 会打到 WebView 自己的 origin 上。
+const IS_DESKTOP = location.protocol === 'tauri:' || location.hostname === 'tauri.localhost';
+const API_BASE = IS_DESKTOP ? 'http://127.0.0.1:18889' : '';
+
+// 桌面壳把 gateway-key.txt 里的轮换密钥通过 IPC 下发；取不到则沿用默认/本地缓存密钥。
+// 同时等本机网关 /health 就绪，避免窗口先加载、引擎后启动造成的“离线”假象。
+async function desktopBootstrap() {
+  if (!IS_DESKTOP) return;
+  try {
+    const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
+    if (invoke) {
+      const info = await invoke('desktop_bootstrap');
+      if (info && info.api_key) {
+        State.set('apiKey', info.api_key);
+        localStorage.setItem('tsg_api_key', info.api_key);
+      }
+    }
+  } catch (e) {
+    // 壳未就绪或未授权：保持现有密钥，401 时弹窗让用户输入
+  }
+  const deadline = Date.now() + 45000;
+  while (Date.now() < deadline) {
+    try {
+      const r = await fetch(API_BASE + '/health', { cache: 'no-store' });
+      if (r.ok) return;
+    } catch (e) { /* 引擎还没监听，继续等 */ }
+    await new Promise(res => setTimeout(res, 400));
+  }
+}
+
+// ===================== API Layer =====================
+const API = {
+  _url(path) { return API_BASE + path; },
+  _headers() {
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + State.get('apiKey'),
+    };
+  },
+  async get(path) {
+    const r = await fetch(this._url(path), { headers: this._headers() });
+    if (r.status === 401) { askGatewayKey(); throw new Error(humanErrMsg(401)); }
+    if (!r.ok) { throw new Error(humanErrMsg(r.status)); }
+    return r.json();
+  },
+  async post(path, body) {
+    const r = await fetch(this._url(path), { method: 'POST', headers: this._headers(), body: JSON.stringify(body || {}) });
+    if (r.status === 401) { askGatewayKey(); throw new Error(humanErrMsg(401)); }
+    if (!r.ok) { throw new Error(humanErrMsg(r.status)); }
+    return r.json();
+  },
+};
+
+// ===================== 事件委派 =====================
+// 页面里不再写内联事件（onclick="…"）：参数一旦被拼进属性里的 JS 字符串字面量，
+// HTML 转义就失效了——转义只保护 HTML 层，不保护 JS 层（单引号能被闭合并逃出字符串）。
+// 统一改成 data-tsg-click / data-tsg-change / data-tsg-move 加 data-tsg-arg(N) 参数，
+// 由这一层按事件类型分派。动作名与处理函数一一对应，配套门禁 scripts/check-html-events.py
+// 会检查：源码零内联事件、每个动作名都有实现、没有登记了却没人用的动作。
+const TSG_ACTIONS = {
+  click: {
+    auditDeep: el => window._auditDeep(),
+    auditExport: el => window._auditExport(),
+    closeCommandPalette: el => closeCommandPalette(),
+    closeModelDetail: el => closeModelDetail(),
+    closeShortcuts: el => closeShortcuts(),
+    cmdkRun: el => cmdkRun(Number(el.dataset.tsgIdx)),
+    copyModelName: el => window._copyModelName(el),
+    cycleTheme: el => cycleTheme(),
+    doSearch: el => window._doSearch(),
+    govTab: el => window._govTab(el.dataset.tsgArg),
+    hwScan: el => window._hwScan(),
+    initPersona: el => initPersona(),
+    initSettings: el => initSettings(),
+    kbDel: el => window._kbDel(el.dataset.tsgArg),
+    kbIngest: el => window._kbIngest(),
+    kbQuery: el => window._kbQuery(),
+    kbReindex: el => window._kbReindex(),
+    keyDlgCancel: el => keyDlgCancel(),
+    keyDlgSubmit: el => keyDlgSubmit(),
+    loadLogs: el => window._loadLogs(),
+    loadModels: el => window._loadModels(),
+    loadWAF: el => window._loadWAF(),
+    mcpAct: el => window._mcpAct(el.dataset.tsgArg, el.dataset.tsgArg2),
+    nav: el => window._nav(el.dataset.tsgArg),
+    onbBack: el => window._onbBack(Number(el.dataset.tsgArg)),
+    onbFinish: el => window._onbFinish(),
+    onbSaveKey: el => window._onbSaveKey(),
+    onbSkip: el => window._onbSkip(),
+    onbStartDemo: el => window._onbStartDemo(),
+    openCommandPalette: el => openCommandPalette(),
+    openModelDetail: el => window._openModelDetail(el),
+    opsLoad: el => window._opsLoad(el.dataset.tsgArg),
+    opsWrite: el => window._opsWrite(el.dataset.tsgArg),
+    refreshSecurity: el => window._refreshSecurity(),
+    riskFilter: el => window._riskFilter(el.dataset.tsgArg, el.dataset.tsgArg2),
+    riskLoad: el => window._riskLoad(el.dataset.tsgArg, el.dataset.tsgArg2),
+    runQuickScan: el => runQuickScan(),
+    saveApiKey: el => window._saveApiKey(),
+    saveProviderKey: el => window._saveProviderKey(el.dataset.tsgArg),
+    sec360Scan: el => window._sec360Scan(),
+    selectPersona: el => window._selectPersona(el.dataset.tsgArg),
+    sendChat: el => window._sendChat(),
+    sendTestNotice: el => window._sendTestNotice(),
+    switchSecurityTab: el => switchSecurityTab(el.dataset.tsgArg, el),
+    tipAct: el => window._tipAct(el),
+    tipDismiss: el => window._tipDismiss(el),
+    togglePwdVisibility: el => togglePwdVisibility(el.dataset.tsgArg, el),
+    toggleSidebar: el => toggleSidebar(),
+    toggleTipsCollapse: el => window._toggleTipsCollapse(),
+    updateAct: el => window._updateAct(el.dataset.tsgArg),
+  },
+  change: {
+    loadLogs: el => window._loadLogs(),
+    permL3: el => window._permL3(el.value),
+    setLang: el => setLang(el.value),
+    toggleNotify: el => window._toggleNotify(el),
+  },
+  move: {
+    cmdkHover: el => cmdkHover(Number(el.dataset.tsgIdx)),
+  },
+};
+
+const TSG_EVENTS = { click: 'click', change: 'change', move: 'mouseover' };
+
+Object.keys(TSG_EVENTS).forEach(kind => {
+  document.addEventListener(TSG_EVENTS[kind], ev => {
+    const t = ev.target;
+    const el = t && t.closest ? t.closest('[data-tsg-' + kind + ']') : null;
+    if (!el) return;
+    // mouseover 会冒泡；这里模拟原来的 mouseenter：只在真正进入该元素时触发一次
+    if (kind === 'move' && ev.relatedTarget && el.contains(ev.relatedTarget)) return;
+    const key = 'tsg' + kind.charAt(0).toUpperCase() + kind.slice(1);
+    const fn = TSG_ACTIONS[kind] && TSG_ACTIONS[kind][el.dataset[key]];
+    if (!fn) { console.warn('tsg: 未登记的动作', kind, el.dataset[key]); return; }
+    fn(el, ev);
+  });
+});
+
+// ===================== Navigation Config =====================
+// v5.4：一级导航收敛为 7 项；细分子页从 Hub 进入，避免 20 个入口平铺。
+const ICONS = {
+  dashboard: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M21 12a8.5 8.5 0 0 1-8.5 8.5H7l-4 3v-6.5A8.5 8.5 0 1 1 21 12Z"/></svg>',
+  connect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 7V3M15 7V3M7 7h10v4a5 5 0 0 1-10 0V7ZM12 16v5"/></svg>',
+  policy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>',
+  network: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M10.5 7.2 6.8 15.8M13.5 7.2l3.7 8.6M7.5 18h9"/></svg>',
+  security: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3 4.5 6v5c0 5 3.2 8.4 7.5 10 4.3-1.6 7.5-5 7.5-10V6L12 3Z"/><path d="m9 12 2 2 4-4"/></svg>',
+  settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2 2-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6V20h-3v-.8a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1-2-2 .1-.1A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.6-1H3v-3h.8a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1 2-2 .1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.6V4h3v.8a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1 2 2-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.6 1h.8v3h-.8a1.7 1.7 0 0 0-1.6 1Z"/></svg>',
+  risk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 4.5 3.5 19h17L12 4.5Z"/><path d="M12 10v4M12 16.6v.4"/></svg>',
+  waf: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z"/></svg>',
+  meter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/><circle cx="12" cy="17" r="1.4"/></svg>',
+  fallback: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 8h11a4 4 0 0 1 0 8H9"/><path d="m7 5 3 3-3 3M12 13l-3 3 3 3"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>',
+  mcp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9 3v5M15 3v5"/><path d="M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v3"/></svg>',
+  kb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 5h9a3 3 0 0 1 3 3v12H7a3 3 0 0 1-3-3V5Z"/><path d="M19 8v12H7"/></svg>',
+  connectors: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M9.5 14.5 14.5 9.5"/><path d="M8 12 5.8 14.2a3 3 0 0 0 4.2 4.2L12 16"/><path d="M16 12l2.2-2.2a3 3 0 0 0-4.2-4.2L12 8"/></svg>',
+  governance: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 4v16M6 8h12M4 20h16"/><path d="M6 8 3.5 14h5L6 8ZM18 8l-2.5 6h5L18 8Z"/></svg>',
+  audit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="4.5" y="3.5" width="15" height="17" rx="2.5"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></svg>',
+  logs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="m7 9 2.5 2L7 13M12.5 13H17"/></svg>',
+  modules: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>',
+  about: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8v.4"/></svg>',
+  agents: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="5.5" r="2.5"/><circle cx="5.5" cy="18" r="2.5"/><circle cx="18.5" cy="18" r="2.5"/><path d="M12 8v3M12 11 6.8 15.8M12 11l5.2 4.8"/></svg>',
+  persona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M15 10h3M15 13.5h3"/></svg>'
+};
+const NAV_SECTIONS = [
+  { title: '工作区', items: [
+    { id: 'dashboard', icon: 'dashboard', label: '总览' },
+    { id: 'chat', icon: 'chat', label: '对话' },
+    { id: 'connect', icon: 'connect', label: '连接' },
+    { id: 'kb', icon: 'kb', label: '知识库' },
+  ]},
+  { title: '控制面', items: [
+    { id: 'defense', icon: 'security', label: '防护体系' },
+    { id: 'opsapi', icon: 'policy', label: '运维出口' },
+    { id: 'policy', icon: 'policy', label: '策略' },
+    { id: 'network', icon: 'network', label: '网络' },
+  ]},
+  { title: '系统', items: [
+    { id: 'security_hub', icon: 'security', label: '安全与审计' },
+    { id: 'settings', icon: 'settings', label: '设置' },
+  ]},
+];
+
+// ===================== Router =====================
+// 每个页面记住自己的滚动位置，切回来还在原处；页面切换优先走 View Transitions，
+// 不支持或用户要求减动效时退回瞬时替换（功能不受影响）。
+const pageScrollMemory = {};
+
+function applyRoute(pageId) {
+  State.set('currentPage', pageId);
+  renderNav();
+  renderPage();
+  // 关闭移动端侧边栏
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-mask').style.display = 'none';
+}
+
+function navigateTo(pageId) {
+  const prev = State.get('currentPage');
+  if (prev && prev !== pageId) pageScrollMemory[prev] = window.scrollY;
+  const targetY = pageScrollMemory[pageId] || 0;
+  const canTransition = !!document.startViewTransition && !prefersReducedMotion && prev !== pageId;
+  if (!canTransition) {
+    applyRoute(pageId);
+    window.scrollTo(0, targetY);
+    return;
+  }
+  const vt = document.startViewTransition(function() { applyRoute(pageId); });
+  vt.finished.finally(function() { window.scrollTo(0, targetY); });
+  // 过渡期间先把位置落定，避免旧快照带着上一页的偏移
+  window.scrollTo(0, 0);
+}
+
+function toggleSidebar() {
+  const sb = document.getElementById('sidebar');
+  const mask = document.getElementById('sidebar-mask');
+  sb.classList.toggle('open');
+  mask.style.display = sb.classList.contains('open') ? 'block' : 'none';
+}
+
+// ===================== Render: Navigation =====================
+function renderNav() {
+  const nav = document.getElementById('sidebar-nav');
+  const current = State.get('currentPage');
+  let html = '';
+  for (const section of NAV_SECTIONS) {
+    html += `<div class="nav-section"><div class="nav-section-title">${section.title}</div>`;
+    for (const item of section.items) {
+      const active = item.id === current ? ' active' : '';
+      const badge = item.badge ? `<span class="nav-badge">${item.badge}</span>` : '';
+      const ariaCurrent = active ? ' aria-current="page"' : '';
+      html += `<button type="button" class="nav-item${active}"${ariaCurrent} data-tsg-click="nav" data-tsg-arg="${escHtml(item.id)}"><span class="nav-icon">${ICONS[item.icon] || ''}</span>${item.label}${badge}</button>`;
+    }
+    html += '</div>';
+  }
+  nav.innerHTML = html;
+}
+window._nav = navigateTo;
+window.toggleSidebar = toggleSidebar;
+
+// ===================== 页面元数据 =====================
+// 一处声明，渲染宏标题、面包屑、命令面板索引都从这里取，避免三处各写一份走偏。
+const PAGE_META = [
+  // 工作区
+  { id: 'dashboard', label: '总览', crumb: '工作区 / 运行态势', group: '工作区', icon: 'dashboard' },
+  { id: 'chat', label: 'AI 对话', crumb: '工作区 / 智能交互', group: '工作区', icon: 'chat' },
+  { id: 'connect', label: '连接', crumb: '工作区 / 模型与工具', group: '工作区', icon: 'connect' },
+  // 控制面
+  { id: 'defense', label: '防护体系', crumb: '控制面 / 五层分级', group: '控制面', icon: 'security' },
+  { id: 'opsapi', label: '运维出口', crumb: '控制面 / 只有接口没有界面的能力', group: '控制面', icon: 'policy' },
+  { id: 'policy', label: '策略', crumb: '控制面 / 角色与配额', group: '控制面', icon: 'policy' },
+  { id: 'network', label: '网络', crumb: '控制面 / 组网与调度', group: '控制面', icon: 'network' },
+  // 安全
+  { id: 'security_hub', label: '安全与审计', crumb: '安全 / 防护与追踪', group: '安全', icon: 'security' },
+  { id: 'sec360', label: '安全中心', crumb: '安全 / 一键扫描', group: '安全', icon: 'security' },
+  { id: 'risk', label: '防护决策', crumb: '安全 / 运行时判定', group: '安全', icon: 'risk' },
+  { id: 'security', label: '安全总览', crumb: '安全 / 防护状态', group: '安全', icon: 'security' },
+  { id: 'waf', label: 'WAF 日志', crumb: '安全 / 拦截记录', group: '安全', icon: 'waf' },
+  // 模型
+  { id: 'models', label: '模型管理', crumb: '模型 / 运行时管理', group: '模型', icon: 'models' },
+  { id: 'meter', label: 'Token 计量', crumb: '模型 / 成本监控', group: '模型', icon: 'meter' },
+  { id: 'fallback', label: '回退策略', crumb: '模型 / 容灾配置', group: '模型', icon: 'fallback' },
+  // 工具
+  { id: 'search', label: '网页搜索', crumb: '工具 / 搜索引擎', group: '工具', icon: 'search' },
+  { id: 'mcp', label: 'MCP 工具', crumb: '工具 / MCP 协议', group: '工具', icon: 'mcp' },
+  { id: 'connectors', label: '连接器', crumb: '工具 / 外部集成', group: '工具', icon: 'connectors' },
+  { id: 'kb', label: '知识库', crumb: '工具 / 知识检索', group: '工具', icon: 'kb' },
+  // 治理
+  { id: 'governance', label: '治理面板', crumb: '治理 / 共享状态', group: '治理', icon: 'governance' },
+  { id: 'audit', label: '审计链', crumb: '治理 / 审计追踪', group: '治理', icon: 'audit' },
+  // 系统
+  { id: 'logs', label: '系统日志', crumb: '系统 / 运行日志', group: '系统', icon: 'logs' },
+  { id: 'modules', label: '模块管理', crumb: '系统 / 功能模块', group: '系统', icon: 'modules' },
+  { id: 'settings', label: '设置', crumb: '系统 / 配置', group: '系统', icon: 'settings' },
+  { id: 'about', label: '关于', crumb: '系统 / 信息', group: '系统', icon: 'about' },
+  // 协作
+  { id: 'agents', label: '智能体', crumb: '协作 / 多智能体', group: '协作', icon: 'agents' },
+  { id: 'persona', label: '职业系统', crumb: '协作 / 职业配置', group: '协作', icon: 'persona' },
+];
+
+
+// ===================== Render: Pages =====================
+function renderPage() {
+  const page = State.get('currentPage');
+  const content = document.getElementById('page-content');
+
+  // 更新顶栏标题（PAGE_META 是唯一数据源，命令面板共用同一份）
+  const meta = PAGE_META.find(m => m.id === page) || { label: page, crumb: '' };
+  const title = meta.label;
+  const crumb = meta.crumb;
+  document.getElementById('page-title').textContent = title;
+  document.getElementById('page-breadcrumb').textContent = crumb;
+
+  // 渲染对应页面组件
+  const renderers = {
+    dashboard: renderDashboard,
+    connect: renderConnectHub,
+    defense: renderDefensePage,
+    opsapi: renderOpsApiPage,
+    policy: renderPolicyHub,
+    network: renderNetwork,
+    security_hub: renderSecurityHub,
+    chat: renderChat,
+    models: renderModels,
+    agents: renderAgents,
+    sec360: renderSec360,
+    risk: renderRisk,
+    security: renderSecurity,
+    waf: renderWAF,
+    logs: renderLogs,
+    settings: renderSettings,
+    about: renderAbout,
+    persona: renderPersona,
+    meter: renderMeter,
+    fallback: renderFallback,
+    search: renderSearch,
+    mcp: renderMCP,
+    connectors: renderConnectors,
+    kb: renderKB,
+    modules: renderModules,
+    governance: renderGovernance,
+    audit: renderAudit,
+  };
+
+  const renderer = renderers[page] || renderPlaceholder;
+  // iOS 大标题：滚动后由顶栏小标题接手
+  content.innerHTML = '<div class="page-head"><h1 class="large-title">' + title +
+    '</h1><p class="page-sub">' + crumb + '</p></div>' + renderer();
+  scheduleTabThumbs();
+
+  // 页面加载后初始化
+  const inits = {
+    dashboard: initDashboard,
+    network: initNetwork,
+    security_hub: initSecurityHub,
+    chat: initChat,
+    models: initModels,
+    sec360: initSec360,
+    risk: initRisk,
+    logs: initLogs,
+    waf: initWAF,
+    settings: initSettings,
+    defense: initDefense,
+    opsapi: initOpsApi,
+    policy: initPolicy,
+    meter: initMeter,
+    fallback: initFallback,
+    modules: initModules,
+    connectors: initConnectors,
+    mcp: initMCP,
+    search: initSearch,
+    governance: govRender,
+    kb: initKB,
+    agents: initAgents,
+    audit: initAudit,
+  };
+  if (inits[page]) setTimeout(inits[page], 50);
+}

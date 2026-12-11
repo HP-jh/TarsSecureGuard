@@ -6,21 +6,17 @@ import (
 	"testing"
 )
 
-// TestV465VersionBumped 版本号必须已升至 5.5.67
+// TestV465VersionBumped 版本号必须已升至 5.5.68
 func TestV465VersionBumped(t *testing.T) {
-	if version != "5.5.67" {
-		t.Fatalf("version expected 5.5.67, got %s", version)
+	if version != "5.5.68" {
+		t.Fatalf("version expected 5.5.68, got %s", version)
 	}
 }
 
 // TestV465DynamicVersionBadge 侧边栏版本徽章必须动态化（id=ver-badge + syncVerBadge），
 // 禁止再出现写死的 ver">vX.Y.Z——该漂移自 v4.6.0 起连续三个版本未更新徽章
 func TestV465DynamicVersionBadge(t *testing.T) {
-	html, err := frontendFS.ReadFile("frontend/index.html")
-	if err != nil {
-		t.Fatalf("读取前端资源失败: %v", err)
-	}
-	s := string(html)
+	s := frontendSource(t)
 
 	if !strings.Contains(s, `id="ver-badge"`) {
 		t.Error("侧边栏版本徽章缺少 id=\"ver-badge\"，无法动态更新")
@@ -42,11 +38,7 @@ func TestV465DynamicVersionBadge(t *testing.T) {
 // TestV465InlineFavicon 前端必须内置 favicon（内联 SVG data URI），
 // 消除浏览器自动请求 /favicon.ico 造成的 404 噪音
 func TestV465InlineFavicon(t *testing.T) {
-	html, err := frontendFS.ReadFile("frontend/index.html")
-	if err != nil {
-		t.Fatalf("读取前端资源失败: %v", err)
-	}
-	s := string(html)
+	s := frontendSource(t)
 	if !strings.Contains(s, `rel="icon"`) {
 		t.Error("缺少 <link rel=\"icon\"> favicon 声明")
 	}

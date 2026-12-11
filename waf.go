@@ -1220,12 +1220,12 @@ func (w *piiResponseWriter) Flush() {
 func (w *piiResponseWriter) flush() {
 	body := w.buf.Bytes()
 	ct := w.Header().Get("Content-Type")
-	// v5.5.67：需要"逐字节原样送达"的响应（签名载荷、能力卡、验签材料）由处理器
+	// v5.5.68：需要"逐字节原样送达"的响应（签名载荷、能力卡、验签材料）由处理器
 	// 显式声明 X-TSG-Mask: off 跳过脱敏。脱敏对这类内容是破坏而不是保护。
 	skipMask := strings.EqualFold(strings.TrimSpace(w.Header().Get("X-TSG-Mask")), "off")
 	w.Header().Del("X-TSG-Mask")
 	if strings.Contains(ct, "application/json") && piiMaskEnabled() && !skipMask {
-		// v5.5.67：以前是整段当纯文本脱敏，16 位连续数字（毫秒时间戳、float 尾数）
+		// v5.5.68：以前是整段当纯文本脱敏，16 位连续数字（毫秒时间戳、float 尾数）
 		// 会被信用卡规则吃掉，直接产出非法 JSON。改成只脱敏字符串取值。
 		body = maskPIIJSON(body)
 		// 若已设置 Content-Length，同步修正（避免客户端截断或等待）

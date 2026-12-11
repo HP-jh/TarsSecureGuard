@@ -86,7 +86,7 @@ func Values() []string {
 	valMu.RUnlock()
 
 	// 取到快照来源就放锁，绝不在持 valMu 时调用 source()。
-	// 死锁（v5.5.67 实测，saveConfig 与审计脱敏并发时必现）：
+	// 死锁（v5.5.68 实测，saveConfig 与审计脱敏并发时必现）：
 	//   saveConfig 持 cfgMu 写锁 → Invalidate() 求 valMu；
 	//   auditLog → Values() 持 valMu → source() 求 cfgMu 读锁。
 	// 两条路径锁序相反，一次就是永久挂死，所以这里必须"先拿引用、出锁再调用"。

@@ -712,7 +712,7 @@ func handleSecurity360Summary(w http.ResponseWriter, r *http.Request) {
 		duration = result.DurationMs
 	}
 
-	// v5.5.67：安全口径统一——唯一权威评级来自五层（defense ladder）。
+	// v5.5.68：安全口径统一——唯一权威评级来自五层（defense ladder）。
 	// 这里的 score 降级为"检查项覆盖率"，只表示"这次体检跑了多少项、过了多少"，
 	// 不再是"我有多安全"。两个数并列会出现互相打脸，所以由 grade 当门面。
 	ladder := defenseLadderPayload()

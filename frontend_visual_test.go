@@ -6,7 +6,6 @@ package main
 // 一旦有人把 hero 删掉、把动效做成无法关闭、或把评分口径改成随机数，测试就红。
 
 import (
-	"os"
 	"strings"
 	"testing"
 )
@@ -17,7 +16,7 @@ func TestFrontendHeroPanelExists(t *testing.T) {
 		`class="hero-panel" id="hero-panel"`,
 		`id="gauge-fill"`,
 		`id="gauge-score-num"`,
-		// v5.5.67：内联事件改为 data-tsg-* 委派（见 scripts/check-html-events.py），
+		// v5.5.68：内联事件改为 data-tsg-* 委派（见 scripts/check-html-events.py），
 		// 断言的是"一键体检按钮绑在 runQuickScan 上"这件事，而不是绑定写法。
 		`data-tsg-click="runQuickScan"`,
 		`id="hero-chips"`,
@@ -405,7 +404,7 @@ func TestFrontendPermTierCard(t *testing.T) {
 	}
 }
 
-// v5.5.67：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
+// v5.5.68：v5.0 重构留下的 7 个占位页要真正接上后端，且不能回到占位。
 func TestFrontendDataPagesWired(t *testing.T) {
 	html := frontendIndex(t)
 
@@ -455,7 +454,7 @@ func TestFrontendDataPagesWired(t *testing.T) {
 		"/api/admin/v34/meter", "/api/admin/fallback/status", "/api/admin/modules",
 		"/api/admin/v34/connectors", "/api/v1/mcp/marketplace", "/api/v1/mcp/community/sources",
 		"/api/search", "/api/admin/tenants/status", "/api/context/memory", "/api/context/info",
-		// v5.5.67 双知识库合并后，页面只认统一的那一套：/api/kb/list 不再被页面调用
+		// v5.5.68 双知识库合并后，页面只认统一的那一套：/api/kb/list 不再被页面调用
 		// （它是 v1 遗留接口，仍可用），新增 /api/kb/reindex 做"索引可由存储重建"的入口。
 		"/api/kb/docs", "/api/kb/stats", "/api/kb/query", "/api/kb/ingest", "/api/kb/delete", "/api/kb/reindex",
 		"/api/admin/update/status", "/api/admin/update/check", "/api/admin/update/",
@@ -514,7 +513,7 @@ func TestFrontendNoDeadOnclickTargets(t *testing.T) {
 	}
 }
 
-// TestFrontendDefenseLadderWired —— v5.5.67：防护五层页必须接真接口，且不能退化成静态清单
+// TestFrontendDefenseLadderWired —— v5.5.68：防护五层页必须接真接口，且不能退化成静态清单
 //
 // 这一页的价值全在"现读"：一旦有人把数据写死成常量、或者只画不读接口，
 // 面板就会显示一份永远 A 级的假象。所以断言三件事：
@@ -551,14 +550,10 @@ func TestFrontendDefenseLadderWired(t *testing.T) {
 	}
 }
 
-// v5.5.67：运维出口页必须真的接上——后端有接口、前端没入口，等于能力不存在。
+// v5.5.68：运维出口页必须真的接上——后端有接口、前端没入口，等于能力不存在。
 // 这条测试盯四件事：导航里有入口、元信息注册、渲染/初始化注册、14 条接口都在清单里。
 func TestFrontendOpsApiPageWired(t *testing.T) {
-	b, err := os.ReadFile("frontend/index.html")
-	if err != nil {
-		t.Fatalf("读前端失败：%v", err)
-	}
-	s := string(b)
+	s := frontendSource(t)
 	for _, want := range []string{
 		"id: 'opsapi'",
 		"opsapi: renderOpsApiPage",
@@ -602,11 +597,7 @@ func TestFrontendOpsApiPageWired(t *testing.T) {
 // 旧实现 initSec360 是空函数，页面一进来只有一句"点击扫描"——33 个控制点
 // 早就登记好了，用户却看不到，等于没有。
 func TestFrontendSec360ShowsGradeOnInit(t *testing.T) {
-	b, err := os.ReadFile("frontend/index.html")
-	if err != nil {
-		t.Fatalf("读前端失败：%v", err)
-	}
-	s := string(b)
+	s := frontendSource(t)
 
 	start := strings.Index(s, "async function initSec360()")
 	if start < 0 {

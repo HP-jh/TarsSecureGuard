@@ -8,6 +8,70 @@
 
 ## [Unreleased]
 
+## [v5.5.68] - 2026-12-11
+
+这一版收口剩下两条在"能用但会滚雪球"的结构债：前端那个 6,300 行的单文件，和
+172 条路由里 120 条没人写过的接口文档。两件都不是新功能，而是**让下一次改动
+不至于踩空**——前者让前端不再是一个巨石，后者让"加了接口不写文档"当场报红。
+
+### Changed
+- **前端从单文件拆成"入口 + 样式 + 8 个脚本"**：`frontend/index.html` 从 6,243 行
+  降到 166 行（只剩骨架），样式整段移到 `frontend/app.css`，脚本按文件里**原有的分节注释**
+  切成 `app.1.core`（状态/API/事件委派/路由）、`app.2.dashboard`、`app.3.chat-models`、
+  `app.4.security`、`app.5.settings-hub`、`app.6.chrome`（主题/Toast/命令面板/弹窗）、
+  `app.7.defense-ops`、`app.8.data-init`。
+  - 切法是机械的：去掉 IIFE 外壳，按分节切片，每片自带 `'use strict'`，按序加载、
+    共享同一全局脚本作用域——**没有重排、没有改写任何一行逻辑**；拆分脚本对每处切点
+    都做断言（分节标记唯一、总行数守恒），任何一条不符就整体不写盘。
+  - `go:embed frontend/*` 与单二进制交付形态不变；新增 `frontend_assets.go`，只放行
+    `/app.css` 与 `/app.<序号>.<名字>.js`（正则钉死形状，`loading.html` 这类桌面壳专用
+    文件不外露），并与入口同属公共路由（内容是固定静态资源，不含租户/密钥）。
+  - 拆完暴露出一个副作用：顶层 `const State` 现在仍是脚本作用域而非 `window` 属性，
+    与 IIFE 时的封装程度一致（浏览器里 `window.State` 依旧 `undefined`，实测确认）。
+- **接口文档补齐 120 条叙述**：`docs/api-reference.md` 新增第 15–26 节（站点与搜索、
+  对话与上游协议兼容、本地模型与设备、安全中心、管理运维、租户与共享上下文、
+  更新与 MCP 市场、智能体与工具、观测、治理层 v3.2–v3.8、国际化、OAuth），按
+  `docs/API_ROUTES.md` 的注册分组逐条写方法、角色下限、参数与"能做什么/不能做什么"。
+  未叙述路由从 **120 降到 0**，`docs/spec/api-docs-uncovered.baseline` 写 0，
+  `docs/API_COVERAGE.md` 刷新为 167/167。
+
+### Fixed
+- **接口文档门禁的两处覆盖盲区**：`/` 与 `/v1`、`/v1beta/`、`/oauth/`、`/mcp`、`/metrics`
+  这类非 `/api` 前缀此前**永远算"未叙述"**——因为匹配正则只认 `/api/…`、`/health`、
+  `/ws/events`。现在根路径按行内代码 `` `/` `` 认（正文里的斜杠不算），非 `/api` 前缀
+  按白名单前缀并入，`--self-test` 同步加了"根路径只认内联代码"的反例。
+- **`TestV420EmbedCompleteness` 由硬编码清单改为按目录枚举**：前端一拆，硬编码清单必漏项。
+
+### Added
+- `TestFrontendBundleIsSplit`（`frontend_bundle_test.go`）：锁住"已经拆开"这件事——
+  入口不许有内联 `<style>`/`<script>`、8 个脚本按序号顺序引用（顺序即依赖）、
+  每个文件 ≤800 行、每文件开头必须 `'use strict'`。另加测试辅助 `frontendSource()`，
+  把"前端里有这段"的断言从"只读 index.html"改为读整包（入口+样式+脚本）。
+- `scripts/check-html-events.py` 适配拆模块：规则 A（内联事件）逐文件查且报文件名；
+  B/C/D/E 在整包文本上查（escHtml 与动作表在 `app.1`，使用点分散在各模块）；
+  新增规则 F——**入口不许再出现内联 `<style>`/`<script>`**，防止东西塞回去。
+  `--self-test` 仍是 6 反例 + 1 正例。
+
+### 实测
+- 静态资源：`/` 200 text/html、`/app.css` 200 text/css、`/app.1.core.js` 与
+  `/app.8.data-init.js` 200 application/javascript；`/loading.html` 401（鉴权挡住，
+  未暴露）、`/app.9.evil.js` 404（正则不放行）。
+- 浏览器（无头 Chromium，同一脚本分别跑 v5.5.67 与 v5.5.68 对比）：样式命中值一致
+  （`.nav-item` 计算样式 `flex|10px|12px`），10 个一级导航逐个点击内容全渲染，
+  主题 `null→light`、语言 `tsg_lang=en`、事件委派仍生效；
+  **报错类别与 v5.5.67 完全一致**（`Transition was skipped` 与限流的 429），
+  没有新增错误类别。
+- 门禁：`check-html-events.py` 10 个文件、内联事件 0、动作 55/55 对应、innerHTML 107 ≤ 107；
+  `check-api-docs.py` 167 条路由、幽灵 0、未叙述 0（基线 0）。
+
+### 未做（如实记录）
+- **根包 god package 三层拆包（HTTP 面/核心逻辑/适配器）本轮未动**。根包现在 ~90 个文件、
+  5.6 万行，处理器之间通过包级状态（`mu`/`cfg`/`dyna`/`waf`/`kb`…）与数百个未导出符号
+  耦合，拆包要先批量导出符号并重接所有调用点，属"改一次、全线动"的工程，
+  塞进一轮必然以半成品或红灯收场。它是四项链路债里最后一项，需要独立一轮 + 分文件
+  依赖清单工具，不在本轮假称完成。
+
+
 ## [v5.5.67] - 2026-12-11
 
 这一版拆的是前端那条"有转义函数、但仍然能注入"的结构债：`escHtml` 一直在，可它只保护

@@ -17,7 +17,7 @@
 | `spec/api-docs-uncovered.baseline` | 未叙述路由数上限（当前 120，只许降） | `check.sh` 3.7 步比对；幽灵路由直接红 |
 | `CODE_STANDARD.md` | 命名、错误形状、注释语言 | `scripts/style-check.py` |
 | `spec/_facts.md` | 仓库事实（文件数、行数、接口数） | `scripts/spec-facts.sh`（与工作树不一致就红） |
-| `frontend/index.html` | 事件只能走 `data-tsg-*` 委派（不许内联 `on…=`），动态实参必须过 `escHtml` | `scripts/check-html-events.py`（含 `--self-test`），`check.sh` 3.8 步 |
+| `frontend/`（入口 + `app.css` + `app.1…8`） | 事件只能走 `data-tsg-*` 委派（不许内联 `on…=`），动态实参必须过 `escHtml`；入口不许再出现内联 `<style>`/`<script>` | `scripts/check-html-events.py`（含 `--self-test`，扫整包），`check.sh` 3.8 步；`TestFrontendBundleIsSplit`（Go 测试） |
 | `adr/` | 架构决策记录：为什么这么选，改主意要新写一篇 | 人工评审 |
 
 ## 二、参考（读懂系统用，不强制同步）
@@ -38,8 +38,8 @@
 
 ## 待办
 
-- ~~路由表与文档漂移~~：v5.5.63 已加 `scripts/gen-route-index.py`，直接扫描 `routes.go` 生成 `docs/API_ROUTES.md`（172 条，含包装表达式），`check.sh` 每次校验一致性。**仍未做**的是给 172 条逐条写人话描述——机制已就位，剩下的是纯写作量。v5.5.65 把这条待办做成了可追踪的账：`scripts/check-api-docs.py` 交叉比对两份文档，**写了代码里不存在的接口直接红（幽灵路由）**，未叙述数记基线（120，只许降），并生成 `API_COVERAGE.md` 逐条列出缺口。这一版补了 Mesh / 知识库 / 首启引导 / 审计链 / 观测面状态共 28 条叙述，剩余 120 条按台账挑着补。
+- ~~路由表与文档漂移~~：v5.5.63 已加 `scripts/gen-route-index.py`，直接扫描 `routes.go` 生成 `docs/API_ROUTES.md`（172 条，含包装表达式），`check.sh` 每次校验一致性。**仍未做**的是给 172 条逐条写人话描述——机制已就位，剩下的是纯写作量。v5.5.65 把这条待办做成了可追踪的账：`scripts/check-api-docs.py` 交叉比对两份文档，**写了代码里不存在的接口直接红（幽灵路由）**，未叙述数记基线（120，只许降），并生成 `API_COVERAGE.md` 逐条列出缺口。这一版补了 Mesh / 知识库 / 首启引导 / 审计链 / 观测面状态共 28 条叙述。**v5.5.68 补齐剩余 120 条**：`api-reference.md` 新增第 15–26 节，按注册分组逐条写方法、角色下限、参数与"能做什么/不能做什么"；未叙述数从 120 降到 **0**，基线文件写 0，此后再加路由不写文档会直接红。同时修了门禁两处覆盖盲区：根路径 `/` 与 `/v1`、`/v1beta/`、`/oauth/`、`/mcp`、`/metrics` 这类非 `/api` 前缀此前永远算"未叙述"。
 - 组网（Mesh）现在只到"身份与准入"：`/api/mesh/card|join|task|members` 默认关闭，`handleMeshTask` 只验签准入、不执行 payload；数据面 `mesh/tsg-meshd`（Rust/QUIC/SWIM-lite）需 `bash scripts/build.sh --with-mesh` 显式构建，缺 cargo 时 SKIP 且不影响主二进制。真正的跨机任务下发仍是下一期的事。
-- ~~前端 `index.html` 仍是单文件（约 6,500 行），`innerHTML` 拼接有 `escHtml` 但未做全量静态检查~~：v5.5.67 做了转义收口——79 处内联事件（`onclick="fn('…')"`，参数拼进属性里的 JS 字符串，HTML 转义挡不住第二层）全部改成 `data-tsg-click/change/move` + `data-tsg-arg(N)`，由页内唯一一层委派分派（`TSG_ACTIONS`）；`escHtml` 补齐单引号（五字符全转）；新增 `scripts/check-html-events.py`（零内联事件、动作名与实现双向对应、动态实参必须过 `escHtml`、`innerHTML` 计数只减不增）并接入 `check.sh` 3.8 步。**仍是单文件**（约 6,300 行）：拆模块涉及 `go:embed frontend/*` 与单二进制交付，属独立一轮。
+- ~~前端 `index.html` 单文件~~：v5.5.67 做转义收口（79 处内联事件改 `data-tsg-*` 委派、`escHtml` 五字符全转、新增事件门禁）；v5.5.68 做拆分——样式独立成 `frontend/app.css`，脚本按原有分节切成 `app.1.core` … `app.8.data-init` 共 8 个文件（顺序加载、共享全局脚本作用域、去掉 IIFE 外壳但每文件显式 `'use strict'`），入口只剩 166 行骨架。`go:embed frontend/*` 与单二进制交付不变；`/app.css`、`/app.N.name.js` 由 `frontendAsset()` 出站（正则钉死形状，`/loading.html` 这类桌面壳专用文件不外露），并与入口同属公共路由。门禁加三处：`check-html-events.py` 改扫整包 + 新增"入口无内联 style/script"、`TestFrontendBundleIsSplit`（顺序 + 每文件 ≤800 行 + `'use strict'`）、`TestV420EmbedCompleteness` 改按目录枚举。
 - 实测发现（未修，记录在此）：管理面接口被限流返回 429 时，`initPersona` 的 `Promise.all` 整体 reject 且没有 catch 复位，职业页会永久停在「正在读取职业配置…」。属前端失败态健壮性缺口，与授权/事件无关，留待单独一轮。
 - ~~三条授权轨（requireRole / rbacCheck / policyDecideHTTP）~~：v5.5.66 已合并为单一函数 `authzDecide`（`authz_decide.go`），矩阵 → 路由角色下限 → 结论；11 条带角色下限的路由改由 `guardRoles(路径, handler, 角色…)` 注册，下限同时进中间件与 handler。**未合并**的是身份解析：中间件认 OAuth 会话（`identityFromRequest`），`requireRole` 仍只认 API Key（`userFromRequest`），合并会放宽会话角色在 agent 类路由上的可达面，属改默认安全姿态，须真机验证后再动。

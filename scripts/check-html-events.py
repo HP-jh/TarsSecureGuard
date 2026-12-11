@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""check-html-events.py —— 前端"数据不许被拼进属性里的 JS 字符串"门禁（v5.5.67）。
+"""check-html-events.py —— 前端"数据不许被拼进属性里的 JS 字符串"门禁（v5.5.67，v5.5.68 适配拆模块）。
 
 问题：前端是单文件 index.html，事件全靠内联属性 `onclick="fn('${x}')"`。
 这种写法有两层转义：HTML 一层、属性里的 JS 字符串又一层。`escHtml` 只做 HTML 层，
@@ -17,6 +17,11 @@ v5.5.67 把 79 处内联事件全部改成 data-tsg-click / data-tsg-change / da
     数字索引与"两个字面量二选一"的三元表达式除外。
   E innerHTML 只减不增：常量天花板钉住当前计数，想加就得在同一处显式改数字（评审可见）。
 
+v5.5.68 前端拆成 index.html + app.css + app.1…app.8 后，本门禁改为扫"整包"：
+  - 规则 A（内联事件）逐个文件查，报错带文件名；
+  - 规则 B/C/D/E 在整包文本上查（escHtml 在 app.1，动作表在 app.1，使用点分散在各模块）；
+  - 新增规则 F：入口不许再出现内联 <style>/<script>，防止东西塞回 index.html。
+
 用法：
   python3 scripts/check-html-events.py              # 校验（门禁用）
   python3 scripts/check-html-events.py --self-test  # 先证明门禁本身抓得住问题
@@ -28,7 +33,11 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAGE = os.path.join(ROOT, "frontend", "index.html")
+FRONT = os.path.join(ROOT, "frontend")
+PAGE = os.path.join(FRONT, "index.html")
+
+# 网页前端的组成：入口 + i18n + 拆分出来的脚本。loading.html 是桌面壳专用，不在此列。
+BUNDLE_RE = re.compile(r"^(index\.html|i18n\.js|app\.\d+\.[a-z0-9\-]+\.js)$")
 
 # v5.5.67 收口时的计数；只许降。新增一个 innerHTML 就得在这里 +1，评审时看得见。
 INNERHTML_CEILING = 107
@@ -129,6 +138,25 @@ def check_innerhtml(src):
     return [] if n <= INNERHTML_CEILING else [f"innerHTML 计数 {n} 超过天花板 {INNERHTML_CEILING}（只减不增）"]
 
 
+def bundle():
+    """按固定顺序读整包，返回 [(文件名, 内容)]。"""
+    out = []
+    for name in sorted(os.listdir(FRONT)):
+        if BUNDLE_RE.match(name):
+            out.append((name, open(os.path.join(FRONT, name), encoding="utf-8").read()))
+    out.sort(key=lambda kv: (kv[0] != "index.html", kv[0]))
+    return out
+
+
+def check_no_inline_tags(html):
+    bad = []
+    if "<style>" in html:
+        bad.append("入口里出现内联 <style>：样式应留在 frontend/app.css")
+    if "<script>" in html:
+        bad.append("入口里出现内联 <script>：脚本应放 frontend/app.N.name.js")
+    return bad
+
+
 def run(src):
     problems = []
     for line_no, text in check_inline(src):
@@ -179,9 +207,23 @@ def self_test():
 def main():
     if "--self-test" in sys.argv:
         return self_test()
-    page = next((a for a in sys.argv[1:] if not a.startswith("-")), PAGE)
-    src = open(page, encoding="utf-8").read()
-    problems = run(src)
+    page = next((a for a in sys.argv[1:] if not a.startswith("-")), None)
+    if page:
+        src = open(page, encoding="utf-8").read()
+        files = [(os.path.basename(page), src)]
+    else:
+        files = bundle()
+        if len(files) < 5:
+            print("前端事件门禁：FAIL\n  - 前端文件不足（%d），拆分产物没找到" % len(files))
+            return 1
+        src = "\n".join("/* ==== %s ==== */\n%s" % (n, t) for n, t in files)
+    problems = []
+    for name, text in files:
+        for line_no, line in check_inline(text):
+            problems.append(f"{name} 第{line_no}行 内联事件未迁移：{line}")
+        if name == "index.html":
+            problems += [f"{name} {m}" for m in check_no_inline_tags(text)]
+    problems += run(src)
     impl, used = impl_keys(src), used_acts(src)
     total_impl = sum(len(v) for v in impl.values())
     total_used = sum(len(v) for v in used.values())
@@ -190,8 +232,8 @@ def main():
         for p in problems[:20]:
             print("  -", p)
         return 1
-    print(f"前端事件门禁：内联事件 0；动作实现 {total_impl} 个 / 使用点 {total_used} 个对应；"
-          f"escHtml 五字符全转；innerHTML {len(re.findall(r'[.]innerHTML', src))} ≤ {INNERHTML_CEILING}")
+    print(f"前端事件门禁：{len(files)} 个文件，内联事件 0；动作实现 {total_impl} 个 / 使用点 {total_used} 个对应；"
+          f"escHtml 五字符全转；无内联 style/script；innerHTML {len(re.findall(r'[.]innerHTML', src))} ≤ {INNERHTML_CEILING}")
     return 0
 
 

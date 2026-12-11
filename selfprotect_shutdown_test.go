@@ -9,8 +9,8 @@ import (
 )
 
 func TestV470VersionBumped(t *testing.T) {
-	if version != "5.5.67" {
-		t.Fatalf("version expected 5.5.67, got %s", version)
+	if version != "5.5.68" {
+		t.Fatalf("version expected 5.5.68, got %s", version)
 	}
 }
 
@@ -82,11 +82,7 @@ func TestV470AVCompatStatusEndpoint(t *testing.T) {
 
 // TestV470FrontendHasI18nAndShutdown 前端必须包含多语言和关闭网关相关代码
 func TestV470FrontendHasI18nAndShutdown(t *testing.T) {
-	html, err := frontendFS.ReadFile("frontend/index.html")
-	if err != nil {
-		t.Fatalf("读取前端资源失败: %v", err)
-	}
-	s := string(html)
+	s := frontendSource(t)
 	// 多语言
 	if !strings.Contains(s, "I18N_MSGS") {
 		t.Error("前端缺少 I18N_MSGS 多语言映射")
