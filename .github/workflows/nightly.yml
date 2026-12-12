@@ -1,0 +1,37 @@
+# 夜间攻击回归：45 条断言每天跑一遍，红了第二天就能看见。
+# 发版前仍然要手动跑 `bash scripts/check.sh --attacks`，这里只是兜底。
+name: Nightly Attacks
+
+on:
+  schedule:
+    # UTC 18:00 = 北京时间 02:00，避开白天提交高峰
+    - cron: '0 18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  attacks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: true
+
+      - name: 攻击回归集（起实例，占 18889）
+        run: bash tests/attacks/suite.sh
+
+      - name: 失败时保留日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: attack-logs
+          path: /tmp/tsg-attack-*
+          if-no-files-found: ignore
+          retention-days: 7
