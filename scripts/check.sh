@@ -98,6 +98,19 @@ else
   bad "check-html-events 自测失败（门禁本身不可信）"; cat /tmp/tsg_html_self.log
 fi
 
+# 3.85) 杀软误报面不许回潮（v5.5.82）：v4.7.0 的兼容层用 PowerShell 改 Defender 排除，
+#       「无签名 + 隐藏窗口 + 改安全设置」这组是卡巴斯基判 HEUR:Trojan 的直接原因。
+#       门禁先自测规则有效，再扫真实源码。
+if python3 scripts/check-av-heuristics.py --self-test >/tmp/tsg_av_self.log 2>&1; then
+  if python3 scripts/check-av-heuristics.py >/tmp/tsg_av.log 2>&1; then
+    ok "$(grep -o '杀软误报面：.*' /tmp/tsg_av.log | head -1)"
+  else
+    bad "杀软误报面门禁失败"; head -10 /tmp/tsg_av.log
+  fi
+else
+  bad "check-av-heuristics 自测失败（门禁本身不可信）"; cat /tmp/tsg_av_self.log
+fi
+
 # 3.9) 根包结构账本不许悄悄过期（v5.5.69）：根包要按三层拆（见 ADR-0012），拆之前先立账。
 #      只校验结构性三项——文件数 / 顶层 var 数 / init() 数。行数只记录不校验：
 #      根包每天都在长行数，拿行数当红线只会逼人去改基线。

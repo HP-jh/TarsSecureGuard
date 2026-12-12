@@ -226,16 +226,21 @@ function buildHealthTips(d, audit, av) {
   const succ = st.successRequest || 0;
   const rate = total > 0 ? succ / total : 1;
 
-  // 1) 安全软件疑似冲突（这就是"和某款软件冲突"最真实的来源）
+  // 1) 安全软件疑似冲突（v5.5.82：程序只读检测，不再自称"已加排除"）
   const avs = (av && av.detectedAVs) || [];
-  const avTrusted = !!(av && av.defenderExcluded && av.trustedRegistered);
-  if (avs.length && !avTrusted) {
+  const vendors = (av && av.vendors) || [];
+  if (avs.length) {
+    const signedNote = (av && av.signed === 'none')
+      ? '当前二进制没有数字签名，未知发布者更容易被启发式拦截。'
+      : '';
+    const vendorTip = vendors.indexOf('kaspersky') >= 0
+      ? '（卡巴斯基：设置 → 安全 → 威胁与排除 → 管理排除项）'
+      : '';
     tips.push({
       id: 'av', level: 'high', icon: 'shield',
       title: '检测到 ' + avs.join('、') + '，可能和它冲突',
-      desc: '本程序以独立可执行文件运行，安全软件可能把它当作可疑进程拦截、锁文件或直接删掉。系统里还没登记为受信任程序（Defender 排除=' +
-        ((av.defenderExcluded) ? '已加' : '未加') + '，受信任登记=' + ((av.trustedRegistered) ? '已登记' : '未登记') + '）。',
-      todo: '需要做：把本程序路径加进安全软件的「白名单 / 信任区」，避免被误杀',
+      desc: '本程序是独立可执行文件，安全软件可能把它当作可疑进程拦截、锁文件或直接删掉。程序不会自动修改系统安全设置。' + signedNote,
+      todo: '需要做：把本程序路径加进安全软件的「白名单 / 信任区」' + vendorTip,
       action: { type: 'copy', label: '复制程序路径', value: (av && av.selfPath) || '' }
     });
   }

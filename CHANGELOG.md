@@ -8,6 +8,43 @@
 
 ## [Unreleased]
 
+## [v5.5.82] - 2026-12-12
+
+杀软误报面收口：兼容层从「自动改系统安全设置」退回只读，卡巴斯基误报的代码根因被拔掉。
+
+### Added
+- **`scripts/check-av-heuristics.py`**：扫 `*.go` / `*.js` / `*.ps1` / `*.sh`，命中「改 Defender 排除 /
+  关实时防护 / 卷影 / 改启动配置 / 批量改防火墙」即 FAIL；带 `--self-test`，已挂进 `check.sh` 3.85 步。
+- **`docs/AV_COMPAT.md`**：误报成因、卡巴斯基隔离区恢复与排除项路径、OpenTIP 误报申诉、SHA256 校验，
+  以及「不要整目录排除」的风险说明。
+- **`AVCompatStatus` 新字段**：`vendors`（厂商归类）、`signed`（`present` / `none` / `unknown`）、
+  `autoSystemChange`（恒 false）、`manualSteps`（用户侧处置步骤）。
+- **`detectSelfSignature`**：用标准库 `debug/pe` 读自身证书目录表，判断有没有 Authenticode 签名块。
+  只判断有无，不校验证书链——有签名块不等于证书可信。
+- **`av_compat_test.go`** 五条：源码级禁串、快照字段形状、卡巴斯基步骤必须指到「管理排除项」、
+  通用兜底不为空、前端不得再宣称「已登记为受信任程序」。
+
+### Changed
+- `av_compat_windows.go`：进程探测加卡巴斯基 `avp` / `avpui` / `kavfs` / `klnagent`；
+  `isProcessRunning` 改成按 CSV 首列整行精确比对（`avp` 不再误命中 `avpui`）。
+- `frontend/app.3.chat-models.js`：体检卡文案改为「程序不会自动修改系统安全设置」；
+  检测到卡巴斯基时直接给出菜单路径；`signed === 'none'` 时补一句「未知发布者更容易被拦截」。
+- `av_compat_other.go`：非 Windows 分支去掉已删除的 `Recommendations` 字段引用，保持只读语义。
+
+### Removed
+- `tryAddDefenderExclusion`（PowerShell 加 Defender 排除）、`tryRegisterTrusted`（写 HKCU 信任键）、
+  `hasString`。这三个函数构成的「启动即关闭防护」链路是卡巴斯基判 HEUR:Trojan 的直接原因。
+
+### 安全自审
+- **删掉的是一条攻击链，不是一个便利功能**：无签名二进制 + 隐藏窗口 + 绕过执行策略 + 改安全设置，
+  四件事同时出现即 T1562.001。任何一家杀软按规则判恶意都不算误判。
+- **兼容字段不撒谎**：`defenderExcluded` / `trustedRegistered` 保留是为了不破坏老前端与外部脚本，
+  值恒为 `false`；新增 `autoSystemChange: false` 让调用方一眼看出语义变了。
+- **二进制实测**：交叉编译 `GOOS=windows` 产物里 `Add-MpPreference`、`Set-MpPreference` 各 0 次；
+  `-ExecutionPolicy` 剩 1 处，来自 `tier1.go` 的智能体 shell 白名单**只读判定**，不是执行，未动。
+- **未做（如实记录）**：代码签名（无证书）、Windows 版本资源（本机无 `rc.exe`/`windres`，生成不了 `.syso`）、
+  更新器「落盘 ps1 + 绕过策略执行」的改造（动更新链路，需真机验证后再合）。
+
 ## [v5.5.81] - 2026-12-12
 
 刀 3 第七刀：审计哈希链**本体**搬进 `internal/core/audit`，根包只留策略与 HTTP 面。

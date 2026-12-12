@@ -8,7 +8,7 @@ import (
 // TestV420EmbedCompleteness 验证 frontend 目录下所有文件均已通过 go:embed 编译进二进制
 // 防止 i18n.js 类遗漏重演（B42 遗留修复）
 //
-// v5.5.81：前端拆成入口 + 样式 + 8 个脚本后，硬编码清单会持续漏项，
+// v5.5.82：前端拆成入口 + 样式 + 8 个脚本后，硬编码清单会持续漏项，
 // 改成"目录里有什么就查什么"，并额外要求入口存在。
 func TestV420EmbedCompleteness(t *testing.T) {
 	entries, err := fs.ReadDir(frontendFS, "frontend")

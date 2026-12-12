@@ -5,58 +5,61 @@ package main
 import (
 	"fmt"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 )
 
-// 常见安全软件进程名（不带 .exe）
+// 常见安全软件进程名（不带 .exe）。只用于 tasklist 只读探测。
 var knownAVProcesses = []string{
-	"360Safe", "360Tray", "QHSafeTray", "QHActiveDefense", // 360
-	"HipsTray", "HR", "HipsMain", // 火绒
-	"MsMpEng", "MpCmdRun", "SecurityHealthService", // Windows Defender
-	"avast", "avgsvc", "mcshield", "ccsvchst", // 其他国际杀软
+	// 卡巴斯基（本轮主角）：avp 是主进程，avpui 是界面，kavfs 是文件反病毒服务
+	"avp", "avpui", "kavfs", "kavfsslp", "klnagent",
+	// 360
+	"360Safe", "360Tray", "QHSafeTray", "QHActiveDefense",
+	// 火绒
+	"HipsTray", "HipsMain", "HipsDaemon",
+	// Windows Defender
+	"MsMpEng", "MpCmdRun", "SecurityHealthService",
+	// 其他国际杀软
+	"avast", "avgsvc", "mcshield", "ccsvchst", "ekrn", "bdagent",
 }
 
+// avVendor 把进程名归到厂商，供 manualSteps 选对应排除路径。
+func avVendor(proc string) string {
+	switch proc {
+	case "avp", "avpui", "kavfs", "kavfsslp", "klnagent":
+		return "kaspersky"
+	case "360Safe", "360Tray", "QHSafeTray", "QHActiveDefense":
+		return "360"
+	case "HipsTray", "HipsMain", "HipsDaemon":
+		return "huorong"
+	case "MsMpEng", "MpCmdRun", "SecurityHealthService":
+		return "defender"
+	}
+	return ""
+}
+
+// scanAVCompatPlatform 只读扫描：问 tasklist 谁在跑，然后归类。
+// 这里不写注册表、不改安全设置、不调 PowerShell——保持二进制里没有"关闭防护"特征串。
 func scanAVCompatPlatform(status *AVCompatStatus) {
-	// 1) 检测安全软件进程（通过 tasklist）
+	seen := map[string]bool{}
 	for _, proc := range knownAVProcesses {
-		if isProcessRunning(proc) {
-			status.DetectedAVs = append(status.DetectedAVs, proc)
+		if !isProcessRunning(proc) {
+			continue
+		}
+		status.DetectedAVs = append(status.DetectedAVs, proc)
+		if v := avVendor(proc); v != "" && !seen[v] {
+			seen[v] = true
+			status.Vendors = append(status.Vendors, v)
 		}
 	}
-
-	// 2) 尝试添加到 Windows Defender 排除列表（需管理员权限）
-	if isAdminRuntime {
-		status.DefenderExcluded = tryAddDefenderExclusion(status.SelfPath)
-		if !status.DefenderExcluded {
-			status.Recommendations = append(status.Recommendations,
-				"已尝试添加 Windows Defender 排除项但失败，建议手动在「病毒和威胁防护 > 排除项」中添加本程序路径")
-		}
-	} else {
-		status.Recommendations = append(status.Recommendations,
-			"当前未以管理员身份运行，无法自动添加 Windows Defender 排除项。建议以管理员身份运行一次本程序，或手动添加排除项")
-	}
-
-	// 3) 写入注册表「受信任发布者」标识（让部分安全软件降低误报概率）
-	status.TrustedRegistered = tryRegisterTrusted()
-	if !status.TrustedRegistered {
-		status.Recommendations = append(status.Recommendations,
-			"注册表信任标识写入失败，通常不影响运行")
-	}
-
-	// 4) 针对 360 的特殊建议
-	if hasString(status.DetectedAVs, "360") {
-		status.Recommendations = append(status.Recommendations,
-			"检测到 360 安全软件。如被误报，请在 360 中添加「信任区」或「白名单」，路径: "+status.SelfPath)
-	}
-	// 5) 针对火绒的特殊建议
-	if hasString(status.DetectedAVs, "Hips") || hasString(status.DetectedAVs, "HR") {
-		status.Recommendations = append(status.Recommendations,
-			"检测到火绒安全软件。如被误报，请在火绒「信任区」或「病毒隔离区」中恢复并添加信任")
+	if len(status.DetectedAVs) > 0 {
+		avCompatLog(fmt.Sprintf("只读检测到 %d 个安全软件进程（vendors=%v），未修改系统设置",
+			len(status.DetectedAVs), status.Vendors))
 	}
 }
 
+// isProcessRunning 用 tasklist 精确匹配进程名。输出按行比对，避免子串误命中
+// （名字 avp 会命中 avpui，所以要求整行 IMAGENAME 恰好等于目标）。
 func isProcessRunning(name string) bool {
 	cmd := exec.Command("tasklist", "/FI", fmt.Sprintf("IMAGENAME eq %s.exe", name), "/FO", "CSV", "/NH")
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
@@ -64,40 +67,16 @@ func isProcessRunning(name string) bool {
 	if err != nil {
 		return false
 	}
-	return strings.Contains(string(out), name)
-}
-
-func tryAddDefenderExclusion(path string) bool {
-	// 使用 PowerShell 添加 Windows Defender 排除项
-	ps := fmt.Sprintf(
-		"Add-MpPreference -ExclusionPath '%s'; Add-MpPreference -ExclusionPath '%s'",
-		path, filepath.Dir(path),
-	)
-	cmd := exec.Command("powershell", "-ExecutionPolicy", "Bypass", "-Command", ps)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Run(); err != nil {
-		avCompatLog(fmt.Sprintf("Defender 排除项添加失败: %v", err))
-		return false
-	}
-	avCompatLog("已添加 Windows Defender 排除项: " + path)
-	return true
-}
-
-func tryRegisterTrusted() bool {
-	// 在 HKCU 下写入一个标识键（不需要管理员）
-	// 虽然这不能真正让系统信任未签名二进制，但某些安全软件会读取此键作为辅助判断
-	cmd := exec.Command("reg", "add",
-		`HKCU\Software\TarsSecureGuard`, "/v", "InstallPath", "/d", appDir(), "/f")
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Run(); err != nil {
-		return false
-	}
-	return true
-}
-
-func hasString(arr []string, substr string) bool {
-	for _, s := range arr {
-		if strings.Contains(s, substr) {
+	want := strings.ToLower(name + ".exe")
+	for _, line := range strings.Split(string(out), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "INFO:") {
+			continue
+		}
+		// CSV 首列是 "avp.exe"
+		first := strings.TrimPrefix(strings.SplitN(line, ",", 2)[0], `"`)
+		first = strings.TrimSuffix(first, `"`)
+		if strings.EqualFold(first, want) {
 			return true
 		}
 	}

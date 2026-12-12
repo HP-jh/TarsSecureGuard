@@ -2,7 +2,7 @@ package main
 
 // v3.2.2 审计升级（audit v2）：结构化 JSONL + 哈希链防篡改。
 //
-// v5.5.81：链的文件治理（按天分片、续链种子、保留期清理、全链重算）搬进
+// v5.5.82：链的文件治理（按天分片、续链种子、保留期清理、全链重算）搬进
 // internal/core/audit，本文件只留"策略与 HTTP 面"：
 //   - 落盘怎么算 hash（HMAC 还是旧 SHA-256、密钥从哪来、密钥不可用怎么降级）→ auditHashForWrite；
 //   - 链外锚点写入/比对 → auditV3Checkpoint / auditV3CheckAnchor；
