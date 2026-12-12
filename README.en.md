@@ -20,8 +20,8 @@
 ## What it is
 
 A local gateway — one binary, about 10 MB — that sits between your AI clients
-and every model endpoint (local GGUF, LM Studio, Ollama, 31 cloud providers),
-and inspects traffic in both directions.
+and every model endpoint (local GGUF, LM Studio, Ollama, 24 cloud providers +
+7 local runtimes), and inspects traffic in both directions.
 
 ## What is actually unusual here
 
@@ -43,8 +43,8 @@ and inspects traffic in both directions.
    v4.3.1; before that the 1,770 lines existed but were never called.
 6. **One binary, several entrances** — HTTP, OpenAI-compatible `/v1`, Anthropic
    `/v1/messages`, Gemini `/v1beta`, MCP stdio, CLI.
-7. **Measured, not claimed** — about **43k lines of Go, 180 files, 140 routes,
-   476 test functions**, and an empty `go.sum` (zero third-party dependencies).
+7. **Measured, not claimed** — about **81k lines of Go, 453 files, 172 routes,
+   918 test functions**, and an empty `go.sum` (zero third-party dependencies).
 
 ## Known limits — read before trusting it
 
