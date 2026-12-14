@@ -18,7 +18,7 @@
 </p>
 
 <img alt="Version" src="https://img.shields.io/badge/version-5.5.82-success">
-<img alt="Go" src="https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white">
+<img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
 <img alt="Routes" src="https://img.shields.io/badge/routes-172-blueviolet">
@@ -30,9 +30,48 @@
 
 ---
 
-> **这个版本处于维护阶段，不是增长阶段。** v5.5.75–v5.5.82 连续八个版本没有加新功能，全在还债：把根包按三层拆开、把无锁读从 24 处清到 5 处、把审计哈希链搬进独立包、把"启动即改杀软设置"这条误报根因删掉。功能表上的东西基本都在，现在做的是让它**更可验证、更少事故**，而不是更长。
->
-> 下面每个数字都能在仓库里现场复现：`bash scripts/spec-facts.sh` 统计规模，`bash scripts/check.sh --attacks` 跑门禁。
+## ⚡ 三十秒看懂
+
+| | |
+|---|---|
+| **它是什么** | 一个 9.9 MB 的单文件程序。拷过去、改个名、双击就跑；不用装 Python、数据库、Redis，也不用在目标机上装运行时。 |
+| **它替你做什么** | 所有 AI 客户端只填一个地址，所有模型从它这儿出去。中间拦注入、记审计、按租户限流。 |
+| **它不做什么** | 不是模型，不是聊天界面，不是 API 转售平台。 |
+| **它最不一样的地方** | 防护默认开，而且**代码里没有"关掉它"的分支**。 |
+
+一句话：**左边 13 个客户端，右边 31 家 provider，中间一条绕不过去的线，全塞进一个文件。**
+
+> 如果你只想知道"值不值得装"：**值得试，但别指望它替代 LiteLLM 的生态。** 它占的生态位是"零配置 + 单文件 + 防护默认开"，区别写在下面[对账表](#-和谁比)里。
+
+## 🚀 三十秒跑起来
+
+```sh
+# macOS / Linux
+curl -fsSL https://raw.githubusercontent.com/HP-jh/TarsSecureGuard/main/install.sh | sh
+```
+
+```powershell
+# Windows
+irm https://raw.githubusercontent.com/HP-jh/TarsSecureGuard/main/install.ps1 | iex
+```
+
+```bash
+tsg            # 启动，面板打开 http://127.0.0.1:18889
+tsg doctor     # 体检：端口、模型、语言运行时、防火墙
+```
+
+> ⚠️ **跑起来先做两件事**：① 把 `security.apiKey` 从 `CHANGE-ME-GENERATE-UUID` 改掉；② 决定 `semanticGuard` 是接引擎还是关掉，否则聊天会 503。
+> 端口：管理 `18889`，本地模型 `18890`。MCP：`./tarssecureguard --mcp-stdio`。
+
+## 🧭 先说它做不到的
+
+装之前先看这三条，能接受再往下：
+
+- **31 家 provider，实机常测的只有 5 家**（DeepSeek / Qwen / 豆包 / Ollama / LM Studio），其余按官方文档写、待验证。
+- **没有代码签名。** 卡巴斯基那类启发式引擎仍可能拦它，处置步骤见 [docs/AV_COMPAT.md](docs/AV_COMPAT.md)。
+- **哈希链没有外部锚点。** 有写权限的人可以整链重算，外部签名还没做。
+
+完整的九条在[能力边界对账表](#-能力边界对账表)——那张表不是免责声明，是使用说明书的一部分。
 
 ## 🎯 它解决什么问题
 
@@ -45,6 +84,23 @@ TarsSecureGuard 是那台配电箱。
 用   TSG：  N 个客户端 → [ 一个 OpenAI 兼容端点 ] → M 个模型
                               ↑ 防护链在这里，绕不过去
 ```
+
+## 🆕 最近更新（v5.5.9 → v5.5.82，2026-11-30 起）
+
+**14 天推了 73 个 PATCH，没有一个是新功能。** 全在把"说得到"变成"验得到"：每一条改动的提交信息里都带着反向验证——先把漏洞打出来，再修，再证明打不出来了。
+
+| 主题 | 版本 | 关键改动 |
+|---|---|---|
+| **WAF 与输入校验** | v5.5.9–18、44 | URL 层归一化（3 轮解码 / 全角折叠 / 零宽剥离）；URL 与字段值改窗口化扫描（8KB 窗 + 1KB 重叠），堵掉"垫 8KB 填充再打 payload"的截断盲区；JSON 数组递归到叶子、form 数组字段名先削 `[]`；`X-Original-URL` 一类路径覆盖头与 `X-HTTP-Method-Override` 一类方法覆盖头**出现即拒**；SSRF 补 NAT64 / 6to4 / Teredo / ISATAP 内嵌 IPv4 复判，堵住 `64:ff9b::7f00:1` 打到 127.0.0.1 |
+| **审计链** | v5.5.30–43 | 读路径、写路径、锚点读取全部改 fail-closed——读不了不再当"没有"，一律报不可信；密钥与锚点文件权限宽于 `0600` 即按已泄露处理；验签新增"锚点记过、目录里没有"的整日缺失检出；性能上锚点末行改尾窗读（5.1MB / 5 万条：101ms → 70µs），增量索引让 verify 从三遍全扫变一遍（231ms → 冷 80ms → 热 14µs） |
+| **智能体与计划执行** | v5.5.19–28 | 内置模型库 62 张卡 + 10 组职业组合 + 编排档位，`/api/agent/plan` 不再固定路由；多步 shell 计划按 `step_id` 分令牌，缺令牌 fail-closed；计划整体加 60 秒墙钟上限，超时剩余步骤标未执行、与策略拒绝分开计数 |
+| **前端与防护分级** | v5.5.45–61 | iOS 视觉层重做（大圆角 / 材质栏 / 分段滑块）、`Ctrl+K` 命令面板覆盖 24 页、仪表盘体检台 0–100 评分接入审计链、系统通知四类告警心跳；防护收敛成 **L1 边界 / L2 身份 / L3 数据 / L4 执行 / L5 审计** 五层 33 个控制点，权限分**看 / 动 / 管**三档 |
+| **拆包还债** | v5.5.69–81 | 根包 149 文件 / 38,021 行开始分三层：`internal/platform`（syslog、filelog、磁盘、SSRF、Rust 守卫传输）、`internal/state`（39 个配置类型 + 原子快照）、`internal/core/audit`（Event + Sink + Fanout、Chain）。顺带把热路径无锁读从 24 处清到 5 处，修掉一个锁内 IO 死锁，并把"锁内 saveConfig"做成门禁 |
+| **杀软误报** | v5.5.82 | 删掉"启动即把自己加进 Defender 排除 + 写 HKCU 信任键"的兼容层，改成只读检测（`tasklist` 探进程 + `debug/pe` 读自身证书表 + 把手动步骤交给用户）。交叉编译产物里 `Add-MpPreference` / `Set-MpPreference` 归零，并新增 `check-av-heuristics.py` 进 `check.sh` |
+
+另外：攻击回归 45 条接进了夜间 CI，每天兜底跑一次——发版前跑是纪律，每天跑才是保险。
+
+> 📌 **版本口径**：代码版本以 `tsg version` 的输出为准（当前 v5.5.82）。Releases 页的 tag 更新滞后于代码（最新 tag 停在 v5.5.9），逐版记录见 [VERSIONING.md](VERSIONING.md)。
 
 ## ✨ 六个核心卖点
 
@@ -95,32 +151,16 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 ### 6. 工程密度：能数的才算
 
-- 主树 **453 个 Go 文件、80,886 行、172 条路由、918 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
-- `check.sh` 一条命令跑 17 项：gofmt、vet、零依赖、代码标准、配置发布、路由索引、接口文档、前端事件、杀软误报面、结构账本、全量测试、测试顺序无关、六目标交叉编译、事实表、规范回归、攻击回归；
+- 主树 **453 个 Go 文件、80,886 行、172 条 `/api` 业务路由、918 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
+- `check.sh` 一条命令跑 **17 项**：gofmt、vet、零依赖、代码标准、配置发布、路由索引、接口文档、前端事件、杀软误报面、结构账本、全量测试、测试顺序无关、六目标交叉编译、事实表、规范回归、攻击回归；
 - **攻击回归 45 条**，发版前必跑；全仓 `go test -race ./...` 当前全绿（根包 31.9s）；
 - 零引用代码不留：v5.0 删掉了 `kingdom/phylum`（1,517 行）、`internal/errors`、`internal/pipeline` 和 20 个从未被调用的函数。
 
-## 🚀 三分钟跑起来
-
-```sh
-# macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/HP-jh/TarsSecureGuard/main/install.sh | sh
-```
-
-```powershell
-# Windows
-irm https://raw.githubusercontent.com/HP-jh/TarsSecureGuard/main/install.ps1 | iex
-```
-
-```bash
-tsg            # 启动，面板打开 http://127.0.0.1:18889
-tsg doctor     # 体检：端口、模型、语言运行时、防火墙
-```
-
-> ⚠️ **两件事先做**：① 把 `security.apiKey` 从 `CHANGE-ME-GENERATE-UUID` 改掉；② 决定 `semanticGuard` 是接引擎还是关掉，否则聊天会 503。
-> 端口：管理 `18889`，本地模型 `18890`。MCP：`./tarssecureguard --mcp-stdio`。
-
 ## 🧱 这一轮在还什么债
+
+> **这个版本处于维护阶段，不是增长阶段。** v5.5.75–v5.5.82 连续八个版本没有加新功能，全在还债：把根包按三层拆开、把无锁读从 24 处清到 5 处、把审计哈希链搬进独立包、把"启动即改杀软设置"这条误报根因删掉。功能表上的东西基本都在，现在做的是让它**更可验证、更少事故**，而不是更长。
+>
+> 下面每个数字都能在仓库里现场复现：`bash scripts/spec-facts.sh` 统计规模，`bash scripts/check.sh --attacks` 跑门禁。
 
 | 版本 | 做了什么 | 性质 |
 |---|---|---|
@@ -190,6 +230,7 @@ tsg doctor     # 体检：端口、模型、语言运行时、防火墙
 - [docs/AV_COMPAT.md](docs/AV_COMPAT.md) —— 杀软误报的成因与处置
 - [SECURITY.md](SECURITY.md) —— 漏洞披露与安全边界
 - [COMPARISON.md](COMPARISON.md) / [COMPATIBILITY.md](COMPATIBILITY.md)
+- [VERSIONING.md](VERSIONING.md) —— 版本规则与逐版记要
 - [deploy/](deploy/) —— systemd / Docker / K8s / LaunchDaemon
 
 ## 📄 许可证
