@@ -14,7 +14,7 @@
 
 <p>
 左边接 13 种 AI 客户端，右边接 24 家云端模型 + 7 种本地运行时，<br/>
-中间是一条绕不过去的防护链；全部塞进一个 <b>9.9 MB、零依赖</b>的单文件里。
+中间是一条绕不过去的防护链；全部塞进一个 <b>12.7 MB、零依赖</b>的单文件里。
 </p>
 
 <img alt="Version" src="https://img.shields.io/badge/version-5.5.89-success">
@@ -24,7 +24,7 @@
 <img alt="Routes" src="https://img.shields.io/badge/routes-204-blueviolet">
 <img alt="Tests" src="https://img.shields.io/badge/tests-1004%20funcs-lightgrey">
 <img alt="License" src="https://img.shields.io/badge/license-MIT-orange">
-<img alt="Binary" src="https://img.shields.io/badge/binary-9.9%20MB%20single%20file-informational">
+<img alt="Binary" src="https://img.shields.io/badge/binary-12.7%20MB%20single%20file-informational">
 
 </div>
 
@@ -34,7 +34,7 @@
 
 | | |
 |---|---|
-| **它是什么** | 一个 9.9 MB 的单文件程序。拷过去、改个名、双击就跑；不用装 Python、数据库、Redis，也不用在目标机上装运行时。 |
+| **它是什么** | 一个 12.7 MB 的单文件程序。拷过去、改个名、双击就跑；不用装 Python、数据库、Redis，也不用在目标机上装运行时。 |
 | **它替你做什么** | 所有 AI 客户端只填一个地址，所有模型从它这儿出去。中间拦注入、记审计、按租户限流。 |
 | **它不做什么** | 不是模型，不是聊天界面，不是 API 转售平台。 |
 | **它最不一样的地方** | 防护默认开，而且**代码里没有"关掉它"的分支**。 |
@@ -109,7 +109,7 @@ TarsSecureGuard 是那台配电箱。
 
 ### 1. 单文件、零第三方依赖，不是口号是能数的
 
-Linux amd64 产物 **9.9 MB**，`go.sum` 是空文件，`check.sh` 第 3 步专门守这条红线。纯静态编译，拷到 U 盘就能跑；不需要 Python、Postgres、Redis 三件套，也不需要在目标机上装运行时。
+Linux amd64 产物 **12.3 MB**，`go.sum` 是空文件，`check.sh` 第 3 步专门守这条红线。纯静态编译，拷到 U 盘就能跑；不需要 Python、Postgres、Redis 三件套，也不需要在目标机上装运行时。
 
 代价也要说：没有插件生态，扩展只能改代码或加 provider JSON。这是刻意选的——一个人维护的项目，依赖越少，三年后越跑得起来。
 
@@ -248,6 +248,6 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 🛡️ **TarsSecureGuard —— 你的 AI 安全带。解压即用，防护常驻。**
 
-<sub>Go 单文件、零依赖、9.9 MB，写完作业才发的版。</sub>
+<sub>Go 单文件、零依赖、12.7 MB，写完作业才发的版。</sub>
 
 </div>
