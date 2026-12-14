@@ -26,6 +26,7 @@ func unreadableAnchor(t *testing.T) {
 }
 
 func TestAnchorStatsReportsUnreadableFile(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	resetAuditAnchorIndex()
 	unreadableAnchor(t)
@@ -61,6 +62,7 @@ func TestAnchorStatsMissingFileIsNotReadError(t *testing.T) {
 
 // 接口层：日志链本身完好，但锚点读不了时不能再回 intact=true。
 func TestAuditVerifyReportsUnreadableAnchor(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	resetConfigForTest(t)
 	cfg.Users = []User{{Name: "root", Role: "global_admin", APIKey: "verify-unreadable-key", Enabled: true}}
@@ -93,6 +95,7 @@ func TestAuditVerifyReportsUnreadableAnchor(t *testing.T) {
 
 // 只读检查器也要同口径：锚点读不了时 audit.chain 不能报健康。
 func TestAuditChainCheckFailsOnUnreadableAnchor(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	writeAuditN(t, 2)
 	unreadableAnchor(t)

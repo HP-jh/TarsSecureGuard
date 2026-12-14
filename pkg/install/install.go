@@ -117,23 +117,20 @@ type osExecCmd struct {
 // ReadCurrent returns the version pointed to by current.
 func (m *Manager) ReadCurrent() (string, error) {
 	cur := m.CurrentPath()
-	fi, err := os.Lstat(cur)
-	if err != nil {
+	if _, err := os.Lstat(cur); err != nil {
 		return "", err
 	}
-	if fi.Mode()&os.ModeSymlink != 0 {
-		target, err := os.Readlink(cur)
-		if err != nil {
-			return "", err
+	// Unix 是 symlink；Windows 是 junction。实测（Go 1.25 / Windows 10）：
+	//   junction 的 Lstat mode 不置 ModeSymlink，filepath.EvalSymlinks 也不解析它，
+	//   只有 os.Readlink 能拿到目标（形如 D:\...\4.15.1，个别版本带 \\?\ 前缀）。
+	// 所以两平台统一走 Readlink，不再靠 mode 位判断。
+	if target, err := os.Readlink(cur); err == nil {
+		target = strings.TrimPrefix(target, `\\?\`)
+		if base := filepath.Base(target); base != "" && base != "." && base != "current" {
+			return base, nil
 		}
-		return filepath.Base(target), nil
 	}
-	// Windows junction or regular dir
-	abs, err := filepath.Abs(cur)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Base(abs), nil
+	return "current", nil
 }
 
 // ListInstalled returns all installed version strings, sorted descending.

@@ -85,6 +85,8 @@ type Bus struct {
 	audit   []AuditEntry
 	clock   func() time.Time
 	maxTTL  time.Duration
+	// RequirePQ 为 true 时，票据必须带可验证的 ML-DSA 证明。
+	RequirePQ bool
 }
 
 // NewBus 创建总线。pub 为空时一律拒绝（没有信任锚就不该有协作面）。
@@ -187,7 +189,7 @@ func (b *Bus) Submit(t Task) (*Receipt, error) {
 	if t.Delegation == nil {
 		return nil, b.recordDeny(t, "token_missing", "没有委托票据")
 	}
-	if err := t.Delegation.Verify(b.pub); err != nil {
+	if err := t.Delegation.VerifyWithPolicy(b.pub, b.RequirePQ); err != nil {
 		return nil, b.recordDeny(t, "token_invalid", "票据验签失败")
 	}
 	// 票据有效期不得超过总线上限：长票据等于长期通行证，协作面只认短票。
@@ -255,7 +257,7 @@ func (b *Bus) Revoke(d *Delegation) error {
 	if d == nil {
 		return deny("token_nil", "票据为空")
 	}
-	if err := d.Verify(b.pub); err != nil {
+	if err := d.VerifyWithPolicy(b.pub, b.RequirePQ); err != nil {
 		return deny("token_revoke_untrusted", "只能吊销网关签发的票据")
 	}
 	now := b.clock()

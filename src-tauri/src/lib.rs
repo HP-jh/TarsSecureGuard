@@ -222,9 +222,9 @@ pub fn run() {
                 let app_h = app.handle().clone();
                 let show_i = MenuItem::with_id(&app_h, "show", "打开面板", true, None::<&str>)
                     .unwrap_or_else(|_| panic!("menu item show"));
-                let pause_i = MenuItem::with_id(&app_h, "pause", "暂停防护", true, None::<&str>)
+                let pause_i = MenuItem::with_id(&app_h, "pause", "提高防护", true, None::<&str>)
                     .unwrap_or_else(|_| panic!("menu item pause"));
-                let resume_i = MenuItem::with_id(&app_h, "resume", "恢复防护", true, None::<&str>)
+                let resume_i = MenuItem::with_id(&app_h, "resume", "恢复常规", true, None::<&str>)
                     .unwrap_or_else(|_| panic!("menu item resume"));
                 let quit_i = MenuItem::with_id(&app_h, "quit", "退出", true, None::<&str>)
                     .unwrap_or_else(|_| panic!("menu item quit"));
@@ -244,7 +244,7 @@ pub fn run() {
                                 let h = app_h2.clone();
                                 std::thread::spawn(move || post_admin_config(&h, "security.mode", "strict"));
                                 let _ = app_h2.tray_by_id("main")
-                                    .and_then(|t| t.set_tooltip(Some("TarsSecureGuard — 已暂停")).ok());
+                                    .and_then(|t| t.set_tooltip(Some("TarsSecureGuard — 已提高防护")).ok());
                             }
                             "resume" => {
                                 let h = app_h2.clone();

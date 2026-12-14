@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 SKIP_DIRS = {".git", "node_modules", "target", ".idea", ".vscode", "dist", "build"}
@@ -48,14 +49,19 @@ def _count(regex: re.Pattern, text: str) -> int:
 
 
 def _go_count(root: Path, pattern: str) -> int:
+    """go list 统计包数。失败必须显式报错——v5.5.84 之前这里吞异常返回 -1，
+    门禁拿到 -1 仍然 PASS，事实表里就留下一个"Go 包 = -1"的假数据。"""
     try:
-        out = subprocess.run(
+        proc = subprocess.run(
             ["go", "list", pattern], cwd=root, text=True,
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=30,
-        ).stdout
-        return len([x for x in out.splitlines() if x.strip()])
-    except Exception:
-        return -1
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        )
+    except Exception as exc:  # noqa: BLE001 - 需要把任何失败转成明确错误
+        raise RuntimeError(f"go list {pattern} 执行失败：{exc}（go 是否在 PATH？）") from exc
+    if proc.returncode != 0:
+        raise RuntimeError(
+            f"go list {pattern} 退出码 {proc.returncode}：{proc.stderr.strip()[:300]}")
+    return len([x for x in proc.stdout.splitlines() if x.strip()])
 
 
 def collect(root: Path) -> dict:
@@ -210,7 +216,11 @@ if __name__ == "__main__":
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--root", default=str(Path(__file__).resolve().parents[1]))
     args = ap.parse_args()
-    facts = collect(Path(args.root))
+    try:
+        facts = collect(Path(args.root))
+    except RuntimeError as exc:
+        print(f"[spec-facts] {exc}", file=sys.stderr)
+        sys.exit(2)
     if args.json:
         print(json.dumps(facts, ensure_ascii=False, indent=2))
     else:

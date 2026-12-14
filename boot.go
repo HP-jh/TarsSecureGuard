@@ -36,7 +36,7 @@ func runGateway() {
 	}
 	// v4.17.0 Community Marketplace
 	mcpCommunity = community.NewCommunityMarketplace(dataRoot, installRoot)
-	mcpCommunity.SetTrust(cfg.Community.TrustedKeys, cfg.Community.AllowUnsigned)
+	mcpCommunity.SetTrustPQ(cfg.Community.TrustedKeys, cfg.Community.TrustedPQKeys, cfg.Community.AllowUnsigned, cfg.Community.RequirePQ)
 	logMsg("[MCP] Community Marketplace initialized")
 	// v3.0.1 Tier 1：进程重启 = 缓存全量失效（HMAC 密钥仅存内存，重启后旧缓存必校验失败；
 	// 启动即删除，把「正常重启」与「运行中篡改」区分开，后者才落 AUDIT_TIER1_CACHE_TAMPER）
@@ -93,7 +93,7 @@ func runGateway() {
 	initStability()
 	syslogInit()
 	initSelfProtect()
-	// v5.5.82：防护五层启动打点（一行日志 + critical 缺口落审计；只读，不阻塞）
+	// v5.5.83：防护五层启动打点（一行日志 + critical 缺口落审计；只读，不阻塞）
 	initDefenseLadder()
 	initAVCompat()
 	syslogWrapStartup()
@@ -136,6 +136,8 @@ func runGateway() {
 	}
 	// v3.0.0 A/B 线：资源守护器 worker（5 秒采样；同时驱动 IP 信誉 tick 与持久化）
 	moduleWorkerFns["resourceGuardian"] = resourceGuardianWorker
+	// v5.5.89：多设备自动发现 worker（mesh.enabled 时才监听 UDP 18891）
+	moduleWorkerFns["mesh"] = meshDiscoveryWorker
 	// v3.0.1：sidecarHub 宿主 worker（modules.d 扫描 + 模块监管 + 优雅停机）
 	moduleWorkerFns["sidecarHub"] = sidecarHubWorker
 	// v3.2.0：provider 健康探测 worker（熔断打开时加密探测，半开恢复判定）

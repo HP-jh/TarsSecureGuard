@@ -72,8 +72,10 @@ func TestScriptSandbox(t *testing.T) {
 	// 测试 echo
 	var out []byte
 	var err error
+	// RunScript 的语义是 interpreter + args + script(最后一个参数)，
+	// 所以 cmd 的调用要写成 cmd /c echo hello，而不是把 /c 当脚本。
 	if runtime.GOOS == "windows" {
-		out, err = sb.RunScript(ctx, "cmd", "/c", "echo", "hello")
+		out, err = sb.RunScript(ctx, "cmd", "hello", "/c", "echo")
 	} else {
 		out, err = sb.RunScriptStdin(ctx, "sh", "echo hello")
 	}

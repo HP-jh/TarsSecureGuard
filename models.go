@@ -18,6 +18,15 @@ import (
 	"time"
 )
 
+// localProbeClient 只用于 127.0.0.1 上的本地模型探测。
+// 裸 http.Get 没有超时：端口能连上但不回包时，就绪轮询会一直挂住，
+// 探测函数也会把启动路径拖死。3 秒是本地服务足够宽裕、又不会卡住界面的上限。
+// Proxy 置 nil：回环流量不该被环境变量里的代理带走。
+var localProbeClient = &http.Client{
+	Timeout:   3 * time.Second,
+	Transport: &http.Transport{Proxy: nil},
+}
+
 // ===================== 模型定义 =====================
 type ModelInfo struct {
 	ID      string `json:"id"`
@@ -228,7 +237,7 @@ func startLocalModel(id string) error {
 	// 等待服务就绪
 	go func() {
 		for i := 0; i < 60; i++ {
-			resp, err := http.Get(fmt.Sprintf("http://127.0.0.1:%d/v1/models", modelPort))
+			resp, err := localProbeClient.Get(fmt.Sprintf("http://127.0.0.1:%d/v1/models", modelPort))
 			if err == nil {
 				resp.Body.Close()
 				logMsg(fmt.Sprintf("[MODEL] %s 就绪", id))
@@ -264,7 +273,7 @@ func stopLocalModel() {
 
 // ===================== LM Studio / Ollama 探测 =====================
 func lmsReachable() bool {
-	resp, err := http.Get(lmStudioBase + "/v1/models")
+	resp, err := localProbeClient.Get(lmStudioBase + "/v1/models")
 	if err != nil {
 		return false
 	}
@@ -273,7 +282,7 @@ func lmsReachable() bool {
 }
 
 func ollamaReachable() bool {
-	resp, err := http.Get(ollamaBase + "/api/tags")
+	resp, err := localProbeClient.Get(ollamaBase + "/api/tags")
 	if err != nil {
 		return false
 	}
@@ -286,7 +295,7 @@ func detectLMStudio() []ModelInfo {
 	if !lmsReachable() {
 		return ms
 	}
-	resp, err := http.Get(lmStudioBase + "/v1/models")
+	resp, err := localProbeClient.Get(lmStudioBase + "/v1/models")
 	if err != nil {
 		return ms
 	}
@@ -309,7 +318,7 @@ func detectOllama() []ModelInfo {
 	if !ollamaReachable() {
 		return ms
 	}
-	resp, err := http.Get(ollamaBase + "/api/tags")
+	resp, err := localProbeClient.Get(ollamaBase + "/api/tags")
 	if err != nil {
 		return ms
 	}

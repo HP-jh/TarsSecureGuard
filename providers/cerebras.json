@@ -1,5 +1,6 @@
 {
   "id": "cerebras",
+  "verified": "unverified",
   "name": "Cerebras",
   "kind": "cloud",
   "protocol": "openai-compat",

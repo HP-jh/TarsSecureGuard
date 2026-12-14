@@ -37,7 +37,7 @@ function pageHeadCard(title, sub, desc) {
 
 // ---------------- Token 计量 ----------------
 function renderMeterPage() {
-  return pageHeadCard('Token 计量', '按天 / 按模型 / 最近调用',
+  return pageHeadCard('用量与费用', '按天 / 按模型 / 最近调用',
     '数字来自网关自己的计量环（最近 2000 条），不花钱也不是估算；空视图就代表这段时间确实没有调用。') +
     '<div class="grid grid-3" id="meter-metrics" style="margin-bottom:14px">' +
     '<div class="card"><div class="skeleton" style="height:60px"></div></div>'.repeat(3) + '</div>' +
@@ -97,7 +97,7 @@ async function initMeter() {
 
 // ---------------- 回退策略 ----------------
 function renderFallbackPage() {
-  return pageHeadCard('回退策略', 'Provider 熔断、降级与重试',
+  return pageHeadCard('备用模型', '主模型失败时自动切换',
     '连续失败到阈值就换目标；恢复后能自动切回。这里只读当前口径，改口径走 config 的 fallback 段。') +
     '<div class="grid grid-3" id="fallback-metrics" style="margin-bottom:14px">' +
     '<div class="card"><div class="skeleton" style="height:56px"></div></div>'.repeat(3) + '</div>' +
@@ -112,7 +112,7 @@ async function initFallback() {
   catch (e) { box.innerHTML = '<div class="card" style="grid-column:1/-1">' + emptyRow('⚠️', '读取失败：' + (e && e.message ? e.message : e)) + '</div>'; return; }
   box.innerHTML =
     metricTile('总开关', d.enabled ? '已开启' : '已关闭', d.enabled ? '熔断与自动恢复都在生效' : '现在不会自动切换') +
-    metricTile('失败阈值', fmtInt(d.threshold), '同一 Provider 连错到这个数才切') +
+    metricTile('失败阈值', fmtInt(d.threshold), '同一个模型服务连错到这个数才切') +
     metricTile('当前目标', escHtml(d.target || 'local'), d.autoRecover ? '恢复后自动切回原路' : '恢复后不自动切回');
   const hist = d.history || [];
   document.getElementById('fallback-hist-tag').textContent = hist.length ? hist.length + ' 条' : '暂无切换';
@@ -123,9 +123,9 @@ async function initFallback() {
   }).join('') : emptyRow('🔁', '一次都没切换过', '说明主路一直稳，或者回退还没开');
 }
 
-// ---------------- 模块管理 ----------------
+// ---------------- 功能开关 ----------------
 function renderModulesPage() {
-  return pageHeadCard('模块管理', '按分类的功能清单',
+  return pageHeadCard('功能开关', '按分类的功能清单',
     '这里列出网关实际加载的模块与运行状态。locked 的模块强制加载、不可关闭——动了等于拆网关的安全底座。') +
     '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>模块清单</div>' +
     '<span class="text-xs text-muted" id="modules-tag">读取中…</span></div><div id="modules-body"></div></div>';
@@ -292,16 +292,16 @@ async function doSearch() {
 }
 window._doSearch = doSearch;
 
-// ---------------- 治理面板（四合一） ----------------
+// ---------------- 共享状态（四合一） ----------------
 const GOV_TABS = [
-  { id: 'overview', label: '治理总览' },
+  { id: 'overview', label: '共享总览' },
   { id: 'memory', label: '共享记忆' },
   { id: 'info', label: '共享信息' },
-  { id: 'chain', label: '审计链' },
+  { id: 'chain', label: '安全记录' },
 ];
 let govTab = 'overview';
 function renderGovernancePage() {
-  return pageHeadCard('治理面板', '治理总览 / 共享记忆 / 共享信息 / 审计链',
+  return pageHeadCard('共享状态', '共享总览 / 共享记忆 / 共享信息 / 安全记录',
     'v3.2.4 时这四个是独立页面，v5.0 视觉重构后并成一处。数据仍各自走真实接口。') +
     '<div class="card" style="margin-bottom:14px"><div style="display:flex;gap:8px;flex-wrap:wrap" id="gov-tabs">' +
     GOV_TABS.map(function(t) {
@@ -322,7 +322,7 @@ async function govRender() {
       const tenants = d.tenants || [];
       box.innerHTML =
         '<p class="text-sm">当前身份 <b>' + escHtml((d.viewer || {}).role || '?') + '</b>，可见租户范围 <b>' +
-        escHtml((d.viewer || {}).tenant || '*') + '</b>；全局日 Token 上限 <b>' + fmtInt(d.globalTokenCapPerDay) + '</b>。</p>' +
+        escHtml((d.viewer || {}).tenant || '*') + '</b>；每日用量上限 <b>' + fmtInt(d.globalTokenCapPerDay) + '</b>。</p>' +
         (tenants.length ? tenants.map(function(t) {
           return '<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--c-border)">' +
             '<span class="text-sm">' + escHtml(t.name || t.id || '—') + '</span>' +
@@ -575,21 +575,21 @@ function onboardShow() {
     '<span class="onb-dot" id="onb-d2" style="width:22px;height:22px;border-radius:50%;background:#2a2e36;color:#8b949e;font-size:11px;display:flex;align-items:center;justify-content:center">2</span>' +
     '<span style="flex:1;height:2px;background:#2a2e36"></span>' +
     '<span class="onb-dot" id="onb-d3" style="width:22px;height:22px;border-radius:50%;background:#2a2e36;color:#8b949e;font-size:11px;display:flex;align-items:center;justify-content:center">3</span></div>' +
-    '<div id="onb-s1"><div class="text-sm" style="font-weight:600;margin-bottom:6px">设置网关密钥</div>' +
-    '<p class="text-xs text-muted" style="margin-bottom:8px">自己设一个记得住的，至少 32 位（这是管理后台的密码，不是模型 Key）。</p>' +
-    '<input class="input" id="onb-key" type="password" placeholder="例如 36 位以上的随机串" style="width:100%">' +
+    '<div id="onb-s1"><div class="text-sm" style="font-weight:600;margin-bottom:6px">设置控制台密码</div>' +
+    '<p class="text-xs text-muted" style="margin-bottom:8px">设一个只有你知道的密码，至少 32 位。它只用于打开这个控制台，不是外面模型服务的 Key。</p>' +
+    '<input class="input" id="onb-key" type="password" placeholder="至少 32 位，建议用密码管理器生成" style="width:100%">' +
     '<p class="text-xs" id="onb-e1" style="color:var(--c-accent-red);margin-top:6px"></p>' +
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">' +
     '<button class="btn btn-ghost btn-sm" data-tsg-click="onbSkip">先跳过</button>' +
     '<button class="btn btn-primary" data-tsg-click="onbSaveKey">保存并继续 →</button></div></div>' +
-    '<div id="onb-s2" style="display:none"><div class="text-sm" style="font-weight:600;margin-bottom:6px">一键开启 Demo</div>' +
-    '<p class="text-xs text-muted" style="margin-bottom:8px">自动把常用能力打开：对话、云端模型、网页搜索、WAF、监控看板。样样都能一键关掉。</p>' +
+    '<div id="onb-s2" style="display:none"><div class="text-sm" style="font-weight:600;margin-bottom:6px">一键启用常用功能</div>' +
+    '<p class="text-xs text-muted" style="margin-bottom:8px">自动把常用能力打开：对话、云端模型、网页搜索、请求拦截、监控看板。样样都能一键关掉。</p>' +
     '<p class="text-xs" id="onb-e2" style="color:var(--c-accent-red);margin-bottom:6px"></p>' +
     '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
     '<button class="btn btn-ghost btn-sm" data-tsg-click="onbBack" data-tsg-arg="1">← 返回</button>' +
     '<button class="btn btn-primary" data-tsg-click="onbStartDemo">一键开启 🚀</button></div></div>' +
     '<div id="onb-s3" style="display:none"><div class="text-sm" style="font-weight:600;margin-bottom:6px">好了</div>' +
-    '<p class="text-xs text-muted" style="margin-bottom:8px">密钥已保存，Demo 已开。总览页会先把真实体检结果摆出来，红黄都带一句话怎么修。</p>' +
+    '<p class="text-xs text-muted" style="margin-bottom:8px">密码已保存，常用功能已开启。首页会先把真实体检结果摆出来，红黄都带一句话怎么修。</p>' +
     '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
     '<button class="btn btn-ghost btn-sm" data-tsg-click="onbBack" data-tsg-arg="2">← 返回</button>' +
     '<button class="btn btn-primary" data-tsg-click="onbFinish">进入控制台 →</button></div></div>' +
@@ -611,7 +611,7 @@ function onbGo(step) {
 async function onbSaveKey() {
   const key = (onbEl('onb-key') || {}).value || '';
   const err = onbEl('onb-e1');
-  if (key.length < 32) { err.textContent = '至少要 32 位（当前 ' + key.length + ' 位）'; return; }
+  if (key.length < 32) { err.textContent = '密码至少 32 位（当前 ' + key.length + ' 位）'; return; }
   err.textContent = '';
   try {
     await API.post('/api/onboarding/apikey', { key: key });
@@ -674,7 +674,7 @@ document.addEventListener('DOMContentLoaded', async function() {
   initTheme();
   renderNav();
   renderPage();
-  startNotifyWatch(); // 开通系统通知后，页面在后台也能收到 WAF/失败/掉线告警
+  startNotifyWatch(); // 开通系统通知后，页面在后台也能收到 拦截/失败/掉线告警
 
   // 加载初始状态 + 版本同步
   syncVerBadge();

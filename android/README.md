@@ -12,7 +12,7 @@ TarsSecureGuard 安卓客户端最小可跑版本。
 ## 架构
 
 - **Kotlin Shell**：Material 3 UI，4 个 Fragment 对应 4 个功能
-- **Go Backend**：`cmd/tsg-android/` 编译为 `android-arm64` 二进制，打包进 `assets/`
+- **Go Backend**：`crownext/cmd/tsg-android/`（独立 module）编译为 `android-arm64` 二进制，打包进 `assets/`
 - **通信**：Kotlin 通过 HTTP 调用 Go 服务（127.0.0.1:18080）
 - **持久化**：配置存 SharedPreferences，开机自启通过 `BootReceiver`
 - **日志导出**：通过 `FileProvider` 分享日志文件

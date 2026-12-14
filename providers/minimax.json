@@ -1,5 +1,6 @@
 {
   "id": "minimax",
+  "verified": "unverified",
   "name": "MiniMax",
   "kind": "cloud",
   "protocol": "openai-compat",

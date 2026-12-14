@@ -127,7 +127,7 @@ function renderOpsApiPage() {
       '<div class="card-actions" style="margin-top:8px"><button class="btn btn-primary btn-sm" data-tsg-click="opsWrite" data-tsg-arg="' + escHtml(e.key) + '">执行（会二次确认）</button></div>' +
       '<div id="ops-out-' + e.key + '" style="margin-top:8px"></div></div>';
   }).join('');
-  return pageHeadCard('运维出口', '有接口、原来没界面的能力',
+  return pageHeadCard('接口能力', '有接口、原来没界面的能力',
     '这 14 条接口此前只能 curl。只读的先做成"点一下就看见"，写动作给最小可用入口：确认框 + 参数 JSON + 结果原样呈现。每个写动作都落审计，界面只负责把它调出来。') +
     '<div class="text-xs text-muted" style="margin:0 0 10px">只读（' + OPS_READ.length + '）</div>' + readCards +
     '<div class="text-xs text-muted" style="margin:14px 0 10px">写动作（' + OPS_WRITE.length + '）· 都会二次确认</div>' + writeCards;
@@ -180,7 +180,7 @@ async function initOpsApi() {
 }
 
 function renderDefensePage() {
-  return pageHeadCard('防护体系', '五层 · 只读面板',
+  return pageHeadCard('防护设置', '五层 · 只读面板',
     '自下而上：请求还没进业务先筛（L1）→ 认人（L2）→ 管数据出入（L3）→ 管工具与模型动作（L4）→ 事后能证明（L5）。数字全部现读配置与运行时，不缓存。') +
     '<div class="grid grid-4" id="defense-tiles" style="margin-bottom:14px">' +
       '<div class="card"><div class="skeleton" style="height:58px"></div></div>'.repeat(4) + '</div>' +
@@ -193,13 +193,13 @@ function renderDefensePage() {
       '</div>' +
     '</div>' +
     '<div id="defense-gaps"></div>' +
-    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>WAF 分档</div>' +
+    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>IP 信誉分档</div>' +
       '<span class="text-xs text-muted" id="defense-profile-tag">读取中…</span></div>' +
       '<p class="text-xs text-muted" style="margin:2px 0 10px">分档只决定"查多深"，不决定"查不查"。strict 全端点深度扫描、relaxed 只保 chat 与工具参数；切档会落 SEC_PROFILE_CHANGED 审计。</p>' +
       '<div id="defense-profile"></div></div>' +
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>IP 信誉明细</div>' +
       '<span class="text-xs text-muted" id="defense-iprep-tag">读取中…</span></div>' +
-      '<p class="text-xs text-muted" style="margin:2px 0 10px">分数来自 WAF 命中、扫描 404、蜜令牌回传；被误封时可以在这里解封（不影响审计记录）。</p>' +
+      '<p class="text-xs text-muted" style="margin:2px 0 10px">分数来自危险请求命中、扫描 404、诱饵令牌回传；被误封时可以在这里解封（不影响审计记录）。</p>' +
       '<div id="defense-iprep"></div></div>' +
     '<div id="defense-layers"><div class="card"><div class="skeleton" style="height:180px"></div></div></div>';
 }
@@ -388,7 +388,7 @@ async function fillDefenseStrip() {
       '<span class="text-xs text-muted" style="margin-left:auto">' +
         (gapN ? '缺口 ' + gapN + ' 条' + (weak ? ' · 最弱 ' + escHtml(weak.id + ' ' + weak.name) : '') : '没有该开却关的项') +
       '</span>' +
-      '<button class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="defense">查看五层</button>' +
+      '<button class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="defense">查看防护设置</button>' +
     '</div>';
   } catch (e) {
     box.innerHTML = '';

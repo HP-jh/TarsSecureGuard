@@ -21,6 +21,9 @@ func meshTestSetup(t *testing.T, enabled bool) {
 	cfg.Mesh.AgentID = "gateway"
 	cfg.Mesh.Level = 3
 	cfg.Mesh.Endpoint = "127.0.0.1:9443"
+	cfg.Mesh.AccessKeyHash = ""
+	cfg.Mesh.AccessKeyHint = ""
+	cfg.Mesh.OwnerFingerprint = ""
 	cfgMu.Unlock()
 	// 每个用例从干净 Hub 开始，避免上一次注册的卡串味
 	meshHubOnce = sync.Once{}

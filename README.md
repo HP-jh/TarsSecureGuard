@@ -17,12 +17,12 @@
 中间是一条绕不过去的防护链；全部塞进一个 <b>9.9 MB、零依赖</b>的单文件里。
 </p>
 
-<img alt="Version" src="https://img.shields.io/badge/version-5.5.82-success">
-<img alt="Go" src="https://img.shields.io/badge/Go-1.22%2B-00ADD8?logo=go&logoColor=white">
+<img alt="Version" src="https://img.shields.io/badge/version-5.5.89-success">
+<img alt="Go" src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
-<img alt="Routes" src="https://img.shields.io/badge/routes-172-blueviolet">
-<img alt="Tests" src="https://img.shields.io/badge/tests-918%20funcs-lightgrey">
+<img alt="Routes" src="https://img.shields.io/badge/routes-204-blueviolet">
+<img alt="Tests" src="https://img.shields.io/badge/tests-1004%20funcs-lightgrey">
 <img alt="License" src="https://img.shields.io/badge/license-MIT-orange">
 <img alt="Binary" src="https://img.shields.io/badge/binary-9.9%20MB%20single%20file-informational">
 
@@ -85,9 +85,9 @@ TarsSecureGuard 是那台配电箱。
                               ↑ 防护链在这里，绕不过去
 ```
 
-## 🆕 最近更新（v5.5.9 → v5.5.82，2026-11-30 起）
+## 🆕 最近更新（v5.5.9 → v5.5.89，2026-11-30 起）
 
-**14 天推了 73 个 PATCH，没有一个是新功能。** 全在把"说得到"变成"验得到"：每一条改动的提交信息里都带着反向验证——先把漏洞打出来，再修，再证明打不出来了。
+**先把"说得到"变成"验得到"，再把功能接回来。** v5.5.9–82 的每一条改动都带反向验证：先把漏洞打出来，再修，再证明打不出来了；v5.5.83–89 开始加功能，但每个新功能同样带门禁。
 
 | 主题 | 版本 | 关键改动 |
 |---|---|---|
@@ -97,10 +97,13 @@ TarsSecureGuard 是那台配电箱。
 | **前端与防护分级** | v5.5.45–61 | iOS 视觉层重做（大圆角 / 材质栏 / 分段滑块）、`Ctrl+K` 命令面板覆盖 24 页、仪表盘体检台 0–100 评分接入审计链、系统通知四类告警心跳；防护收敛成 **L1 边界 / L2 身份 / L3 数据 / L4 执行 / L5 审计** 五层 33 个控制点，权限分**看 / 动 / 管**三档 |
 | **拆包还债** | v5.5.69–81 | 根包 149 文件 / 38,021 行开始分三层：`internal/platform`（syslog、filelog、磁盘、SSRF、Rust 守卫传输）、`internal/state`（39 个配置类型 + 原子快照）、`internal/core/audit`（Event + Sink + Fanout、Chain）。顺带把热路径无锁读从 24 处清到 5 处，修掉一个锁内 IO 死锁，并把"锁内 saveConfig"做成门禁 |
 | **杀软误报** | v5.5.82 | 删掉"启动即把自己加进 Defender 排除 + 写 HKCU 信任键"的兼容层，改成只读检测（`tasklist` 探进程 + `debug/pe` 读自身证书表 + 把手动步骤交给用户）。交叉编译产物里 `Add-MpPreference` / `Set-MpPreference` 归零，并新增 `check-av-heuristics.py` 进 `check.sh` |
+| **多设备组网** | v5.5.83–88 | 局域网自动发现（UDP 18891、`TSG-DISCOVER/1`）；能力卡与 Profile 用 Ed25519 签名，昵称/角色随身份广播；团队访问密钥（只存 sha256 + 末 6 位）；老板/管理员通知走 `TSG-TEAM/1`，员工收件箱 200 条，老板指纹自动钉扎 |
+| **界面小白化** | v5.5.87 | 侧栏收敛为 7 项，"我的团队"成为核心入口；命令面板 `Ctrl+K` 覆盖全部页面；文案从内部术语改成动作句 |
+| **派工单** | v5.5.89 | 一张单一台设备、编号 01–99、五种状态；派工方验收，被派工方只能接单/交回执；只对"待验收"弹提醒。通道 `TSG-TASK/1`，4 个接口，账本 200 条 |
 
 另外：攻击回归 45 条接进了夜间 CI，每天兜底跑一次——发版前跑是纪律，每天跑才是保险。
 
-> 📌 **版本口径**：代码版本以 `tsg version` 的输出为准（当前 v5.5.82）。Releases 页的 tag 更新滞后于代码（最新 tag 停在 v5.5.9），逐版记录见 [VERSIONING.md](VERSIONING.md)。
+> 📌 **版本口径**：代码版本以 `tsg version` 的输出为准（当前 v5.5.89）。Releases 页的 tag 更新滞后于代码（最新 tag 停在 v5.5.9），逐版记录见 [VERSIONING.md](VERSIONING.md)。
 
 ## ✨ 六个核心卖点
 
@@ -151,14 +154,14 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 ### 6. 工程密度：能数的才算
 
-- 主树 **453 个 Go 文件、80,886 行、172 条 `/api` 业务路由、918 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
+- 主树 **485 个 Go 文件、85,922 行、204 条注册路由、1004 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
 - `check.sh` 一条命令跑 **17 项**：gofmt、vet、零依赖、代码标准、配置发布、路由索引、接口文档、前端事件、杀软误报面、结构账本、全量测试、测试顺序无关、六目标交叉编译、事实表、规范回归、攻击回归；
 - **攻击回归 45 条**，发版前必跑；全仓 `go test -race ./...` 当前全绿（根包 31.9s）；
 - 零引用代码不留：v5.0 删掉了 `kingdom/phylum`（1,517 行）、`internal/errors`、`internal/pipeline` 和 20 个从未被调用的函数。
 
 ## 🧱 这一轮在还什么债
 
-> **这个版本处于维护阶段，不是增长阶段。** v5.5.75–v5.5.82 连续八个版本没有加新功能，全在还债：把根包按三层拆开、把无锁读从 24 处清到 5 处、把审计哈希链搬进独立包、把"启动即改杀软设置"这条误报根因删掉。功能表上的东西基本都在，现在做的是让它**更可验证、更少事故**，而不是更长。
+> **v5.5.75–82 在还债，v5.5.83 起切回增长。** 前八个版本没加新功能：把根包按三层拆开、把无锁读从 24 处清到 5 处、把审计哈希链搬进独立包、把"启动即改杀软设置"这条误报根因删掉。v5.5.83–89 接着补多设备组网、职业系统与派工单，但"每加一个功能就补一条门禁"的纪律没变。
 >
 > 下面每个数字都能在仓库里现场复现：`bash scripts/spec-facts.sh` 统计规模，`bash scripts/check.sh --attacks` 跑门禁。
 
@@ -169,8 +172,12 @@ GET /api/admin/audit/verify?date=2026-12-12
 | v5.5.80 | 审计入口从"连调五个通道"改成 `Event + Sink + Fanout`，单通道 panic 隔离，detail 清洗 3 次降到 1 次 | 可维护性 |
 | v5.5.81 | 审计哈希链本体搬进 `internal/core/audit`，`Append` 不再信任调用方传入的 Hash，修掉验签器 panic | 安全 + 结构 |
 | v5.5.82 | 删掉"启动即把自己加进 Defender 排除 + 写注册表"的兼容层，改为只读检测；卡巴斯基误报的代码根因被拔掉 | 安全 |
+| v5.5.83–86 | 密钥容器 v2（格式/迁移/兼容）、update 清单与 mesh 卡双签名、出站请求超时与下载上限、审计锚点写入错误可观测 | 安全 + 结构 |
+| v5.5.87 | UI 小白化：侧栏 7 项、团队页核心入口、多设备自动发现（修掉发现端口没传下去的真实 bug） | 体验 + 组网 |
+| v5.5.88 | 职业系统回归、昵称/角色签名广播、团队访问密钥、老板通知与员工收件箱、老板指纹钉扎 | 功能 |
+| v5.5.89 | 派工单：编号、回执、验收；`TSG-TASK/1`、4 个接口、200 条账本、7 个审计动作码 | 功能 |
 
-根包现在 149 个文件、38,021 行，最大单文件 `waf.go` 1,316 行；目标是把 HTTP 面、核心逻辑、适配器分成三层，剩余的知识库族与租户/认证族在后续版本搬完。
+根包现在 155 个文件、40,089 行，最大单文件 `waf.go` 1,075 行；目标是把 HTTP 面、核心逻辑、适配器分成三层，剩余的知识库族与租户/认证族在后续版本搬完。
 
 ## 🧪 能力边界对账表
 
@@ -226,7 +233,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 - [docs/INDEX.md](docs/INDEX.md) —— 先看这份：哪些文档是权威、哪些只是历史
 - [docs/spec/](docs/spec/README.md) —— 架构、代码、安全、测试、发布、审计六份规范 + [机器事实表](docs/spec/_facts.md)
-- [docs/api-reference.md](docs/api-reference.md) / [docs/API_ROUTES.md](docs/API_ROUTES.md) —— 172 条路由的叙述版与清单
+- [docs/api-reference.md](docs/api-reference.md) / [docs/API_ROUTES.md](docs/API_ROUTES.md) —— 204 条路由的叙述版与清单
 - [docs/AV_COMPAT.md](docs/AV_COMPAT.md) —— 杀软误报的成因与处置
 - [SECURITY.md](SECURITY.md) —— 漏洞披露与安全边界
 - [COMPARISON.md](COMPARISON.md) / [COMPATIBILITY.md](COMPATIBILITY.md)

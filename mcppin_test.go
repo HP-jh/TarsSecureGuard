@@ -42,6 +42,7 @@ func TestMCPPinFilterFlow(t *testing.T) {
 	old := os.Getenv("TSG_APP_DIR")
 	os.Setenv("TSG_APP_DIR", dir)
 	defer os.Setenv("TSG_APP_DIR", old)
+	isolateAuditForTest(t)
 	_ = os.Remove(filepath.Join(dir, "mcp-tool-pins.json"))
 
 	// 重置内存态

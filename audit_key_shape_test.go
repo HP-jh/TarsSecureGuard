@@ -1,3 +1,9 @@
+//go:build !windows
+
+// 本文件的四个用例都靠 POSIX 权限位构造"不可读/权限过宽"：
+// Windows 没有权限位（Chmod 只改只读属性、Mode().Perm() 恒 0666/0777），
+// 断言无法成立，整文件在 Windows 上不编译。ACL 适配见 OPTIMIZATION_BACKLOG P1。
+
 package main
 
 import (
@@ -5,6 +11,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/keyfile"
 )
 
 // v5.5.39：密钥文件只在"确实不存在"时生成。
@@ -62,7 +70,7 @@ func TestAuditKeyRefusesToOverwriteEmptyKey(t *testing.T) {
 	}
 }
 
-// TestAuditKeyGeneratesOnlyWhenAbsent：确实不存在时才生成 32 字节 0600。
+// TestAuditKeyGeneratesOnlyWhenAbsent：确实不存在时才生成，落盘为 v2 容器（载荷 32 字节）。
 func TestAuditKeyGeneratesOnlyWhenAbsent(t *testing.T) {
 	auditSandbox(t)
 	k, err := auditKey()
@@ -73,8 +81,16 @@ func TestAuditKeyGeneratesOnlyWhenAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Size() != 32 {
-		t.Fatalf("落盘密钥长度 %d", st.Size())
+	raw, err := os.ReadFile(auditKeyPathVar)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, derr := keyfile.Decode(raw)
+	if derr != nil {
+		t.Fatalf("落盘密钥不是 v2 容器（%d 字节）: %v", st.Size(), derr)
+	}
+	if c.Alg != keyfile.AlgHMACSHA256 || len(c.Payload) != 32 {
+		t.Fatalf("容器 alg=%s payload=%d", c.Alg, len(c.Payload))
 	}
 	if st.Mode().Perm() != 0600 {
 		t.Fatalf("密钥权限 %v，应为 0600", st.Mode().Perm())

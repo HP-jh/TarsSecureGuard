@@ -37,7 +37,7 @@ import (
 // V33Config v3.3.0 转换中枢扩展段（顶层键：capabilities / modelCaps）
 
 func loadConfig() {
-	// v5.5.82：函数返回时（含 schema 失败等提前返回分支）发布一份配置快照。
+	// v5.5.83：函数返回时（含 schema 失败等提前返回分支）发布一份配置快照。
 	// 注册在最前，因此最后执行——保证在默认值补齐、迁移、别名重建之后才对外可见。
 	defer publishCfg()
 	// 配置变了，值层密钥缓存必须立刻失效，否则新 key 不会被清洗
@@ -59,12 +59,14 @@ func loadConfig() {
 	cfg.MCP.ExternalServers = []ExtServer{}
 	parsed := false
 	freshInstall := false
+	meshAutoDiscoverExplicit := false
 	if _, statErr := os.Stat(configPath); statErr != nil {
 		freshInstall = true // v3.0.4：全新安装（无 config.json）——默认密钥通道显式化的判定依据
 	}
 	if data, err := os.ReadFile(configPath); err == nil {
 		// 剥离 UTF-8 BOM：记事本等编辑器保存的 JSON 可能带 BOM，Go 解析会失败
 		data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+		meshAutoDiscoverExplicit = bytes.Contains(data, []byte(`"autoDiscover"`))
 		// 版本化：迁移到当前 schema；失败即记录并拒绝使用这份配置（fail-closed）
 		migratedData, schemaChanged, schemaErr := applyConfigSchema(data, configPath)
 		if schemaErr != nil {
@@ -109,6 +111,18 @@ func loadConfig() {
 		}
 	}
 	// 默认值兜底
+	// v5.5.89：老配置只写了 mesh.enabled=true 时，自动发现默认开启；
+	// 用户显式写 "autoDiscover": false 则尊重关闭（手动扫描仍可用）。
+	if cfg.Mesh.Enabled && !meshAutoDiscoverExplicit {
+		cfg.Mesh.AutoDiscover = true
+	}
+	if cfg.Mesh.TrustedFingerprints == nil {
+		cfg.Mesh.TrustedFingerprints = []string{}
+	}
+	// v5.5.89：空角色按员工处理（最小权限），避免旧配置默认变成“谁都能发通知”。
+	if cfg.Mesh.Role == "" {
+		cfg.Mesh.Role = "member"
+	}
 	if cfg.Security.APIKey == "" {
 		cfg.Security.APIKey = apiKeyDefault
 	}
@@ -229,7 +243,7 @@ func validateAndCorrectConfig() {
 func saveConfig() {
 	defer invalidateSecretCache()
 	// 落盘永远带当前 schemaVersion，避免老配置反复被迁移。
-	// v5.5.82：schemaVersion 的写入与序列化放进 cfgMu，避免与并发读撕裂；
+	// v5.5.83：schemaVersion 的写入与序列化放进 cfgMu，避免与并发读撕裂；
 	// 真正的磁盘写仍在锁外（locktiers：TierConfig 内不做 IO）。
 	cfgMu.Lock()
 	cfg.SchemaVersion = currentSchemaVersion

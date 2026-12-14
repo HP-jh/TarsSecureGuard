@@ -59,7 +59,7 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 
 | 能力 | 位置 | 关键约束 |
 |---|---|---|
-| 委托票据 + 衰减 | `internal/collab/delegation.go` | ed25519 签名；子票只能缩目标/技能/深度/TTL；`MaxDepth=0` 不得再转 |
+| 委托票据 + 衰减 | `internal/collab/delegation.go` | ed25519 签名；v5.5.84 起可选 ML-DSA 附加证明（`PQ` 字段）；子票只能缩目标/技能/深度/TTL；`MaxDepth=0` 不得再转 |
 | 协作总线 | `internal/collab/bus.go` | 未登记不能注册；非白名单票据一律拒；nonce 与 JTI 都一次性；拒绝也写审计 |
 | 身份登记 | `internal/collab/enroll.go` | agentID 钉公钥 + 有效期；换钥需管理员显式重登记 |
 | 审计哈希链 | `internal/collab/bus.go` | `VerifyChain()` 离线重算，改一个字段即断链报出序号 |
@@ -67,6 +67,11 @@ agent ──▶ /api/collab/browser/open   → 分配独立 profile 目录（070
 | HTTP 面 | `collab_http.go` | 默认 404（`state/collab-policy.json` 未启用）；写操作要求 admin；异常只回 code 不回内部细节 |
 
 测试：`internal/collab`（票据衰减/冒名/重放/环/审计篡改）、`internal/agentbrowser`（profile 隔离/权限/遍历名/白名单/配额/TTL）、`collab_http_test.go`（端到端：登记→注册→签票→委托→审计→浏览器）。
+
+v5.5.84 的双签口径：根票与子票的 Ed25519 签名不变，额外 `PQ` 字段携带 ML-DSA 证明；
+Ed25519 身份钥给 ML-DSA 公钥签绑定消息，验签先验绑定再验 ML-DSA。`mesh.requirePQ` 管
+mesh 卡/信封，也驱动 `Bus.RequirePQ` 决定是否强制要求票据带 PQ；旧票据没有 `PQ` 字段，
+默认策略下照常可用，只有显式严格策略才拒收。
 
 ## 票据吊销
 

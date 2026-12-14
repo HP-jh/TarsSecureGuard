@@ -38,6 +38,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/keyfile"
 )
 
 const auditAlgHMAC = "hmac-sha256"
@@ -69,8 +71,9 @@ func auditAnchorPath() string {
 	return filepath.Join(appDir(), "state", "audit-anchor.jsonl")
 }
 
-// errAuditKeyShape：密钥文件存在但内容不是 32 字节。单独成值，便于日志与测试判别。
-var errAuditKeyShape = errors.New("audit key file exists but is not 32 bytes")
+// errAuditKeyShape：密钥文件存在，但既不是 v2 容器，也不是 32 字节裸钥。
+// 单独成值，便于日志与测试判别。
+var errAuditKeyShape = errors.New("audit key file exists but is neither a v2 container nor a 32-byte raw key")
 
 // errAuditKeyGone：运行中密钥文件被删除或被换成另一把钥匙。
 var errAuditKeyGone = errors.New("audit key file disappeared or changed at runtime")
@@ -98,6 +101,27 @@ var (
 	auditKeyFpVal            atomic.Value // string：进程内已加载密钥的指纹
 )
 
+// auditDecodeKey 把密钥文件字节解成 HMAC 材质（32 字节）：
+// 先试 v2 容器；magic 不匹配才回退裸 32 字节。容器一旦 magic 命中但校验失败，
+// 必须报错——把损坏容器当裸钥读，等于把一份坏文件当成另一把新钥匙。
+func auditDecodeKey(raw []byte) ([]byte, error) {
+	if c, err := keyfile.Decode(raw); err == nil {
+		if c.Alg != keyfile.AlgHMACSHA256 {
+			return nil, fmt.Errorf("%w（容器算法为 %s）", errAuditKeyShape, c.Alg)
+		}
+		if len(c.Payload) != 32 {
+			return nil, fmt.Errorf("%w（容器载荷 %d 字节）", errAuditKeyShape, len(c.Payload))
+		}
+		return c.Payload, nil
+	} else if !errors.Is(err, keyfile.ErrNotContainer) {
+		return nil, fmt.Errorf("审计密钥容器损坏，拒绝使用：%w", err)
+	}
+	if len(raw) == 32 {
+		return raw, nil
+	}
+	return nil, fmt.Errorf("%w（实际 %d 字节）", errAuditKeyShape, len(raw))
+}
+
 // auditKeyFingerprint 只取 sha256 前 4 字节，够区分"同一把/换过"，不泄露密钥。
 func auditKeyFingerprint(b []byte) string {
 	s := sha256.Sum256(b)
@@ -115,10 +139,11 @@ func auditSigningState() (string, string) {
 		}
 		return auditSigningDegraded, "密钥文件不可读（权限或被换成目录）：HMAC 写入与锚点已停止"
 	}
-	if len(b) != 32 {
-		return auditSigningDegraded, "密钥文件长度异常（应为 32 字节）：HMAC 写入与锚点已停止，需人工处理该文件"
+	k, derr := auditDecodeKey(b)
+	if derr != nil {
+		return auditSigningDegraded, "密钥文件无法解析（长度异常或容器损坏，需 v2 容器或 32 字节裸钥）：HMAC 写入与锚点已停止，需人工处理该文件"
 	}
-	if fp, _ := auditKeyFpVal.Load().(string); fp != "" && fp != auditKeyFingerprint(b) {
+	if fp, _ := auditKeyFpVal.Load().(string); fp != "" && fp != auditKeyFingerprint(k) {
 		return auditSigningDegraded, "密钥文件与进程内缓存钥不一致（运行中被替换）：不会用新钥签名，需人工确认后重启"
 	}
 	return auditSigningHmac, ""
@@ -139,24 +164,30 @@ func auditKeyForWrite() ([]byte, error) {
 	}
 	auditKeyCheckedAt.Store(now)
 	b, rerr := os.ReadFile(auditKeyPath())
-	if rerr == nil && len(b) == 32 && hmac.Equal(b, k) {
-		// v5.5.41：同一把密钥回到磁盘上就自动回切，并把"已恢复"记一次日志。
-		// 只有内容完全相同才算恢复；换成另一把是密钥轮换，不在运行中自动接受。
-		if auditSigningDegradedFlag.Swap(false) {
-			auditSigningWhy.Store("")
-			logMsg("[AUDIT-V3] 审计密钥已恢复：审计写入与锚点回到 HMAC 链")
+	if rerr == nil {
+		kb, derr := auditDecodeKey(b)
+		if derr == nil && hmac.Equal(kb, k) {
+			// v5.5.41：同一把密钥回到磁盘上就自动回切，并把"已恢复"记一次日志。
+			// 只有内容完全相同才算恢复；换成另一把是密钥轮换，不在运行中自动接受。
+			if auditSigningDegradedFlag.Swap(false) {
+				auditSigningWhy.Store("")
+				logMsg("[AUDIT-V3] 审计密钥已恢复：审计写入与锚点回到 HMAC 链")
+			}
+			return k, nil
 		}
-		return k, nil
-	}
-	auditSigningDegradedFlag.Store(true)
-	if rerr != nil {
+		auditSigningDegradedFlag.Store(true)
+		if derr != nil {
+			auditSigningWhy.Store("密钥文件格式损坏或无法解析，本条不用旧钥签名")
+		} else {
+			auditSigningWhy.Store("密钥文件内容与缓存钥不同（运行中被替换），本条不用旧钥签名")
+		}
+	} else {
+		auditSigningDegradedFlag.Store(true)
 		if os.IsNotExist(rerr) {
 			auditSigningWhy.Store("密钥文件已被删除，本条及后续条目降级旧链")
 		} else {
 			auditSigningWhy.Store("密钥文件不可读，本条及后续条目降级旧链")
 		}
-	} else {
-		auditSigningWhy.Store("密钥文件内容与缓存钥不同（运行中被替换），本条不用旧钥签名")
 	}
 	auditKeyGoneOnce.Do(func() {
 		logMsg("[AUDIT-V3] 审计密钥文件在运行中失效（被删或被换）：审计写入降级旧链，直到密钥恢复")
@@ -178,12 +209,13 @@ func auditKey() ([]byte, error) {
 		p := auditKeyPath()
 		b, rerr := os.ReadFile(p)
 		if rerr == nil {
-			if len(b) == 32 {
-				auditKeyVal = b
-				auditKeyFpVal.Store(auditKeyFingerprint(b))
+			kb, derr := auditDecodeKey(b)
+			if derr != nil {
+				auditKeyErr = fmt.Errorf("审计密钥文件已存在但无法解析（%d 字节），拒绝覆盖：%w", len(b), derr)
 				return
 			}
-			auditKeyErr = fmt.Errorf("审计密钥文件已存在但长度异常（%d 字节，应为 32），拒绝覆盖：%w", len(b), errAuditKeyShape)
+			auditKeyVal = kb
+			auditKeyFpVal.Store(auditKeyFingerprint(kb))
 			return
 		}
 		if !os.IsNotExist(rerr) {
@@ -200,7 +232,7 @@ func auditKey() ([]byte, error) {
 			auditKeyErr = err
 			return
 		}
-		if err := os.WriteFile(p, k, 0600); err != nil {
+		if err := os.WriteFile(p, keyfile.Encode(keyfile.AlgHMACSHA256, k, time.Now()), 0600); err != nil {
 			auditKeyErr = err
 			return
 		}
@@ -214,10 +246,14 @@ func auditKey() ([]byte, error) {
 // 验签读路径用它：密钥缺失说明"没法验"，而不是"顺手造一把新密钥"。
 func auditKeyReadOnly() ([]byte, bool) {
 	b, err := os.ReadFile(auditKeyPath())
-	if err != nil || len(b) != 32 {
+	if err != nil {
 		return nil, false
 	}
-	return b, true
+	k, derr := auditDecodeKey(b)
+	if derr != nil {
+		return nil, false
+	}
+	return k, true
 }
 
 // auditKeyInsecurePerm 检查密钥文件是否被"属主以外的人"可读（v5.5.42）。
@@ -332,14 +368,22 @@ func auditV3Checkpoint(day string, seq int, root string) {
 
 	p := auditAnchorPath()
 	if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
+		logMsg(fmt.Sprintf("[AUDIT-V3] 锚点目录创建失败（%v）：本条锚点未落盘，验签会按锚点缺失处理", err))
 		return
 	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
+		logMsg(fmt.Sprintf("[AUDIT-V3] 锚点文件打开失败（%v）：本条锚点未落盘，验签会按锚点缺失处理", err))
 		return
 	}
-	defer f.Close()
-	f.Write(append(b, '\n'))
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		f.Close()
+		logMsg(fmt.Sprintf("[AUDIT-V3] 锚点写入失败（%v）：本条锚点未落盘，验签会按锚点缺失处理", err))
+		return
+	}
+	if err := f.Close(); err != nil {
+		logMsg(fmt.Sprintf("[AUDIT-V3] 锚点文件关闭失败（%v）：末条可能未完整落盘，验签会按锚点损坏/缺失处理", err))
+	}
 }
 
 const (

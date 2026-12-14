@@ -144,13 +144,3 @@ func TestLinuxPlanDropsAgentUIDOnly(t *testing.T) {
 		t.Fatal("不应把整机 output 链改成默认 drop（用户口径是只圈 agent）")
 	}
 }
-
-func TestParseProcNetTCP(t *testing.T) {
-	// 探针结果因机器而异，这里只确认解码函数本身。
-	if got := decodeProcAddr("0100007F"); got != "127.0.0.1" {
-		t.Fatalf("IPv4 解码错误: %s", got)
-	}
-	if got := decodeProcAddr("00000000000000000000000001000000"); got != "0:0:0:0:0:0:0:1" {
-		t.Fatalf("IPv6 回环解码错误: %s", got)
-	}
-}

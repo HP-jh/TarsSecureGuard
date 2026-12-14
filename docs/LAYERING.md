@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 149 · 顶层 var 378 · init 6 · 行数 37955（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 155 · 顶层 var 394 · init 6 · 行数 40089（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -91,14 +91,14 @@
 
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
-| `cfg` | `runtime_globals.go` | 60 |
-| `cfgMu` | `runtime_globals.go` | 47 |
+| `cfg` | `runtime_globals.go` | 66 |
+| `cfgMu` | `runtime_globals.go` | 53 |
 | `version` | `runtime_globals.go` | 38 |
 | `tools` | `tools.go` | 26 |
 | `mu` | `runtime_globals.go` | 25 |
 | `logs` | `runtime_globals.go` | 13 |
 | `memory` | `runtime_globals.go` | 12 |
-| `kb` | `knowledge_base.go` | 10 |
+| `kb` | `knowledge_base.go` | 11 |
 | `configPath` | `runtime_globals.go` | 8 |
 | `httpClientShort` | `runtime_globals.go` | 6 |
 | `preg` | `provider_registry.go` | 6 |
@@ -132,58 +132,61 @@
 | `fetchClient` | `runtime_globals.go` | 2 |
 | `ggufModels` | `models.go` | 2 |
 
-（共 63 个跨文件共享的顶层 var，此处只列前 40 个）
+（共 65 个跨文件共享的顶层 var，此处只列前 40 个）
 
 ## 四、逐文件画像
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
-| `waf.go` | 1317 | 24 | 0 | 13 |
-| `adapters.go` | 937 | 6 | 1 | 6 |
-| `tenant.go` | 930 | 8 | 0 | 22 |
+| `waf.go` | 1076 | 23 | 0 | 6 |
+| `tenant.go` | 1030 | 10 | 0 | 22 |
+| `adapters.go` | 938 | 6 | 1 | 6 |
 | `sidecar_hub.go` | 927 | 7 | 0 | 8 |
 | `tools.go` | 800 | 2 | 0 | 9 |
 | `model_lib.go` | 761 | 7 | 0 | 6 |
+| `chat.go` | 757 | 0 | 0 | 21 |
 | `security_360.go` | 749 | 5 | 0 | 9 |
-| `chat.go` | 745 | 0 | 0 | 20 |
 | `persona.go` | 733 | 1 | 0 | 10 |
+| `mesh_task.go` | 705 | 4 | 0 | 7 |
+| `models.go` | 693 | 6 | 0 | 22 |
 | `observability.go` | 690 | 24 | 0 | 17 |
-| `models.go` | 684 | 5 | 0 | 22 |
-| `handlers.go` | 662 | 4 | 0 | 22 |
+| `handlers.go` | 682 | 4 | 0 | 22 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
 | `knowledge_base.go` | 643 | 3 | 0 | 15 |
 | `defense_ladder.go` | 642 | 1 | 0 | 4 |
 | `adapt.go` | 622 | 3 | 0 | 4 |
+| `config.go` | 608 | 3 | 0 | 14 |
 | `oauth.go` | 601 | 8 | 0 | 11 |
-| `config.go` | 594 | 3 | 0 | 14 |
 | `doctor.go` | 580 | 0 | 0 | 3 |
+| `audit_v3.go` | 576 | 15 | 0 | 17 |
 | `lang_probe.go` | 550 | 4 | 0 | 2 |
 | `csp.go` | 536 | 5 | 0 | 5 |
 | `i18n_engine.go` | 535 | 3 | 0 | 9 |
-| `audit_v3.go` | 532 | 15 | 0 | 17 |
 | `gatekeeper.go` | 526 | 4 | 0 | 14 |
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
-| `collab_http.go` | 466 | 4 | 0 | 1 |
+| `collab_http.go` | 482 | 4 | 0 | 1 |
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
 | `agent_loop_http.go` | 447 | 1 | 0 | 10 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
 | `firewall_driver.go` | 420 | 6 | 1 | 9 |
+| `mesh_team.go` | 404 | 4 | 0 | 6 |
 | `perm_tier.go` | 402 | 6 | 0 | 3 |
-| `token_meter.go` | 393 | 7 | 0 | 7 |
+| `token_meter.go` | 393 | 7 | 0 | 8 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
 | `modules.go` | 382 | 7 | 0 | 17 |
 | `extender.go` | 362 | 0 | 0 | 1 |
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
 | `shared_memory.go` | 346 | 3 | 0 | 12 |
+| `provider_registry.go` | 339 | 2 | 0 | 14 |
 | `shared_info.go` | 335 | 4 | 0 | 11 |
-| `provider_registry.go` | 331 | 2 | 0 | 14 |
 | `agent_shell_http.go` | 327 | 1 | 0 | 8 |
 | `mcp_stdio.go` | 326 | 0 | 0 | 2 |
+| `routes.go` | 322 | 0 | 0 | 1 |
 | `middleware_http.go` | 319 | 0 | 0 | 2 |
 | `knowledge_merge.go` | 317 | 0 | 0 | 7 |
 | `connectors.go` | 315 | 1 | 0 | 4 |
 | `audit_v2.go` | 311 | 3 | 0 | 7 |
-| `routes.go` | 307 | 0 | 0 | 1 |
+| `mesh_http.go` | 310 | 6 | 0 | 12 |
 | `protocol_translator.go` | 306 | 0 | 0 | 2 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
 | `hardware.go` | 292 | 0 | 0 | 3 |
@@ -195,7 +198,8 @@
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
 | `anomaly_score.go` | 269 | 1 | 0 | 6 |
-| `update_cli.go` | 265 | 2 | 0 | 9 |
+| `update_cli.go` | 267 | 2 | 0 | 9 |
+| `pii_response.go` | 256 | 1 | 0 | 7 |
 | `mtls.go` | 254 | 0 | 0 | 4 |
 | `ip_rep.go` | 253 | 2 | 0 | 10 |
 | `pool.go` | 239 | 8 | 0 | 9 |
@@ -204,25 +208,28 @@
 | `context_mcp.go` | 229 | 2 | 0 | 7 |
 | `tools_allowlist.go` | 225 | 3 | 0 | 3 |
 | `rate_limit.go` | 216 | 2 | 1 | 4 |
-| `mesh_http.go` | 213 | 4 | 0 | 6 |
+| `mesh_profile_http.go` | 211 | 0 | 0 | 4 |
 | `chat_route.go` | 207 | 1 | 0 | 7 |
 | `scoreboard.go` | 204 | 3 | 0 | 5 |
 | `clientlauncher.go` | 199 | 2 | 0 | 5 |
 | `custom_tools.go` | 187 | 1 | 0 | 5 |
+| `mesh_discover_http.go` | 187 | 0 | 0 | 3 |
 | `guard_events.go` | 185 | 4 | 0 | 3 |
 | `config_schema.go` | 184 | 2 | 0 | 3 |
+| `av_compat.go` | 183 | 2 | 0 | 4 |
+| `mesh_discovery.go` | 180 | 3 | 0 | 12 |
 | `agents.go` | 172 | 0 | 0 | 6 |
 | `runtime_ops.go` | 172 | 0 | 0 | 5 |
 | `chain_opt.go` | 171 | 6 | 0 | 5 |
 | `ws_events.go` | 167 | 4 | 0 | 3 |
 | `guardsupport.go` | 166 | 4 | 0 | 15 |
-| `boot.go` | 160 | 0 | 0 | 1 |
+| `boot.go` | 162 | 0 | 0 | 1 |
 | `challenge.go` | 159 | 2 | 0 | 6 |
 | `semantic_guard_chain.go` | 149 | 1 | 0 | 2 |
 | `tripwire_bridge.go` | 149 | 0 | 0 | 6 |
-| `self_protect.go` | 140 | 4 | 0 | 8 |
+| `auth.go` | 140 | 0 | 0 | 8 |
+| `self_protect.go` | 140 | 4 | 0 | 7 |
 | `oauth_jwt.go` | 133 | 1 | 0 | 2 |
-| `auth.go` | 129 | 0 | 0 | 7 |
 | `dlp.go` | 127 | 0 | 0 | 2 |
 | `agent_intent_http.go` | 126 | 0 | 0 | 5 |
 | `agent_plan_adapters.go` | 126 | 0 | 0 | 5 |
@@ -231,26 +238,25 @@
 | `chain_risk.go` | 116 | 3 | 0 | 5 |
 | `pii_response_json.go` | 116 | 1 | 0 | 1 |
 | `config_effective.go` | 115 | 0 | 0 | 1 |
-| `av_compat_windows.go` | 106 | 1 | 0 | 1 |
 | `i18n_ws.go` | 105 | 1 | 0 | 4 |
 | `graceful.go` | 103 | 1 | 0 | 1 |
 | `intent_drift.go` | 103 | 2 | 0 | 1 |
+| `config_view.go` | 101 | 1 | 0 | 2 |
 | `policy_bridge.go` | 101 | 0 | 0 | 3 |
 | `admin_scope.go` | 100 | 0 | 0 | 2 |
 | `chat_playground.go` | 100 | 2 | 0 | 2 |
 | `agent_plan_run.go` | 99 | 0 | 0 | 2 |
 | `semantic_guard_degrade.go` | 98 | 1 | 0 | 1 |
-| `config_view.go` | 96 | 1 | 0 | 2 |
 | `lock_tiers.go` | 96 | 1 | 0 | 3 |
 | `audit_log.go` | 95 | 1 | 0 | 2 |
-| `av_compat.go` | 94 | 2 | 0 | 4 |
+| `mesh_api.go` | 94 | 0 | 0 | 2 |
 | `sec_headers.go` | 94 | 2 | 0 | 2 |
 | `authz_decide.go` | 92 | 1 | 0 | 3 |
 | `runtime_globals.go` | 88 | 32 | 0 | 32 |
 | `direct.go` | 86 | 0 | 0 | 2 |
 | `model_alias.go` | 86 | 1 | 0 | 2 |
+| `av_compat_windows.go` | 85 | 1 | 0 | 1 |
 | `security_360_actions.go` | 85 | 0 | 0 | 2 |
-| `mesh_api.go` | 84 | 0 | 0 | 2 |
 | `path_guard.go` | 82 | 0 | 0 | 1 |
 | `host_guard.go` | 76 | 0 | 0 | 1 |
 | `device.go` | 75 | 0 | 0 | 3 |
@@ -279,8 +285,8 @@
 | `kingdom_status.go` | 23 | 0 | 0 | 1 |
 | `browser.go` | 21 | 2 | 0 | 3 |
 | `secret_mask_test_helpers.go` | 18 | 0 | 0 | 0 |
-| `av_compat_other.go` | 12 | 0 | 0 | 1 |
 | `platform_shim.go` | 11 | 0 | 0 | 1 |
+| `av_compat_other.go` | 10 | 0 | 0 | 1 |
 | `runtime_status.go` | 9 | 0 | 0 | 1 |
 | `build_profile_sensor.go` | 8 | 0 | 0 | 0 |
 | `build_profile_default.go` | 7 | 0 | 0 | 0 |

@@ -30,8 +30,13 @@ type CommunityMarketplace struct {
 
 // SetTrust 设置包校验策略。默认零值即"未签名拒收、无锚不验"。
 func (cm *CommunityMarketplace) SetTrust(keys []string, allowUnsigned bool) {
+	cm.SetTrustPQ(keys, nil, allowUnsigned, false)
+}
+
+// SetTrustPQ 同时设置 Ed25519 / ML-DSA 信任锚与严格策略。
+func (cm *CommunityMarketplace) SetTrustPQ(keys, pqKeys []string, allowUnsigned, requirePQ bool) {
 	cm.mu.Lock()
-	cm.trust = NewVerifierWithKeys(keys, allowUnsigned)
+	cm.trust = NewVerifierWithPQ(keys, pqKeys, allowUnsigned, requirePQ)
 	cm.mu.Unlock()
 }
 
@@ -229,11 +234,11 @@ func (cm *CommunityMarketplace) HandlePackageDownload(w http.ResponseWriter, r *
 		http.Error(w, fmt.Sprintf(`{"error":"verify failed: %s"}`, err.Error()), http.StatusBadRequest)
 		return
 	}
-	if err := v.VerifySig(tmpPath, pkg.Sig); err != nil {
+	if err := v.VerifySigDual(tmpPath, pkg.Sig, pkg.PQ); err != nil {
 		http.Error(w, fmt.Sprintf(`{"error":"signature check failed: %s"}`, err.Error()), http.StatusBadRequest)
 		return
 	}
-	if pkg.Sig == "" {
+	if pkg.Sig == "" && pkg.PQ == "" {
 		// 仅在显式 allowUnsigned 下会走到这里，必须留痕
 		_ = cm.audit("install-unsigned", pkg)
 	}
@@ -289,20 +294,28 @@ func (cm *CommunityMarketplace) HandlePackageVerify(w http.ResponseWriter, r *ht
 	} else {
 		result = append(result, "sha256: OK")
 	}
-	if err := v.VerifySig(tmpPath, pkg.Sig); err != nil {
+	if err := v.VerifySigDual(tmpPath, pkg.Sig, pkg.PQ); err != nil {
 		result = append(result, "sig: FAIL - "+err.Error())
 	} else if pkg.Sig == "" {
 		result = append(result, "sig: skipped (allowUnsigned=true)")
+	} else if pkg.PQ == "" {
+		result = append(result, "sig: OK (Ed25519 only)")
 	} else {
-		result = append(result, "sig: OK")
+		result = append(result, "sig: OK (Ed25519 + ML-DSA)")
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{"package": pkg.Name, "results": result})
 }
 
+const maxPackageBytes = 100 << 20
+
+// communityHTTPClient 有超时。裸 http.Get 没有总体超时，恶意/半死源站
+// 可以让安装流程永久挂住，管理员的取消按钮也救不回来。
+var communityHTTPClient = &http.Client{Timeout: 30 * time.Second}
+
 func (cm *CommunityMarketplace) download(url string) (string, error) {
-	resp, err := http.Get(url)
+	resp, err := communityHTTPClient.Get(url)
 	if err != nil {
 		return "", err
 	}
@@ -310,8 +323,7 @@ func (cm *CommunityMarketplace) download(url string) (string, error) {
 	if resp.StatusCode != 200 {
 		return "", fmt.Errorf("http %d", resp.StatusCode)
 	}
-	// Limit to 100MB.
-	if resp.ContentLength > 100*1024*1024 {
+	if resp.ContentLength > maxPackageBytes {
 		return "", fmt.Errorf("package too large (>100MB)")
 	}
 	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("tars-mcp-%d", time.Now().UnixNano()))
@@ -319,9 +331,19 @@ func (cm *CommunityMarketplace) download(url string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	_, err = io.Copy(f, io.LimitReader(resp.Body, 100*1024*1024))
+	n, err := io.Copy(f, io.LimitReader(resp.Body, maxPackageBytes+1))
 	if err != nil {
+		f.Close()
+		os.Remove(tmp)
+		return "", err
+	}
+	if n > maxPackageBytes {
+		f.Close()
+		os.Remove(tmp)
+		return "", fmt.Errorf("package too large (>100MB)")
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
 		return "", err
 	}
 	return tmp, nil

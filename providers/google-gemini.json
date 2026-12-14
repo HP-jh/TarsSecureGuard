@@ -1,5 +1,6 @@
 {
   "id": "google-gemini",
+  "verified": "unverified",
   "name": "Google Gemini",
   "kind": "cloud",
   "protocol": "gemini",

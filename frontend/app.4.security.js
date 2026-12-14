@@ -243,7 +243,7 @@ async function refreshSecurityPane() {
     const d = await API.get('/api/admin/security/status');
     const box = document.getElementById('security-content');
     if (!box) return;
-    box.innerHTML = '<p class="text-sm">WAF ' + (d.waf !== false ? '开启' : '关闭') +
+    box.innerHTML = '<p class="text-sm">请求拦截 ' + (d.waf !== false ? '开启' : '关闭') +
       ' · 语义防护 ' + (d.semantic ? '开启' : '关闭（无模型时降级）') +
       ' · 拦截 ' + fmtInt(d.blocked) + ' 次 · 威胁 ' + fmtInt(d.threats) + ' 条</p>';
   } catch (e) {
@@ -270,7 +270,7 @@ function renderWAF() {
   return `
     <div class="card">
       <div class="card-header">
-        <div class="card-title"><span class="dot"></span>WAF 拦截日志</div>
+        <div class="card-title"><span class="dot"></span>拦截记录</div>
         <div class="card-actions"><button class="btn btn-success btn-sm" data-tsg-click="loadWAF">刷新</button></div>
       </div>
       <div class="log-viewer" id="waf-logs" style="min-height:400px">${skeletonTable(7, 2)}</div>
@@ -286,7 +286,7 @@ window._loadWAF = async function() {
     const el = document.getElementById('waf-logs');
     if (!el) return;
     if (Array.isArray(logs) && logs.length === 0) {
-      el.innerHTML = '<span style="color:var(--c-text-muted)">暂无 WAF 拦截记录 ✨</span>';
+      el.innerHTML = '<span style="color:var(--c-text-muted)">暂无拦截记录 ✨</span>';
       return;
     }
     el.innerHTML = (Array.isArray(logs) ? logs : [logs]).map(l =>

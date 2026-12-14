@@ -29,7 +29,7 @@ function renderSettings() {
     <div class="card">
       <div class="card-header"><div class="card-title"><span class="dot"></span>安全配置</div></div>
       <div class="flex items-center justify-between mb-4">
-        <div><div class="text-sm" style="font-weight:600">WAF 防护</div><div class="text-xs text-muted">Web 应用防火墙（始终开启）</div></div>
+        <div><div class="text-sm" style="font-weight:600">请求拦截防护</div><div class="text-xs text-muted">自动挡住危险请求（始终开启）</div></div>
         <label class="switch"><input type="checkbox" checked disabled><span class="switch-slider"></span></label>
       </div>
       <div class="flex items-center justify-between mb-4">
@@ -48,7 +48,7 @@ function renderSettings() {
       </div>
       <div class="flex items-center justify-between mb-4">
         <div>
-          <div class="text-sm" style="font-weight:600">WAF 拦截 / 请求失败 / 网关掉线</div>
+          <div class="text-sm" style="font-weight:600">危险请求拦截 / 请求失败 / 网关掉线</div>
           <div class="text-xs notify-state muted" id="notify-state">正在检测本机通知权限…</div>
         </div>
         <label class="switch"><input type="checkbox" id="notify-toggle" data-tsg-change="toggleNotify"><span class="switch-slider"></span></label>
@@ -120,7 +120,7 @@ window._toggleNotify = async function(el) {
     return;
   }
   setNotifyEnabled(true);
-  sendSystemNotice('TarsSecureGuard', '系统通知已开启：WAF 拦截、请求失败、成功率跌破和网关掉线会推到这里。', 'tsg-on');
+  sendSystemNotice('TarsSecureGuard', '系统通知已开启：危险请求拦截、请求失败、成功率跌破和网关掉线会推到这里。', 'tsg-on');
 };
 function updateNotifyUi() {
   const el = document.getElementById('notify-state');
@@ -160,8 +160,8 @@ async function notifyTick() {
   notifyBaseline = snap;
   if (!prev) return; // 第一拍只记基线，别把历史拦截一股脑推过去
   if (snap.waf > prev.waf && !notifyThrottled('waf')) {
-    sendSystemNotice('WAF 拦截了 ' + (snap.waf - prev.waf) + ' 个请求',
-      '累计拦截 ' + snap.waf + ' 次，点开 WAF 日志可看原始记录。', 'tsg-waf');
+    sendSystemNotice('拦截了 ' + (snap.waf - prev.waf) + ' 个请求',
+      '累计拦截 ' + snap.waf + ' 次，点开拦截记录可看原始请求。', 'tsg-waf');
   }
   if (snap.fail > prev.fail && !notifyThrottled('fail')) {
     sendSystemNotice('有 ' + (snap.fail - prev.fail) + ' 个请求失败',
@@ -201,12 +201,16 @@ async function initSettings() {
     if (!list.length) { box.innerHTML = '<div class="text-muted">没有注册供应商</div>'; return; }
     box.innerHTML = list.map(pr => {
       const ready = pr.ready ? '<span class="tag tag-green">可用</span>' : '<span class="tag" style="background:var(--c-bg-3);color:var(--c-text-2)">' + escHtml(pr.reason || '未就绪') + '</span>';
+      const ver = (pr.verified && pr.verified !== 'unverified')
+        ? '<span class="tag tag-green" title="最近一次自动化回归：' + escHtml(pr.verified) + '">已回归</span>'
+        : '<span class="tag" style="background:var(--c-bg-3);color:var(--c-text-2)" title="只有档案，没有自动化回归覆盖">未实测</span>';
+      const dim = pr.verified === 'unverified' ? 'opacity:.6;' : '';
       const key = pr.keySet ? '<span class="tag tag-blue">已配置</span>' : '<span class="tag" style="background:rgba(248,81,73,.12);color:#f85149">未配置</span>';
       const link = pr.applyUrl ? '<a class="text-xs" href="' + escHtml(pr.applyUrl) + '" target="_blank" rel="noreferrer" style="color:var(--c-accent)">申请密钥 ↗</a>' : '';
       return `
-        <div style="padding:var(--s-3) 0;border-top:1px solid var(--c-border)">
+        <div style="padding:var(--s-3) 0;border-top:1px solid var(--c-border);${dim}">
           <div class="flex items-center justify-between" style="gap:var(--s-3);flex-wrap:wrap">
-            <div><b>${escHtml(pr.name)}</b> <span class="text-xs text-muted">${escHtml(pr.id)} · ${escHtml(pr.kind)}</span> ${ready}</div>
+            <div><b>${escHtml(pr.name)}</b> <span class="text-xs text-muted">${escHtml(pr.id)} · ${escHtml(pr.kind)}</span> ${ready}${ver}</div>
             <div class="flex items-center gap-2">${key}${link}</div>
           </div>
           <div class="text-xs text-muted" style="margin:6px 0">${escHtml(pr.baseURL || '')} ${pr.keyEnv ? '· 环境变量 ' + escHtml(pr.keyEnv) : ''}</div>
@@ -243,21 +247,35 @@ window._saveApiKey = function() {
 
 // ===================== Page: About =====================
 function renderAbout() {
+  const desktop = !!(window.__TAURI_INTERNALS__ || window.__TAURI__);
   return `
     <div class="card" style="text-align:center;padding:var(--s-10)">
       <div class="logo-mark" style="width:64px;height:64px;font-size:28px;margin:0 auto var(--s-4)">T</div>
       <h2 style="font-size:22px;margin-bottom:var(--s-2)">TarsSecureGuard</h2>
-      <p class="text-muted mb-4">AI 时代的路由器与配置器，自带安全带</p>
+      <p class="text-muted mb-4">给 AI 加上安全护栏，装好就能用</p>
       <div class="flex gap-3 items-center" style="justify-content:center;flex-wrap:wrap">
         <span class="tag tag-blue">v${State.get('status').version || '?'}</span>
         <span class="tag tag-green">MIT License</span>
-        <span class="tag tag-purple">Go 1.23</span>
-        <span class="tag tag-cyan">Zero Dependencies</span>
+        <span class="tag tag-purple">Go 1.27</span>
+        <span class="tag tag-cyan">零第三方依赖</span>
       </div>
       <p class="text-sm text-muted mt-4" style="max-width:500px;margin:var(--s-4) auto 0">
-        本地优先的 AI 安全网关：WAF / 语义防护 / 限流 / IP 信誉 / RBAC / 审计 / PII 脱敏。
+        本机优先的 AI 安全网关：拦截危险请求、检查敏感信息、记录每一次操作。
         解压即用，安全常驻。
       </p>
+    </div>
+
+    <div class="card" style="margin-top:14px">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>桌面客户端</div>
+        <span class="tag ${desktop ? 'tag-green' : 'tag-blue'}">${desktop ? '正在使用桌面版' : '当前是网页版'}</span>
+      </div>
+      <p class="text-sm text-muted">桌面版会把代理放到系统托盘，关掉窗口也继续防护；网页版适合临时查看和配置。</p>
+      <div class="flex gap-2" style="flex-wrap:wrap;margin-top:12px">
+        <a class="btn btn-primary" href="https://github.com/HP-jh/TarsSecureGuard/releases/latest" target="_blank" rel="noopener">下载桌面客户端</a>
+        <a class="btn btn-ghost" href="https://github.com/HP-jh/TarsSecureGuard/releases/latest" target="_blank" rel="noopener">查看安装包与校验和</a>
+      </div>
+      <p class="text-xs text-muted" style="margin-top:10px">Windows 安装包、macOS 安装包和 Linux 安装包都在同一个 Release 页面。下载后请核对 SHA256。</p>
     </div>
   `;
 }
@@ -278,10 +296,10 @@ function renderConnectHub() {
       <p class="text-sm text-muted">先把模型接上，再按需挂智能体和工具；未实现的连接器不占导航，也不会伪装成可用。</p>
     </div>
     <div class="hub-grid">
-      ${hubCard('models', 'connect', '模型运行时', '本地模型、云端 Provider 与健康探测。', '已实现')}
-      ${hubCard('agents', 'chat', '智能体', '多智能体协作与角色配置。', '已实现')}
-      ${hubCard('mcp', 'connect', 'MCP 工具', '第三方 MCP 服务与工具市场。', '已实现')}
-      ${hubCard('connectors', 'network', '连接器', '飞书、Notion 等外部系统适配。', '已实现')}
+      ${hubCard('models', 'connect', '模型管理', '本机模型、云端服务与健康检查。', '已实现')}
+      ${hubCard('agents', 'chat', '自动化助手', '让多个助手分工与角色配置。', '已实现')}
+      ${hubCard('mcp', 'connect', '扩展工具', '通过 MCP 接入的第三方工具。', '已实现')}
+      ${hubCard('connectors', 'network', '外部服务', '飞书、Notion 等外部系统。', '已实现')}
       ${hubCard('search', 'network', '网页搜索', '搜索源、抓取与引用链路。', '已实现')}
       ${hubCard('kb', 'network', '知识库', '内置常识与可检索索引，可增删。', '已实现')}
     </div>`;
@@ -300,10 +318,10 @@ function renderPolicyHub() {
       <div id="perm-body"><p class="text-sm text-muted">正在读取真实计数…</p></div>
     </div>
     <div class="hub-grid">
-      ${hubCard('persona', 'policy', '职业与角色', '按职业约束模型能力、上下文与并发。', '已实现')}
-      ${hubCard('governance', 'policy', '配额与治理', '租户/用户/组三层日配额与共享状态。', '已实现')}
-      ${hubCard('meter', 'policy', 'Token 计量', '成本、用量与预算预警。', '已实现')}
-      ${hubCard('fallback', 'policy', '回退策略', 'Provider 熔断、降级与重试顺序。', '已实现')}
+      ${hubCard('persona', 'policy', '职业模板', '按职业预设模型、并发与调用策略。', '已实现')}
+      ${hubCard('governance', 'policy', '共享状态', '团队配额与共享信息。', '已实现')}
+      ${hubCard('meter', 'policy', '用量与费用', '花了多少、还剩多少预算。', '已实现')}
+      ${hubCard('fallback', 'policy', '备用模型', '主模型失败时自动换一个。', '已实现')}
     </div>`;
 }
 
@@ -394,74 +412,13 @@ async function setPermL3(v) {
 }
 window._permL3 = setPermL3;
 
-function renderNetwork() {
-  return `
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>Mesh 组网与资源调度</div>
-        <span class="tag tag-blue" id="mesh-status-tag">检测 sidecar…</span></div>
-      <p class="text-sm text-muted" id="mesh-status-text">数据面由独立 Rust <code>tsg-meshd</code> sidecar 承担；不在位时自动回退 Go 单机 DRF，主 Go 二进制保持零第三方依赖。</p>
-    </div>
-    <div class="hub-grid">
-      ${hubCard('network', 'network', '成员发现', 'QUIC 成员 ping/pong 与 Alive/Suspect/Dead 故障检测已可验证；gossip/反熵待接。', 'QUIC+SWIM 检测 · 反熵待接', true)}
-      ${hubCard('network', 'network', '能力卡', '节点/智能体身份、等级与能力声明。', '已实现 · internal/mesh', true)}
-      ${hubCard('network', 'network', '任务信封', '签名、内容哈希、截止时间与重放防护。', '已实现 · internal/mesh', true)}
-      ${hubCard('network', 'policy', 'DRF 调度', '满足等级/能力/容量后，选主导资源占比最小的节点。', 'Rust/Go 双引擎 · 单机可验证', true)}
-    </div>
-    <div class="card" style="margin-top:14px">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>跑一次放置</div>
-        <button class="btn btn-sm" id="mesh-run-btn">运行 DRF 示例</button></div>
-      <pre id="mesh-schedule-result" class="text-xs text-muted" style="white-space:pre-wrap;margin:0">点击按钮，向 /api/mesh/schedule 提交一个任务与一个节点，查看 engine 与放置结果。</pre>
-    </div>
-    <div class="card" style="margin-top:14px"><p class="text-xs text-muted">v5.4 已交付单机可验证的 DRF 调度、Rust QUIC 成员探测与 Alive/Suspect/Dead 故障检测；跨机任务下发、gossip 反熵与 mTLS 轮换仍未实现，不在 UI 里假装可用。</p></div>`;
-}
-
-async function initNetwork() {
-  const runBtn = document.getElementById('mesh-run-btn');
-  if (runBtn) runBtn.addEventListener('click', runMeshSchedule);
-  const tag = document.getElementById('mesh-status-tag');
-  const text = document.getElementById('mesh-status-text');
-  if (!tag || !text) return;
-  try {
-    const s = await API.get('/api/mesh/status');
-    if (s.available) {
-      tag.textContent = 'Rust sidecar 可用';
-      tag.className = 'tag tag-green';
-      text.innerHTML = `<code>${s.path || 'tsg-meshd'}</code> 可执行（${s.version || 'unknown'}）；调度请求将优先交给 Rust，进程边界不经过 cgo。`;
-    } else {
-      tag.textContent = 'Go 回退可用';
-      tag.className = 'tag tag-yellow';
-      text.textContent = '未检测到 tsg-meshd 可执行文件；DRF 调度回退到 Go 单机内核，响应 engine=go。';
-    }
-  } catch (e) {
-    tag.textContent = '状态不可读';
-    tag.className = 'tag tag-yellow';
-    text.textContent = '无法读取 /api/mesh/status：' + (e.message || e);
-  }
-}
-
-async function runMeshSchedule() {
-  const out = document.getElementById('mesh-schedule-result');
-  if (out) out.textContent = '运行中…';
-  const req = {
-    nowMs: 0,
-    jobs: [{ id: 'demo-job', demand: { cpu: 1, memoryMB: 64, gpu: 0 }, minLevel: 1, priority: 0, deadlineMs: 0 }],
-    offers: [{ nodeId: 'demo-node', agentId: 'demo-agent', level: 2, capacity: { cpu: 8, memoryMB: 1024, gpu: 0 }, used: { cpu: 0, memoryMB: 0, gpu: 0 } }],
-  };
-  try {
-    const res = await API.post('/api/mesh/schedule', req);
-    if (out) out.textContent = 'engine: ' + res.engine + '\n' + JSON.stringify(res, null, 2);
-  } catch (e) {
-    if (out) out.textContent = '失败：' + (e.message || e);
-  }
-}
-
 function renderSecurityHub() {
   return `
     <div class="tabs" id="sec-hub-tabs">
-      <button class="tab active" data-tsg-click="switchSecurityTab" data-tsg-arg="overview">安全中心</button>
-      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="risk">防护决策</button>
-      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="waf">WAF 日志</button>
-      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="status">安全总览</button>
+      <button class="tab active" data-tsg-click="switchSecurityTab" data-tsg-arg="overview">一键体检</button>
+      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="risk">风险判定</button>
+      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="waf">拦截记录</button>
+      <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="status">防护状态</button>
     </div>
     <div id="sec-hub-body">${renderSec360()}</div>`;
 }
@@ -609,7 +566,7 @@ function renderConnectors() { return renderConnectorsPage(); }
 function renderModules() { return renderModulesPage(); }
 function renderGovernance() { return renderGovernancePage(); }
 function renderAudit() {
-  return pageHeadCard('审计链', '锚点 / 日志 / 导出',
+  return pageHeadCard('安全记录', '操作记录 / 校验 / 导出',
     '锚点每写一条就追加一行，链断了能定位到具体序号。导出是 ndjson，一行一条，方便直接入库。') +
     '<div class="grid grid-3" id="audit-metrics" style="margin-bottom:14px">' +
     '<div class="card"><div class="skeleton" style="height:52px"></div></div>'.repeat(3) + '</div>' +

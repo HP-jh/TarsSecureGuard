@@ -38,8 +38,20 @@ fi
 echo "版本：$OLD → $NEW"
 
 # 1) 代码与构建配置（这些必须一致，否则运行时报错版本对不上）
-mapfile -t CODE_FILES < <(git grep -l --fixed-strings "$OLD" -- \
-  '*.go' '*.toml' '*.json' 'frontend/*.html' 'README.md' 2>/dev/null || true)
+# 云端交付副本常常没有 .git（git grep 会直接失败），这里保留 git 路径，另加 find 回退。
+collect_code_hits() {
+  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git grep -l --fixed-strings "$OLD" -- \
+      '*.go' '*.toml' '*.json' 'frontend/*.html' 'README.md' 2>/dev/null || true
+  else
+    while IFS= read -r -d '' f; do
+      grep -qF -- "$OLD" "$f" && printf '%s\n' "$f"
+    done < <(find . -type f \( -name '*.go' -o -name '*.toml' -o -name '*.json' \
+      -o -path './frontend/*.html' -o -name 'README.md' \) \
+      ! -path './docs/*' ! -name 'CHANGELOG.md' -print0)
+  fi
+}
+mapfile -t CODE_FILES < <(collect_code_hits)
 
 changed=0
 for f in "${CODE_FILES[@]:-}"; do
@@ -54,14 +66,30 @@ done
 echo "已改 $changed 个代码/配置文件"
 
 # 2) 文档里的旧版本只做提示，不改（历史记录不能改写）
-DOC_HITS=$(git grep -l --fixed-strings "$OLD" -- 'CHANGELOG.md' 'docs/*' 2>/dev/null || true)
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  DOC_HITS=$(git grep -l --fixed-strings "$OLD" -- 'CHANGELOG.md' 'docs/*' 2>/dev/null || true)
+else
+  DOC_HITS=""
+  while IFS= read -r -d '' f; do
+    grep -qF -- "$OLD" "$f" && DOC_HITS="${DOC_HITS}${f}"$'\n'
+  done < <(find . -type f \( -path './docs/*' -o -name 'CHANGELOG.md' \) -print0)
+fi
 if [ -n "$DOC_HITS" ]; then
   echo "提示：以下文档仍记录旧版本 $OLD（属历史，不自动改）："
   printf '  %s\n' $DOC_HITS
 fi
 
 # 3) 自检：代码侧不应再有旧版本残留
-LEFT=$(git grep -n --fixed-strings "$OLD" -- '*.go' '*.toml' '*.json' 'frontend/*.html' 2>/dev/null || true)
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  LEFT=$(git grep -n --fixed-strings "$OLD" -- '*.go' '*.toml' '*.json' 'frontend/*.html' 2>/dev/null || true)
+else
+  LEFT=""
+  while IFS= read -r -d '' f; do
+    hits=$(grep -nF -- "$OLD" "$f" || true)
+    [ -n "$hits" ] && LEFT="${LEFT}${f}:${hits}"$'\n'
+  done < <(find . -type f \( -name '*.go' -o -name '*.toml' -o -name '*.json' \
+    -o -path './frontend/*.html' \) ! -path './docs/*' -print0)
+fi
 if [ -n "$LEFT" ]; then
   echo "仍有代码文件残留 $OLD：" >&2
   printf '%s\n' "$LEFT" >&2

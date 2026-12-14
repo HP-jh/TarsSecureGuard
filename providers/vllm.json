@@ -1,5 +1,6 @@
 {
   "id": "vllm",
+  "verified": "unverified",
   "name": "vLLM",
   "kind": "local",
   "protocol": "openai-compat",

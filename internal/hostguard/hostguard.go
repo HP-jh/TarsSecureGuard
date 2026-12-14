@@ -30,6 +30,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/HP-jh/TarsSecureGuard/internal/keyfile"
+	"github.com/HP-jh/TarsSecureGuard/pkg/pqsign"
 )
 
 // SchemaVersion 变更时必须同步 verifier，避免旧报告被当成新口径。
@@ -172,8 +175,33 @@ func SignReport(r Report, priv ed25519.PrivateKey) (sigB64 string, digest string
 	return base64.StdEncoding.EncodeToString(sig), hex.EncodeToString(sum[:]), nil
 }
 
+// SignReportDual 同时生成 Ed25519 分离签名与 ML-DSA 附加签名（JSON）。
+// 两份签名覆盖同一段 CanonicalJSON 字节，避免新旧口径分叉。
+func SignReportDual(r Report, priv ed25519.PrivateKey, alg string, seed []byte) (sigB64, pqJSON, digest string, err error) {
+	b, err := CanonicalJSON(r)
+	if err != nil {
+		return "", "", "", err
+	}
+	sum := sha256.Sum256(b)
+	proof, err := pqsign.Sign(alg, seed, priv, b)
+	if err != nil {
+		return "", "", "", err
+	}
+	pb, err := pqsign.Marshal(proof)
+	if err != nil {
+		return "", "", "", err
+	}
+	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, b)), string(pb), hex.EncodeToString(sum[:]), nil
+}
+
 // VerifyReport 离线验签；只验签名与 schema，不重放采集。
 func VerifyReport(b []byte, sigB64 string, pub ed25519.PublicKey) error {
+	return VerifyReportPQ(b, sigB64, "", pub, false)
+}
+
+// VerifyReportPQ 在 Ed25519 之外校验可选的 ML-DSA 证明。
+// pqB64 为空时按 requirePQ 决定放行还是拒绝。
+func VerifyReportPQ(b []byte, sigB64, pqB64 string, pub ed25519.PublicKey, requirePQ bool) error {
 	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(sigB64))
 	if err != nil {
 		return fmt.Errorf("签名不是合法 base64: %w", err)
@@ -191,7 +219,17 @@ func VerifyReport(b []byte, sigB64 string, pub ed25519.PublicKey) error {
 	if !ed25519.Verify(pub, b, sig) {
 		return errors.New("签名不匹配（报告被改动或密钥不对）")
 	}
-	return nil
+	if pqB64 == "" {
+		if requirePQ {
+			return pqsign.ErrNoProof
+		}
+		return nil
+	}
+	proof, err := pqsign.Unmarshal([]byte(pqB64))
+	if err != nil {
+		return err
+	}
+	return pqsign.Verify(proof, pub, b)
 }
 
 // LoadPrivateKey 复用 tsg-sign 的三种格式：PEM / base64 / raw。
@@ -239,6 +277,41 @@ func LoadPublicKey(path string) (ed25519.PublicKey, error) {
 	return nil, errors.New("无法识别公钥格式")
 }
 
+// LoadPQSeed 读取 ML-DSA 种子：优先密钥容器 v2，其次 base64/raw 32 字节。
+func LoadPQSeed(path, alg string) ([]byte, error) {
+	var want keyfile.Alg
+	switch alg {
+	case pqsign.AlgMLDSA44:
+		want = keyfile.AlgMLDSA44
+	case pqsign.AlgMLDSA65:
+		want = keyfile.AlgMLDSA65
+	case pqsign.AlgMLDSA87:
+		want = keyfile.AlgMLDSA87
+	default:
+		return nil, errors.New(fmt.Sprintf("不支持的后量子算法: %q", alg))
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if c, derr := keyfile.Decode(raw); derr == nil {
+		if c.Alg != want {
+			return nil, errors.New(fmt.Sprintf("后量子私钥容器算法为 %s，期望 %s", c.Alg, want))
+		}
+		return c.Payload, nil
+	} else if !errors.Is(derr, keyfile.ErrNotContainer) {
+		return nil, fmt.Errorf("后量子私钥容器损坏: %w", derr)
+	}
+	trimmed := strings.TrimSpace(string(raw))
+	if b, berr := base64.StdEncoding.DecodeString(trimmed); berr == nil && len(b) == 32 {
+		return b, nil
+	}
+	if len(raw) == 32 {
+		return raw, nil
+	}
+	return nil, errors.New("无法识别后量子私钥格式（需容器 v2 或 32 字节种子）")
+}
+
 // WriteSigned 写 report.json 与 report.json.sig，权限 0600（报告里可能有主机信息）。
 func WriteSigned(path string, r Report, priv ed25519.PrivateKey) (string, error) {
 	b, err := CanonicalJSON(r)
@@ -263,6 +336,37 @@ func WriteSigned(path string, r Report, priv ed25519.PrivateKey) (string, error)
 		return "", err
 	}
 	return sigPath, nil
+}
+
+// WriteSignedDual 写 report.json + report.json.sig + report.json.sig.pq。
+// 两份签名覆盖同一段报告字节；旧验签器只读 .sig，会忽略 .sig.pq。
+func WriteSignedDual(path string, r Report, priv ed25519.PrivateKey, alg string, seed []byte) (sigPath, pqPath string, err error) {
+	b, err := CanonicalJSON(r)
+	if err != nil {
+		return "", "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", "", err
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		return "", "", err
+	}
+	if priv == nil {
+		return "", "", nil
+	}
+	sig, pq, _, err := SignReportDual(r, priv, alg, seed)
+	if err != nil {
+		return "", "", err
+	}
+	sigPath = path + ".sig"
+	if err := os.WriteFile(sigPath, []byte(sig+"\n"), 0o600); err != nil {
+		return "", "", err
+	}
+	pqPath = sigPath + ".pq"
+	if err := os.WriteFile(pqPath, []byte(pq+"\n"), 0o600); err != nil {
+		return "", "", err
+	}
+	return sigPath, pqPath, nil
 }
 
 // NewKey 只在初始化演示/测试时用，生产从文件加载。

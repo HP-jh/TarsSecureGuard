@@ -1,0 +1,17 @@
+# 覆盖率基线（v5.5.84 实测，v5.5.86 增补新密码包；只许升不许降）
+#
+# 格式：包路径 最低覆盖率%
+# 数值来自 scripts/check-coverage.sh 的实测输出，不是目标值：
+#   internal/defense        92.3%
+#   internal/policy         85.8%
+#   internal/core/audit     54.6%
+#   internal/keyfile        81.0%（v5.5.86 实测）
+#   pkg/pqsign              75.3%（v5.5.86 实测）
+# 阈值比实测低 2~3 个百分点，给无关重构留余量；降破阈值即说明
+# 有分支没测到，先补测试再改基线。
+
+github.com/HP-jh/TarsSecureGuard/internal/defense 90
+github.com/HP-jh/TarsSecureGuard/internal/policy 83
+github.com/HP-jh/TarsSecureGuard/internal/core/audit 52
+github.com/HP-jh/TarsSecureGuard/internal/keyfile 78
+github.com/HP-jh/TarsSecureGuard/pkg/pqsign 72

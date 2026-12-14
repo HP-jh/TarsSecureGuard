@@ -19,7 +19,8 @@ import os
 import re
 import sys
 
-ROOT = "."
+# 仓库根目录：按脚本位置解析，避免"从别的目录调用 → 扫到 0 个文件 → 0 违规 PASS"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # 构建期函数：只从 loadConfig 调用，发布由 loadConfig 出口的 defer publishCfg 统一完成。
 # 白名单不是豁免权——脚本会核对它们的调用点只在 config.go 里，见 check_whitelist_scope()。
@@ -149,6 +150,9 @@ def main():
          "applyTenantsFromLoad", "enforceDefaultKeyChannel", "wlValidateOnLoad"])
     for b in scope_bad:
         bad.append(("./scripts", 0, "whitelist-scope", b))
+    if total < 50:
+        print(f"cfg-publish 检查：只扫到 {total} 个文件（仓库根目录解析失败？），拒绝给出 PASS")
+        return 2
     print(f"cfg-publish 检查：根包 {total} 个文件，违规 {len(bad)} 处")
     for path, line, name, src in bad:
         print(f"  ERROR {path}:{line} func {name}  ({src})")

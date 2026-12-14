@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/HP-jh/TarsSecureGuard/internal/hostguard"
+	"github.com/HP-jh/TarsSecureGuard/pkg/pqsign"
 )
 
 func main() {
@@ -44,8 +45,8 @@ func main() {
 func usage() {
 	fmt.Fprintf(os.Stderr, `tsg-hostguard —— 宿主防火墙姿态证据
 
-  posture  [-out report.json] [-key id_ed25519] [-agent-uid N] [-agent-path PATH] [-envscan] [-env-uid N] [-env-redact] [-env-salt S]
-  verify   -file report.json [-sig report.json.sig] -pub id_ed25519.pub
+  posture  [-out report.json] [-key id_ed25519] [-pq-key id_mldsa65] [-pq-alg mldsa65] [-agent-uid N] [-agent-path PATH] [-envscan] [-env-uid N] [-env-redact] [-env-salt S]
+  verify   -file report.json [-sig report.json.sig] [-pq-sig report.json.sig.pq] [-require-pq] -pub id_ed25519.pub
   canary   [-target host:port] [-expect block|allow] [-timeout 3s]
   plan     [-uid N] [-allow-port 3128,8080] [-allow-dns]
   envscan  [-uid N] [-path PATH] [-out envscan.json] [-redact] [-salt S]
@@ -61,6 +62,8 @@ func cmdPosture(args []string) {
 	fs := flag.NewFlagSet("posture", flag.ExitOnError)
 	out := fs.String("out", "", "报告输出路径（留空打印到 stdout，不签名）")
 	key := fs.String("key", "", "Ed25519 私钥路径（给出则生成 .sig）")
+	pqKey := fs.String("pq-key", "", "ML-DSA 私钥路径（给出则同时生成 .sig.pq）")
+	pqAlg := fs.String("pq-alg", pqsign.AlgMLDSA65, "ML-DSA 参数集：mldsa44 / mldsa65 / mldsa87")
 	uid := fs.Int("agent-uid", -1, "agent 专用 UID（Linux），用于判断是否 root 运行")
 	path := fs.String("agent-path", "", "agent 二进制路径（记录到报告）")
 	envScan := fs.Bool("envscan", false, "同时扫 agent 进程的环境变量密钥形状，并入已签名报告（仅 Linux）")
@@ -107,15 +110,26 @@ func cmdPosture(args []string) {
 		fmt.Fprintf(os.Stdout, "%s\n", string(b))
 		return
 	}
-	var sigPath string
+	var sigPath, pqPath string
 	if *key != "" {
 		k, err := hostguard.LoadPrivateKey(*key)
 		if err != nil {
 			fatal(fmt.Errorf("加载私钥: %w", err))
 		}
-		sigPath, err = hostguard.WriteSigned(*out, r, k)
-		if err != nil {
-			fatal(fmt.Errorf("写报告: %w", err))
+		if *pqKey != "" {
+			seed, serr := hostguard.LoadPQSeed(*pqKey, *pqAlg)
+			if serr != nil {
+				fatal(fmt.Errorf("加载后量子私钥: %w", serr))
+			}
+			sigPath, pqPath, err = hostguard.WriteSignedDual(*out, r, k, *pqAlg, seed)
+			if err != nil {
+				fatal(fmt.Errorf("写报告: %w", err))
+			}
+		} else {
+			sigPath, err = hostguard.WriteSigned(*out, r, k)
+			if err != nil {
+				fatal(fmt.Errorf("写报告: %w", err))
+			}
 		}
 	} else {
 		if _, err := hostguard.WriteSigned(*out, r, nil); err != nil {
@@ -126,6 +140,9 @@ func cmdPosture(args []string) {
 	fmt.Fprintf(os.Stdout, "报告: %s\n", *out)
 	if sigPath != "" {
 		fmt.Fprintf(os.Stdout, "签名: %s\n", sigPath)
+	}
+	if pqPath != "" {
+		fmt.Fprintf(os.Stdout, "后量子签名: %s\n", pqPath)
 	}
 	fmt.Fprintf(os.Stdout, "平台: %s  防火墙: %s enabled=%v inbound=%s outbound=%s rules=%d\n",
 		r.Platform, r.Firewall.Framework, r.Firewall.Enabled,
@@ -139,6 +156,8 @@ func cmdVerify(args []string) {
 	fs := flag.NewFlagSet("verify", flag.ExitOnError)
 	file := fs.String("file", "", "报告 JSON")
 	sig := fs.String("sig", "", "签名文件（默认 <file>.sig）")
+	pqSig := fs.String("pq-sig", "", "后量子签名文件（默认 <sig>.pq，存在则自动验）")
+	requirePQ := fs.Bool("require-pq", false, "没有 .sig.pq 时判失败")
 	pubPath := fs.String("pub", "", "Ed25519 公钥（base64 或 raw 32 字节）")
 	fs.Parse(args)
 	if *file == "" || *pubPath == "" {
@@ -155,17 +174,36 @@ func cmdVerify(args []string) {
 	if err != nil {
 		fatal(err)
 	}
+	pqPath := *pqSig
+	if pqPath == "" {
+		cand := *sig + ".pq"
+		if _, serr := os.Stat(cand); serr == nil {
+			pqPath = cand
+		}
+	}
+	pqB64 := ""
+	if pqPath != "" {
+		pb, perr := os.ReadFile(pqPath)
+		if perr != nil {
+			fatal(perr)
+		}
+		pqB64 = strings.TrimSpace(string(pb))
+	}
 	pub, err := hostguard.LoadPublicKey(*pubPath)
 	if err != nil {
 		fatal(err)
 	}
-	if err := hostguard.VerifyReport(b, string(sigB), pub); err != nil {
+	if err := hostguard.VerifyReportPQ(b, string(sigB), pqB64, pub, *requirePQ); err != nil {
 		fmt.Fprintf(os.Stdout, "TAMPERED / INVALID: %v\n", err)
 		os.Exit(1)
 	}
 	var r hostguard.Report
 	_ = json.Unmarshal(b, &r)
-	fmt.Fprintf(os.Stdout, "INTACT: %s %s %s（签名与内容一致）\n", r.Schema, r.Platform, r.GeneratedAt)
+	if pqB64 != "" {
+		fmt.Fprintf(os.Stdout, "INTACT: %s %s %s（Ed25519 + ML-DSA 双签一致）\n", r.Schema, r.Platform, r.GeneratedAt)
+	} else {
+		fmt.Fprintf(os.Stdout, "INTACT: %s %s %s（签名与内容一致，未带后量子签名）\n", r.Schema, r.Platform, r.GeneratedAt)
+	}
 }
 
 func cmdCanary(args []string) {

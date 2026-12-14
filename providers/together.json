@@ -1,5 +1,6 @@
 {
   "id": "together",
+  "verified": "unverified",
   "name": "Together AI",
   "kind": "cloud",
   "protocol": "openai-compat",

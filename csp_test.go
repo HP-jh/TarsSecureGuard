@@ -277,6 +277,19 @@ func TestExtractOrigin(t *testing.T) {
 
 // TestCSPReportMemoryLimit 测试 CSP 报告内存限制
 func TestCSPReportMemoryLimit(t *testing.T) {
+	// auditFanout 会逐条同步落盘。5100 次在 Windows 上约 4 分钟（fsync 慢一个量级），
+	// 足以把默认 10 分钟的 go test 拖超时。本用例只验内存环形缓冲的 cap 语义，
+	// 审计写入本身由 audit_* 用例覆盖，这里临时关掉。
+	cfgMu.Lock()
+	prevAudit := cfg.Security.AuditLogEnabled
+	cfg.Security.AuditLogEnabled = false
+	cfgMu.Unlock()
+	t.Cleanup(func() {
+		cfgMu.Lock()
+		cfg.Security.AuditLogEnabled = prevAudit
+		cfgMu.Unlock()
+	})
+
 	cspReportMu.Lock()
 	cspReports = nil
 	cspReportMu.Unlock()

@@ -1,5 +1,6 @@
 {
   "id": "localai",
+  "verified": "unverified",
   "name": "LocalAI",
   "kind": "local",
   "protocol": "openai-compat",

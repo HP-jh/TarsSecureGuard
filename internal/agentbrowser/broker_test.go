@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -45,7 +46,8 @@ func TestBrowserIsolatedProfiles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if st.Mode().Perm() != 0o700 {
+		// Windows 没有 POSIX 权限位：MkdirAll 的 mode 被忽略，Stat 恒返回 0666/0777。
+		if runtime.GOOS != "windows" && st.Mode().Perm() != 0o700 {
 			t.Fatalf("profile 目录权限应为 0700，实得 %v", st.Mode().Perm())
 		}
 		args := strings.Join(s.Args(), " ")

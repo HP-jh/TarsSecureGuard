@@ -1,12 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "TarsSecureGuard",
-  "version": "5.5.82",
+  "version": "5.5.89",
   "identifier": "io.github.hp-jh.tarssecureguard",
   "build": {
     "frontendDist": "../frontend"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "label": "loading",

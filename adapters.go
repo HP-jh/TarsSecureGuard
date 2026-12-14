@@ -22,6 +22,7 @@ package main
 import (
 	"bytes"
 	"container/list"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -711,7 +712,7 @@ func callProviderChatFull(spec ProviderSpec, model string, msgs []Message, tenan
 	}
 
 	if spec.Protocol == "custom" {
-		content, usage, err = callCustomProvider(spec, model, msgs, key, trace)
+		content, usage, err = callCustomProvider(spec, model, msgs, key, trace, opts.reqCtx())
 		if err != nil {
 			cbRecord(spec.ID, false)
 			return "", usage, nil, err
@@ -728,7 +729,7 @@ func callProviderChatFull(spec ProviderSpec, model string, msgs []Message, tenan
 		return "", usage, nil, err
 	}
 	endpoint := providerChatEndpoint(spec, model)
-	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(opts.reqCtx(), http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		cbRecord(spec.ID, false)
 		return "", usage, nil, err
@@ -798,7 +799,7 @@ func callProviderChatFull(spec ProviderSpec, model string, msgs []Message, tenan
 //	{{.MessagesJSON}}  消息数组 [{role,content}] 的 JSON 串
 //
 // headers 值同样支持占位符展开（典型：Authorization: Bearer {{.Key}}）。
-func callCustomProvider(spec ProviderSpec, model string, msgs []Message, key, trace string) (string, Usage, error) {
+func callCustomProvider(spec ProviderSpec, model string, msgs []Message, key, trace string, ctx context.Context) (string, Usage, error) {
 	c := spec.Custom
 	method := strings.ToUpper(strings.TrimSpace(c.Method))
 	if method == "" {
@@ -833,7 +834,7 @@ func callCustomProvider(spec ProviderSpec, model string, msgs []Message, key, tr
 	}
 	base, _ := providerEffectiveURL(spec)
 	endpoint := strings.TrimSuffix(base, "/") + c.Path
-	req, err := http.NewRequest(method, endpoint, bytes.NewReader(bodyBytes))
+	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(bodyBytes))
 	if err != nil {
 		return "", Usage{}, err
 	}

@@ -1,5 +1,6 @@
 {
   "id": "cohere",
+  "verified": "unverified",
   "name": "Cohere",
   "kind": "cloud",
   "protocol": "openai-compat",

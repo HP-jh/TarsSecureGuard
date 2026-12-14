@@ -1,5 +1,6 @@
 {
   "id": "perplexity",
+  "verified": "unverified",
   "name": "Perplexity",
   "kind": "cloud",
   "protocol": "openai-compat",

@@ -32,6 +32,7 @@ func TestAuditAnchorPermDefaultIsClean(t *testing.T) {
 
 // TestAuditAnchorPermWorldWritableFailClosed：0666 可被任何人替换锚点，必须翻 intact 并报"可写"。
 func TestAuditAnchorPermWorldWritableFailClosed(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	writeAuditN(t, 3)
 	if err := os.Chmod(auditAnchorPath(), 0666); err != nil {
@@ -55,6 +56,7 @@ func TestAuditAnchorPermWorldWritableFailClosed(t *testing.T) {
 
 // TestAuditAnchorPermGroupReadFailClosed：0640 只泄露根哈希不泄露可写，措辞必须区分。
 func TestAuditAnchorPermGroupReadFailClosed(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	writeAuditN(t, 3)
 	if err := os.Chmod(auditAnchorPath(), 0640); err != nil {
@@ -75,6 +77,7 @@ func TestAuditAnchorPermGroupReadFailClosed(t *testing.T) {
 
 // TestAuditAnchorPermRestoredTrusted：改回 0600 立即回到可信，不粘住降级状态。
 func TestAuditAnchorPermRestoredTrusted(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	writeAuditN(t, 3)
 	if err := os.Chmod(auditAnchorPath(), 0644); err != nil {

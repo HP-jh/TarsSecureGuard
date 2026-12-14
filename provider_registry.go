@@ -41,6 +41,9 @@ type ProviderSpec struct {
 	Docs     string   `json:"docs"`
 	Models   []string `json:"models"`
 	Notes    string   `json:"notes"`
+	// Verified 这份档案最近一次经过自动化回归的日期；没有实测过的写 "unverified"。
+	// 只表示"测试覆盖到"，不等于"用真实密钥联网验证过"——README 必须同口径。
+	Verified string `json:"verified"`
 	// v3.3.0：
 	ApplyURL     string              `json:"applyUrl,omitempty"`     // API 申请直达链接（UI「获取 Key」入口）
 	DefaultCaps  []string            `json:"defaultCaps,omitempty"`  // 模型默认能力继承
@@ -93,6 +96,10 @@ func loadProviderRegistry() error {
 		}
 		if spec.ID == "" || spec.BaseURL == "" || spec.Protocol == "" {
 			return fmt.Errorf("provider 注册表文件 %s 缺少 id/baseURL/protocol", e.Name())
+		}
+		if spec.Verified == "" {
+			// 缺字段按"未实测"处理，不能默认成已验证。
+			spec.Verified = "unverified"
 		}
 		specs[spec.ID] = spec
 	}
@@ -275,7 +282,7 @@ func handleV32Providers(w http.ResponseWriter, r *http.Request) {
 			list = append(list, map[string]interface{}{
 				"id": s.ID, "name": s.Name, "kind": s.Kind, "baseURL": s.BaseURL,
 				"keyEnv": s.KeyEnv, "keySet": keySet, "ready": ready,
-				"reason": reason, "applyUrl": s.ApplyURL,
+				"reason": reason, "applyUrl": s.ApplyURL, "verified": s.Verified,
 			})
 			continue
 		}
@@ -297,6 +304,7 @@ func handleV32Providers(w http.ResponseWriter, r *http.Request) {
 			"modelPricing": s.ModelPricing,
 			"docs":         s.Docs,
 			"notes":        s.Notes,
+			"verified":     s.Verified,
 		})
 	}
 	if lite {

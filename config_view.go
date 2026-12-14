@@ -66,6 +66,11 @@ var configPathAllowSet = map[string]bool{
 	// v5.5.59：权限档的两项口径。这是"用户自己定 L3"的入口：
 	// l3 = deny（默认直接拒）/ confirm（每次确认后放行一次）；mode = observe / auto / off。
 	"permTier.l3": true, "permTier.mode": true,
+	// v5.5.89：多设备互联的可写项。只允许改开关与身份标签；
+	// trustedFingerprints 不走通用配置接口，只能由 /api/mesh/trust 在验签后写入。
+	"mesh.enabled": true, "mesh.autoDiscover": true,
+	"mesh.nodeId": true, "mesh.agentId": true, "mesh.level": true, "mesh.endpoint": true,
+	"mesh.requirePQ": true,
 }
 
 func isConfigPathAllowed(path string) bool {

@@ -23,10 +23,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # (子串, 说明)。只收"关闭防护 / 动卷影 / 动启动配置"这类高危串。
-# 注意刻意不收 -ExecutionPolicy Bypass 与 reg add：
-#   - 安装脚本、更新器、tier1 白名单里出现 Bypass 是正常工程写法；
-#   - 它们是否是"恶意特征"取决于同文件是否还有改安全设置的动作，
-#     单看这一个串只会制造噪声。真正要守的是下面这几条。
+# -ExecutionPolicy Bypass 不进通用表：安装脚本是给用户手动执行的，.ps1 里
+# 出现 Bypass 属于正常工程写法。但程序自己拉起 PowerShell 时没有理由绕过
+# 执行策略（tier1 只用 RemoteSigned），所以对 .go 源码单独加一条 GO_RULES。
 RULES = [
     ("Add-MpPreference", "向 Defender 添加排除项（关闭防护特征）"),
     ("Set-MpPreference", "修改 Defender 偏好（关闭防护特征）"),
@@ -35,6 +34,11 @@ RULES = [
     ("vssadmin", "卷影操作（勒索软件常见特征）"),
     ("bcdedit", "改启动配置（提权/关签名常见特征）"),
     ("netsh advfirewall set", "批量改防火墙状态"),
+]
+
+# 只扫 .go：程序内联调用 PowerShell 时出现这对 argv，就是在绕过执行策略。
+GO_RULES = [
+    ('"-ExecutionPolicy", "Bypass"', "程序内联绕过执行策略（杀软启发式特征）"),
 ]
 
 SKIP_DIRS = {
@@ -67,23 +71,38 @@ def scan():
         except OSError:
             continue
         rel = os.path.relpath(path, ROOT)
+        rules = RULES + (GO_RULES if path.endswith(".go") else [])
         for i, line in enumerate(text.splitlines(), 1):
-            for pat, why in RULES:
+            for pat, why in rules:
                 if pat in line:
                     hits.append((rel, i, pat, why, line.strip()[:120]))
     return hits
 
 
+def hits_in(text, is_go):
+    rules = RULES + (GO_RULES if is_go else [])
+    return [(p, w) for line in text.splitlines() for p, w in rules if p in line]
+
+
 def self_test():
-    """规则必须能命中样本，且不能把普通文本判成命中。"""
-    sample_bad = "exec.Command(\"powershell\", \"-Command\", \"Add-MpPreference -ExclusionPath x\")"
-    sample_good = "cmd := exec.Command(\"powershell\", \"-ExecutionPolicy\", \"Bypass\", \"-File\", ps1)"
-    hit_bad = any(p in sample_bad for p, _ in RULES)
-    hit_good = any(p in sample_good for p, _ in RULES)
-    if not hit_bad or hit_good:
-        print("SELF-TEST FAIL：规则表失效（bad=%s good=%s），门禁本身不可信" % (hit_bad, hit_good))
+    """规则必须能命中样本，且不能把普通写法判成命中。"""
+    sample_disable = "exec.Command(\"powershell\", \"-Command\", \"Add-MpPreference -ExclusionPath x\")"
+    sample_bypass_go = "cmd := exec.Command(\"powershell\", \"-ExecutionPolicy\", \"Bypass\", \"-EncodedCommand\", x)"
+    sample_remote_go = "cmd := exec.Command(\"powershell\", \"-ExecutionPolicy\", \"RemoteSigned\", \"-File\", ps1)"
+    sample_install_ps1 = "powershell -ExecutionPolicy Bypass -File install.ps1"
+    if not hits_in(sample_disable, True):
+        print("SELF-TEST FAIL：规则表失效，命中不了改 Defender 排除的调用")
         return 1
-    print("SELF-TEST PASS：能命中改 Defender 排除的调用，且不误判普通 Bypass 用法")
+    if not hits_in(sample_bypass_go, True):
+        print("SELF-TEST FAIL：GO_RULES 失效，命中不了 Go 源码里的 Bypass")
+        return 1
+    if hits_in(sample_remote_go, True):
+        print("SELF-TEST FAIL：把 RemoteSigned 误判成 Bypass")
+        return 1
+    if hits_in(sample_install_ps1, False):
+        print("SELF-TEST FAIL：安装脚本里的 Bypass 被误判（.ps1 不应套 GO_RULES）")
+        return 1
+    print("SELF-TEST PASS：能命中改 Defender 排除与 Go 内联 Bypass，且不误判 RemoteSigned / 安装脚本")
     return 0
 
 

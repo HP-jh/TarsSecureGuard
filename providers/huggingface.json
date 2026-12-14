@@ -1,5 +1,6 @@
 {
   "id": "huggingface",
+  "verified": "2026-12-13",
   "name": "Hugging Face Inference",
   "kind": "cloud",
   "protocol": "openai-compat",

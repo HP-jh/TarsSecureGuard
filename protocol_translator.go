@@ -111,7 +111,7 @@ func callAnthropicPassthrough(spec ProviderSpec, req AnthropicMessageRequest, r 
 	endpoint := base + "/messages"
 
 	body, _ := json.Marshal(req)
-	hreq, _ := http.NewRequest("POST", endpoint, bytes.NewReader(body))
+	hreq, _ := http.NewRequestWithContext(r.Context(), "POST", endpoint, bytes.NewReader(body))
 	hreq.Header.Set("Content-Type", "application/json")
 	hreq.Header.Set("anthropic-version", "2023-06-01")
 
@@ -236,7 +236,7 @@ func callGeminiPassthrough(spec ProviderSpec, model string, body []byte, r *http
 	base = strings.TrimSuffix(base, "/")
 	endpoint := base + "/v1beta/models/" + model + ":generateContent"
 
-	hreq, _ := http.NewRequest("POST", endpoint, bytes.NewReader(body))
+	hreq, _ := http.NewRequestWithContext(r.Context(), "POST", endpoint, bytes.NewReader(body))
 	hreq.Header.Set("Content-Type", "application/json")
 
 	apiKey, _ := providerAPIKey(spec)

@@ -1,5 +1,10 @@
 # TarsSecureGuard v2.1.0 跨平台兼容矩阵与构建指南
 
+> **口径警告（v5.5.86）**：本文正文仍停在 Go 1.22.5 时代，而 `go.mod` 已在 v5.5.85 升到
+> `go 1.27.0`。下面的 macOS 10.15 / Linux 2.6.32 等最低版本是旧工具链结论，**不是当前承诺**；
+> 升级后的最低系统矩阵必须按 Go 1.27 官方发布说明重评（尤其 Darwin 最低版本与 Linux 内核要求）。
+> 未重评前，只把本文当历史记录与构建命令参考，不要把矩阵数字对外引用。
+
 本版目标：**全平台兼容 + 程序精简**。本文件是各平台最低支持矩阵、构建产物矩阵、命名规范与构建命令的唯一权威出处。
 
 依据：Go 1.22 官方支持矩阵（[Go 1.22 Release Notes](https://go.dev/doc/go1.22) / [Go Wiki: Minimum Requirements](https://go.dev/wiki/MinimumRequirements) / [Go Wiki: Go on Darwin](https://go.dev/wiki/Darwin) / [Go 下载页](https://go.dev/dl/)）与 Apple 官方 macOS Catalina 支持机型列表（[Apple 支持文档](https://support.apple.com/zh-cn/118458)）。
@@ -22,7 +27,7 @@
 - Linux：非 64 位 x86（无 amd64 的老 Pentium/Atom）、32 位 ARM。
 - Windows：Windows 7 / 8 / 8.1（Go 1.21+ 起不支持），32 位 x86。
 
-**升级注意**：Go 1.23 起要求 macOS 11+（Intel 矩阵将收缩到 Big Sur）；Go 1.24 起 Linux 内核最低要求升到 3.2。本版锁定 go 1.22.5，若未来升级工具链需重新评估本矩阵。
+**升级注意**：Go 1.23 起要求 macOS 11+（Intel 矩阵将收缩到 Big Sur）；Go 1.24 起 Linux 内核最低要求升到 3.2。本文写作时锁定 go 1.22.5（旧口径），v5.5.85 起 `go.mod` 已是 1.27.0；若未来升级工具链需按新版本发布说明重新评估本矩阵。
 
 ### Windows ARM64 可行性结论（实验性）
 

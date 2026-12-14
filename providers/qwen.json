@@ -1,5 +1,6 @@
 {
   "id": "qwen",
+  "verified": "unverified",
   "name": "阿里通义千问 (DashScope)",
   "kind": "cloud",
   "protocol": "openai-compat",

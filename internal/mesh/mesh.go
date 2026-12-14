@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"sync"
 	"time"
+
+	"github.com/HP-jh/TarsSecureGuard/pkg/pqsign"
 )
 
 // Level 信任/能力等级。0 最低（只读探针），4 最高（可承接执行任务）。
@@ -53,12 +55,17 @@ type Card struct {
 	IssuedAt  time.Time `json:"issuedAt"`
 	ExpiresAt time.Time `json:"expiresAt"`
 	Sig       []byte    `json:"sig"`
+	// PQ 是可选的 ML-DSA 附加证明（v5.5.85）。旧节点不认识该字段，会原样忽略；
+	// 因为 Ed25519 canonical 不包含它，旧节点对同一张卡的 Ed25519 验签仍然成立。
+	PQ *pqsign.Proof `json:"pq,omitempty"`
 }
 
-// canonical 返回签名覆盖的字节：除 Sig 外全部字段，JSON 键序由 encoding/json 固定。
+// canonical 返回 Ed25519 签名覆盖的字节：除 Sig / PQ 外全部字段，键序由 encoding/json 固定。
+// PQ 必须排除，否则新卡在旧节点上的 canonical 字节会变，旧节点全部拒签。
 func (c *Card) canonical() ([]byte, error) {
 	cp := *c
 	cp.Sig = nil
+	cp.PQ = nil
 	return json.Marshal(&cp)
 }
 
@@ -76,8 +83,31 @@ func (c *Card) Sign(priv ed25519.PrivateKey) error {
 	return nil
 }
 
+// SignDual 在 Ed25519 签名之外再挂一份 ML-DSA 证明（覆盖同一段 canonical 字节）。
+func (c *Card) SignDual(priv ed25519.PrivateKey, alg string, seed []byte) error {
+	if err := c.Sign(priv); err != nil {
+		return err
+	}
+	b, err := c.canonical()
+	if err != nil {
+		return err
+	}
+	proof, err := pqsign.Sign(alg, seed, priv, b)
+	if err != nil {
+		return err
+	}
+	c.PQ = proof
+	return nil
+}
+
 // Verify 校验自签名、公钥长度与字段合法性（不含过期判断）。
+// card 带 PQ 时必须验过；不带 PQ 时按旧口径放行（兼容期）。
 func (c *Card) Verify() error {
+	return c.VerifyWithPolicy(false)
+}
+
+// VerifyWithPolicy 按 requirePQ 决定"没有 PQ 证明"是否放行。
+func (c *Card) VerifyWithPolicy(requirePQ bool) error {
 	if c == nil {
 		return reject("card_nil", "能力卡为空")
 	}
@@ -97,10 +127,24 @@ func (c *Card) Verify() error {
 	if err != nil {
 		return err
 	}
-	if !ed25519.Verify(ed25519.PublicKey(c.PubKey), b, c.Sig) {
+	pub := ed25519.PublicKey(c.PubKey)
+	if !ed25519.Verify(pub, b, c.Sig) {
 		return reject("card_signature", "能力卡签名不匹配")
 	}
+	if err := pqsign.VerifyWithPolicy(c.PQ, pub, b, requirePQ); err != nil {
+		return reject("card_pq", "能力卡后量子证明无效: "+err.Error())
+	}
 	return nil
+}
+
+// Fingerprint 返回公钥指纹（sha256 前 16 位十六进制）。
+// 信任按公钥而不是 NodeID 钉扎——NodeID 是配置里可改的标签，不能当安全身份。
+func (c *Card) Fingerprint() string {
+	if c == nil || len(c.PubKey) == 0 {
+		return ""
+	}
+	sum := sha256.Sum256(c.PubKey)
+	return hex.EncodeToString(sum[:8])
 }
 
 // Expired 判断是否过期。now 由调用方传入，便于测试与统一时钟。
@@ -113,20 +157,22 @@ func (c *Card) Expired(now time.Time) bool {
 
 // Envelope 任务信封。Payload 只带哈希，Hub 不解析正文。
 type Envelope struct {
-	ID          string    `json:"id"`
-	FromNode    string    `json:"fromNode"`
-	FromAgent   string    `json:"fromAgent"`
-	ToNode      string    `json:"toNode"`
-	Level       int       `json:"level"` // 承接该任务所需的最低等级
-	PayloadHash string    `json:"payloadHash"`
-	Deadline    time.Time `json:"deadline"`
-	Nonce       string    `json:"nonce"`
-	Sig         []byte    `json:"sig"`
+	ID          string        `json:"id"`
+	FromNode    string        `json:"fromNode"`
+	FromAgent   string        `json:"fromAgent"`
+	ToNode      string        `json:"toNode"`
+	Level       int           `json:"level"` // 承接该任务所需的最低等级
+	PayloadHash string        `json:"payloadHash"`
+	Deadline    time.Time     `json:"deadline"`
+	Nonce       string        `json:"nonce"`
+	Sig         []byte        `json:"sig"`
+	PQ          *pqsign.Proof `json:"pq,omitempty"`
 }
 
 func (e *Envelope) canonical() ([]byte, error) {
 	cp := *e
 	cp.Sig = nil
+	cp.PQ = nil
 	return json.Marshal(&cp)
 }
 
@@ -146,8 +192,30 @@ func SignEnvelope(priv ed25519.PrivateKey, e *Envelope) error {
 	return nil
 }
 
-// VerifyEnvelope 用发送方能力卡公钥验证签名与内容哈希。
+// SignEnvelopeDual 在 Ed25519 之外再挂 ML-DSA 证明。
+func SignEnvelopeDual(priv ed25519.PrivateKey, alg string, seed []byte, e *Envelope) error {
+	if err := SignEnvelope(priv, e); err != nil {
+		return err
+	}
+	b, err := e.canonical()
+	if err != nil {
+		return err
+	}
+	proof, err := pqsign.Sign(alg, seed, priv, b)
+	if err != nil {
+		return err
+	}
+	e.PQ = proof
+	return nil
+}
+
+// VerifyEnvelope 用发送方能力卡公钥验证签名与内容哈希（PQ 可选）。
 func VerifyEnvelope(card *Card, e *Envelope, payload []byte) error {
+	return VerifyEnvelopeWithPolicy(card, e, payload, false)
+}
+
+// VerifyEnvelopeWithPolicy 按 requirePQ 决定"信封没有 PQ 证明"是否放行。
+func VerifyEnvelopeWithPolicy(card *Card, e *Envelope, payload []byte, requirePQ bool) error {
 	if card == nil {
 		return reject("sender_unknown", "发送方能力卡未登记")
 	}
@@ -167,6 +235,9 @@ func VerifyEnvelope(card *Card, e *Envelope, payload []byte) error {
 	if !ed25519.Verify(ed25519.PublicKey(card.PubKey), b, e.Sig) {
 		return reject("env_signature", "信封签名不匹配")
 	}
+	if err := pqsign.VerifyWithPolicy(e.PQ, ed25519.PublicKey(card.PubKey), b, requirePQ); err != nil {
+		return reject("env_pq", "信封后量子证明无效: "+err.Error())
+	}
 	return nil
 }
 
@@ -177,6 +248,8 @@ type Hub struct {
 	seen    map[string]time.Time
 	Now     func() time.Time
 	MaxSkew time.Duration
+	// RequirePQ 为 true 时，能力卡与任务信封都必须带可验证的 ML-DSA 证明。
+	RequirePQ bool
 }
 
 func NewHub() *Hub {
@@ -197,7 +270,7 @@ func (h *Hub) clock() time.Time {
 
 // Register 登记/更新能力卡。同一 node+agent 的后签覆盖前签。
 func (h *Hub) Register(c *Card) error {
-	if err := c.Verify(); err != nil {
+	if err := c.VerifyWithPolicy(h.RequirePQ); err != nil {
 		return err
 	}
 	if c.Expired(h.clock()) {
@@ -255,7 +328,7 @@ func (h *Hub) Accept(e *Envelope, payload []byte) (*Card, error) {
 	if sender.Expired(now) {
 		return nil, reject("sender_expired", "发送方能力卡已过期")
 	}
-	if err := VerifyEnvelope(sender, e, payload); err != nil {
+	if err := VerifyEnvelopeWithPolicy(sender, e, payload, h.RequirePQ); err != nil {
 		return nil, err
 	}
 

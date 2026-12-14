@@ -1,5 +1,6 @@
 {
   "id": "openai",
+  "verified": "2026-12-13",
   "name": "OpenAI",
   "kind": "cloud",
   "protocol": "openai-compat",

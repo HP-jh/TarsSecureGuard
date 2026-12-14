@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # scripts/check.sh —— 提交门禁一条命令。
 #
-# 跑完八项检查：gofmt -s、go vet、零依赖、代码标准、全量测试、六目标交叉编译、
-# 事实表新鲜、规范回归；最后给工作区提示。
-# 任何一项 FAIL 立即退出非零，CI 与本地共用同一份执行体。
+# 跑完 18 项检查：gofmt -s、go vet、零依赖、代码标准、配置发布快照、
+# 配置无锁读台账、路由索引、接口文档、前端事件、杀软误报面、根包结构账本、
+# 全量测试、测试顺序无关、六目标交叉编译、事实表新鲜、规范回归、攻击回归（可选）、
+# 模块独立编译（build + 测试编译 + pkg 依赖边界）；
+# 最后给工作区提示。任何一项 FAIL 立即退出非零，CI 与本地共用同一份执行体。
 #
 # 用法：bash scripts/check.sh [--fast] [--attacks]
 #   --fast     跳过交叉编译（本地迭代用，提交前不要用）
@@ -179,8 +181,21 @@ else
   echo "  SKIP  攻击回归集（加 --attacks 启用）"
 fi
 
-# 7) 工作区干净（防止漏提交）
-if [ -n "$(git status --porcelain 2>/dev/null | grep -v 'state/tier1-cache.json')" ]; then
+# 6.6) 模块独立编译：每个 internal/pkg 包都能单独 build + 单独编译测试，
+#      且 pkg -> internal 依赖不越白名单（契约见 docs/BUILD.md）
+if bash scripts/check-modules.sh >/tmp/tsg_modules.log 2>&1; then
+  ok "$(grep -oE '[0-9]+ 个模块可独立编译' /tmp/tsg_modules.log | head -1)"
+else
+  bad "模块独立编译：见 /tmp/tsg_modules.log"
+  grep -E 'FAIL' /tmp/tsg_modules.log | head -8
+fi
+
+# 7) 工作区干净（防止漏提交）。
+#    v5.5.84：不是 git 仓库时必须 SKIP。此前 `git status` 在非仓库目录返回空，
+#    条件不成立 → 误报 "PASS 工作区干净"，等于把"没检查"说成"检查通过"。
+if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  printf '  \033[33mSKIP\033[0m  工作区检查（当前目录不是 git 仓库）\n'
+elif [ -n "$(git status --porcelain | grep -v 'state/tier1-cache.json')" ]; then
   printf '  \033[33mNOTE\033[0m  工作区有未提交改动\n'
 else
   ok "工作区干净"

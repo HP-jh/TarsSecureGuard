@@ -1,5 +1,6 @@
 {
   "id": "fireworks",
+  "verified": "unverified",
   "name": "Fireworks AI",
   "kind": "cloud",
   "protocol": "openai-compat",

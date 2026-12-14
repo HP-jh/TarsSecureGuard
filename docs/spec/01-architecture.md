@@ -57,13 +57,13 @@ src-tauri/            桌面壳
 
 ## 构建边界（必须说人话）
 
-主服务二进制 `go build .` 不依赖 crownext。  
-但 `go build ./...`、Android 目标、`cmd/tsg-v41-demo`、`cmd/tsg-assistant-*` 会编译实验线。  
+主服务二进制 `go build .` 不依赖 crownext。从 go.mod 去掉 `replace ./crownext` 之后（下一次发版起），主模块里不再有指向 crownext 的依赖：`go build ./...` 只编译生产代码，远程 `go install` 才能解析。实验线的 demo（`tsg-android`、`tsg-assistant-server`、`tsg-assistant-smoke`、`tsg-v41-demo`）已经搬进 `crownext/cmd/`，跟着独立 module 走：`cd crownext && go build ./...`。
+
 因此：
 
 - 允许写“主二进制与实验线隔离”；
-- 禁止写“整仓默认不参与构建”；
-- 新增实验代码优先放 `crownext/`，不要放根包。
+- 允许写“主模块的 `./...` 不含实验线”（v5.5.83 起成立）；
+- 新增实验代码优先放 `crownext/`，不要放根包，也不要再往主模块的 `cmd/` 放会 import 实验线的 demo。
 
 ## 文件大小
 

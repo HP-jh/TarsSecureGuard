@@ -29,6 +29,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -101,7 +102,8 @@ func identityFromRequest(r *http.Request) (Identity, bool) {
 		}
 	}
 	// 回退单管理员模式：等价 global_admin（裁定五-5 备案：单机部署无租户语义）
-	want := gatewayAPIKey()
+	// 已在读锁内，必须用 locked 变体（v5.5.84：避免读锁重入）
+	want := gatewayAPIKeyLocked(cfg.Security.APIKey)
 	// [ZT_DEFAULT_DENY] 默认密钥通道须显式 defaultKeyAllowed=true，否则默认密钥不再鉴权
 	if want != "" && want == apiKeyDefault && !(cfg.Security.DefaultKeyAllowed != nil && *cfg.Security.DefaultKeyAllowed) {
 		return Identity{}, false
@@ -142,6 +144,15 @@ func routeClass(path string) string {
 		path == "/api/admin/v32/pool/tune",
 		path == "/api/admin/kb/backup/export",
 		path == "/api/admin/v32/auto-discovery/scan",
+		path == "/api/mesh/trust",
+		path == "/api/mesh/discover/scan",
+		path == "/api/mesh/profile",
+		path == "/api/mesh/access-key",
+		path == "/api/mesh/notify/send",
+		path == "/api/mesh/inbox/read",
+		path == "/api/mesh/tasks/dispatch",
+		path == "/api/mesh/tasks/receipt",
+		path == "/api/mesh/tasks/verdict",
 		path == "/api/admin/v32/providers/probe":
 		return "admin.write"
 	// Obsidian 连接器接收任意本地路径并递归读取 .md：这是主机文件读取面，
@@ -413,6 +424,49 @@ func tenantsConfig() TenantsCfg {
 	return tenantsRT
 }
 
+// cloneTenantsCfg 深拷贝租户配置。
+//
+// tenantsConfig 返回的是结构体副本，但 Tenants / Groups / Router 里的切片仍与
+// tenantsRT 共享底层数组。只读方可以直接用返回值；任何"要改内容"的路径必须先
+// clone 再整体替换（v5.5.84：cascadeClampTenants 此前就是直接改共享切片）。
+func cloneTenantsCfg(tc TenantsCfg) TenantsCfg {
+	out := TenantsCfg{GlobalTokenCapPerDay: tc.GlobalTokenCapPerDay}
+	if tc.Tenants == nil {
+		return out
+	}
+	out.Tenants = make([]TenantCfg, len(tc.Tenants))
+	for i, t := range tc.Tenants {
+		cp := t
+		if t.Enabled != nil {
+			v := *t.Enabled
+			cp.Enabled = &v
+		}
+		if t.Router.PreferredBackends != nil {
+			cp.Router.PreferredBackends = append([]string(nil), t.Router.PreferredBackends...)
+		}
+		if t.Groups != nil {
+			cp.Groups = make([]GroupCfg, len(t.Groups))
+			for j, g := range t.Groups {
+				gc := g
+				if g.Quota != nil {
+					q := *g.Quota
+					gc.Quota = &q
+				}
+				if g.Router != nil {
+					rr := *g.Router
+					if rr.PreferredBackends != nil {
+						rr.PreferredBackends = append([]string(nil), rr.PreferredBackends...)
+					}
+					gc.Router = &rr
+				}
+				cp.Groups[j] = gc
+			}
+		}
+		out.Tenants[i] = cp
+	}
+	return out
+}
+
 // applyTenantsConfig 校验 + 原子替换（[CFG_ATOMIC_SWAP]）。
 // prevHash 为上一版本哈希（首次为空）。校验失败 → 保持上一版本生效并返回 false。
 func applyTenantsConfig(tc TenantsCfg) bool {
@@ -451,7 +505,9 @@ func shortSHA(b []byte) string {
 // 可在旧 config.json 中看到实际生效值已被 clamp 回写。
 
 func cascadeClampTenants() {
-	tc := tenantsConfig()
+	// v5.5.84：先深拷贝再改，最后整体替换。此前直接改 tenantsConfig() 返回的
+	// 共享切片，等于在锁外原地改生效配置，与每请求读（rate_limit/quota）竞争。
+	tc := cloneTenantsCfg(tenantsConfig())
 	if tc.GlobalTokenCapPerDay <= 0 || len(tc.Tenants) == 0 {
 		return
 	}
@@ -534,7 +590,9 @@ func quotaCheck(tenant, user string, groups []string) (bool, string) {
 	return true, ""
 }
 
-// quotaRecord 记录 token 消耗并持久化（异步落盘，小文件整体写）
+// quotaRecord 记录 token 消耗。内存计数同步生效，落盘由 quotaFlushLoop 合并
+// （v5.5.84：此前每个聊天请求都在请求路径上同步整文件重写，且写坏文件会让
+// 次日配额归零——既是 IO 放大，也是 fail-open）。
 func quotaRecord(tenant, user string, groups []string, tokens int64) {
 	if tokens <= 0 {
 		return
@@ -560,9 +618,29 @@ func quotaRecord(tenant, user string, groups []string, tokens int64) {
 		}
 	}
 	quotaMu.Unlock()
-	quotaPersist()
+	quotaDirty.Store(true)
+	quotaFlushOnce.Do(func() { go quotaFlushLoop() })
 }
 
+// 配额落盘：内存是权威值，磁盘是"重启后恢复"的近似值。
+// 合并写最多丢掉 1 秒的估算用量（estimateTokens 本身就是近似口径）。
+var (
+	quotaDirty     atomic.Bool
+	quotaFlushOnce sync.Once
+)
+
+func quotaFlushLoop() {
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for range t.C {
+		if quotaDirty.Swap(false) {
+			quotaPersist()
+		}
+	}
+}
+
+// quotaPersist 原子落盘：同目录临时文件 + rename，避免写一半留下坏 JSON。
+// 失败只记日志——配额是限流辅助，不允许因为磁盘问题把聊天请求拖死。
 func quotaPersist() {
 	quotaMu.Lock()
 	day := time.Now().Format("2006-01-02")
@@ -573,22 +651,44 @@ func quotaPersist() {
 		}
 	}
 	quotaMu.Unlock()
-	b, _ := json.Marshal(map[string]interface{}{"day": day, "usage": out})
-	_ = os.MkdirAll(filepath.Dir(quotaStatePath()), 0700)
-	_ = os.WriteFile(quotaStatePath(), b, 0600)
+	b, err := json.Marshal(map[string]interface{}{"day": day, "usage": out})
+	if err != nil {
+		logMsg("[QUOTA] 配额快照序列化失败: " + err.Error())
+		return
+	}
+	path := quotaStatePath()
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		logMsg("[QUOTA] 配额目录创建失败: " + err.Error())
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0600); err != nil {
+		logMsg("[QUOTA] 配额临时文件写入失败: " + err.Error())
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		logMsg("[QUOTA] 配额文件替换失败: " + err.Error())
+	}
 }
 
 // quotaLoad 启动时恢复当日配额计数
 func quotaLoad() {
 	b, err := os.ReadFile(quotaStatePath())
 	if err != nil {
+		if !os.IsNotExist(err) {
+			logMsg("[QUOTA] 配额状态读取失败（本次从 0 计）: " + err.Error())
+		}
 		return
 	}
 	var m struct {
 		Day   string           `json:"day"`
 		Usage map[string]int64 `json:"usage"`
 	}
-	if json.Unmarshal(b, &m) != nil {
+	if err := json.Unmarshal(b, &m); err != nil {
+		// 解析失败意味着上次落盘坏了（v5.5.84 起写入已改原子替换）。
+		// 这里保持"从 0 计"，但必须留痕，不能静默把配额洗白。
+		logMsg("[QUOTA] 配额状态解析失败（本次从 0 计）: " + err.Error())
 		return
 	}
 	if m.Day != time.Now().Format("2006-01-02") {

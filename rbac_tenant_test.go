@@ -477,7 +477,9 @@ func TestWLValidateIPList(t *testing.T) {
 }
 
 func TestWLValidateFileRoots(t *testing.T) {
-	if err := wlValidateFileRoots([]string{"/home/user/Documents"}); err != nil {
+	// 用临时目录当"合法绝对路径"：Linux 的 /home/... 在 Windows 上 IsAbs=false，
+	// 硬编码目录会让这个用例变成只在 Unix 成立。
+	if err := wlValidateFileRoots([]string{t.TempDir()}); err != nil {
 		t.Errorf("绝对路径应合法: %v", err)
 	}
 	for _, bad := range []string{"relative/path", "/home/*/docs", "C:\\Users\\*"} {

@@ -51,8 +51,8 @@ func TestAuditVerifyMissingKeyNotReportedAsTamper(t *testing.T) {
 	writeAuditN(t, 4)
 	day := time.Now().Format("2006-01-02")
 	key, err := os.ReadFile(auditKeyPathVar)
-	if err != nil || len(key) != 32 {
-		t.Fatalf("读密钥失败: %v len=%d", err, len(key))
+	if err != nil {
+		t.Fatalf("读密钥失败: %v", err)
 	}
 	if err := os.Remove(auditKeyPathVar); err != nil {
 		t.Fatal(err)

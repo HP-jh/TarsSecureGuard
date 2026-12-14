@@ -25,7 +25,7 @@ KEEP=0
 PORT=18889
 BASE="http://127.0.0.1:${PORT}"
 UA='Mozilla/5.0 (X11; Linux x86_64) TSG-AttackSuite/1.0'
-KEY='tars-gateway-key'          # runtime_globals.go 的默认密钥（全新安装）
+KEY='tsg-attack-suite-key-20261213-abcdef'  # 攻击集专用 40 位密钥，避免默认密钥通道干扰
 J='Content-Type: application/json'
 TMP="$(mktemp -d /tmp/tsg-attack-XXXXXX)"
 BODY="$TMP/body.txt"
@@ -72,6 +72,11 @@ if ! (cd "$ROOT" && go build -o "$TMP/tsg-audit-verify" ./cmd/tsg-audit-verify) 
 fi
 
 APP="$TMP/app"; mkdir -p "$APP"; cp "$TMP/tsg" "$APP/tsg"
+# 攻击集在一分钟内要连续切档、查审计、验链，超过 admin 默认 10 次/分；
+# 这里只抬高 admin 类额度，chat / model / 单 IP 总量仍按默认值，限速面照样被测。
+cat > "$APP/config.json" <<'JSON'
+{"security":{"apiKey":"tsg-attack-suite-key-20261213-abcdef"},"rateLimit":{"adminPerMin":120}}
+JSON
 # exec 让后台子 shell 直接被 tsg 替换，$! 才是网关 pid（否则 kill 的是包装 shell，
 # 网关会漏在端口上，下一次跑套件就 bind 失败）
 ( cd "$APP" && exec ./tsg --no-browser ) >"$TMP/gw.log" 2>&1 &

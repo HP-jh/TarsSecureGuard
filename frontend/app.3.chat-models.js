@@ -284,7 +284,7 @@ function buildHealthTips(d, audit, av) {
   if (waf > 0) {
     tips.push({
       id: 'waf', level: 'low', icon: 'block',
-      title: 'WAF 已拦截 ' + waf + ' 个请求',
+      title: '已拦截 ' + waf + ' 个危险请求',
       desc: '拦截本身是好事，但如果里面有你自己在用的客户端或命令行工具，说明规则把它误伤了。',
       todo: '需要做：核对拦截记录，确认没有误伤自己的工具',
       action: { type: 'nav', label: '看拦截记录', value: 'waf' }

@@ -43,8 +43,8 @@ and every model endpoint (local GGUF, LM Studio, Ollama, 24 cloud providers +
    v4.3.1; before that the 1,770 lines existed but were never called.
 6. **One binary, several entrances** — HTTP, OpenAI-compatible `/v1`, Anthropic
    `/v1/messages`, Gemini `/v1beta`, MCP stdio, CLI.
-7. **Measured, not claimed** — about **81k lines of Go, 453 files, 172 routes,
-   918 test functions**, and an empty `go.sum` (zero third-party dependencies).
+7. **Measured, not claimed** — about **82k lines of Go, 470 files, 172 routes,
+   974 test functions**, and an empty `go.sum` (zero third-party dependencies).
 
 ## Known limits — read before trusting it
 

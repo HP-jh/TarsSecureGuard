@@ -1,5 +1,6 @@
 {
   "id": "zhipu",
+  "verified": "unverified",
   "name": "智谱 GLM",
   "kind": "cloud",
   "protocol": "openai-compat",

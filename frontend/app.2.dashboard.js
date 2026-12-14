@@ -102,22 +102,22 @@ function updateHero(d, audit) {
 
   const anchor = (audit && audit.anchor) || {};
   const auditText = !audit ? '不可用' : (audit.intact ? '完整' : '异常');
-  const anchorText = !audit ? '—' : (audit.anchorPermIssue ? '权限异常' : (audit.anchored ? '已锚定' : '未锚定'));
+  const anchorText = !audit ? '—' : (audit.anchorPermIssue ? '有风险' : (audit.anchored ? '已存证' : '待存证'));
 
   const desc = document.getElementById('hero-desc');
   if (desc) {
     if (!audit) {
-      desc.textContent = '运行状态正常，但审计链校验没拿到结果（可能无权限或链尚未建立）。';
+      desc.textContent = '运行状态正常，但安全记录校验没拿到结果（可能无权限或链尚未建立）。';
     } else if (!audit.intact) {
-      desc.textContent = '审计链校验未通过，先看「安全与审计」里的断点与缺失日期。';
+      desc.textContent = '安全记录校验未通过，先看「安全防护」里的断点与缺失日期。';
     } else if (audit.anchorPermIssue) {
-      desc.textContent = '审计锚点可被他人改写，尾部截断与整日删除的证据有伪造风险。';
+      desc.textContent = '安全记录的存证可被他人改写，记录被截断或整日删除时无法证明。';
     } else if (score >= 85) {
       desc.textContent = '防护、审计与模型通道都在线，当前没有需要立刻处理的项。';
     } else if (score >= 70) {
       desc.textContent = '主体防护正常，有个别指标值得复查。';
     } else {
-      desc.textContent = '有需要关注的项，建议先去「安全与审计」看看。';
+      desc.textContent = '有需要关注的项，建议先去「安全防护」看看。';
     }
   }
   const chips = document.getElementById('hero-chips');
@@ -125,9 +125,9 @@ function updateHero(d, audit) {
     chips.innerHTML = [
       '<span class="hero-chip"><b>' + rate + '%</b> 成功率</span>',
       '<span class="hero-chip"><b>' + modelsTotal + '</b> 模型在线</span>',
-      '<span class="hero-chip"><b>' + (s.wafBlockCount || 0) + '</b> WAF 拦截</span>',
-      '<span class="hero-chip"><b>' + auditText + '</b> 审计链</span>',
-      '<span class="hero-chip"><b>' + anchorText + '</b> 锚点</span>',
+      '<span class="hero-chip"><b>' + (s.wafBlockCount || 0) + '</b> 危险请求拦截</span>',
+      '<span class="hero-chip"><b>' + auditText + '</b> 记录校验</span>',
+      '<span class="hero-chip"><b>' + anchorText + '</b> 存证</span>',
     ].join('');
   }
 }
@@ -292,11 +292,11 @@ function renderDashboard() {
     <section class="hero-panel" id="hero-panel" aria-label="安全体检">
       <div class="hero-left">
         <div class="hero-eyebrow"><span class="live-dot"></span>实时防护中</div>
-        <h3 class="hero-title">网关安全体检</h3>
+        <h3 class="hero-title">安全体检</h3>
         <p class="hero-desc" id="hero-desc">正在读取运行状态…</p>
         <div class="hero-actions">
           <button class="btn btn-hero" id="hero-scan-btn" data-tsg-click="runQuickScan">一键体检</button>
-          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="security_hub">查看防护详情</button>
+          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="security_hub">查看防护设置</button>
         </div>
         <div class="hero-chips" id="hero-chips"></div>
       </div>
@@ -327,7 +327,7 @@ function renderDashboard() {
         <div class="stat-sub" id="stat-ok-sub">—</div>
       </div>
       <div class="stat-card" style="--stat-c1:#d29922;--stat-c2:#f85149;--stat-tint:rgba(210,153,34,.08)">
-        <div class="stat-label">WAF 拦截</div>
+        <div class="stat-label">拦截请求</div>
         <div class="stat-value" id="stat-waf">0</div>
         <div class="stat-sub">已拦截威胁</div>
       </div>
@@ -378,9 +378,9 @@ function renderDashboard() {
           <div class="card-title"><span class="dot"></span>快捷操作</div>
         </div>
         <div class="flex gap-2" style="flex-wrap:wrap">
-          <button class="btn btn-primary" data-tsg-click="nav" data-tsg-arg="chat">💬 AI 对话</button>
-          <button class="btn btn-success" data-tsg-click="nav" data-tsg-arg="models">🤖 模型</button>
-          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="logs">📝 日志</button>
+          <button class="btn btn-primary" data-tsg-click="nav" data-tsg-arg="network">👥 我的团队</button>
+          <button class="btn btn-success" data-tsg-click="nav" data-tsg-arg="chat">💬 AI 助手</button>
+          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="waf">🛡️ 查看拦截</button>
           <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="settings">⚙️ 设置</button>
         </div>
       </div>

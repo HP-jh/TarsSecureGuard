@@ -1,5 +1,6 @@
 {
   "id": "siliconflow",
+  "verified": "unverified",
   "name": "SiliconFlow 硅基流动",
   "kind": "cloud",
   "protocol": "openai-compat",

@@ -27,6 +27,7 @@ type MCPPackage struct {
 	DownloadURL string      `json:"downloadUrl"`
 	SHA256      string      `json:"sha256"`
 	Sig         string      `json:"sig,omitempty"` // detached signature (base64)
+	PQ          string      `json:"pq,omitempty"`  // ML-DSA proof (JSON)
 	Stars       int         `json:"stars"`
 }
 

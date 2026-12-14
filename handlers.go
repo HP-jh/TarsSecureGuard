@@ -40,7 +40,7 @@ func handleFrontend(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(html))
 		return
 	}
-	// v5.5.82：拆出来的样式与脚本（/app.css、/app.N.name.js）单独出站。
+	// v5.5.83：拆出来的样式与脚本（/app.css、/app.N.name.js）单独出站。
 	if data, ctype, ok := frontendAsset(path); ok {
 		w.Header().Set("Content-Type", ctype)
 		w.Header().Set("Cache-Control", "no-store")
@@ -359,6 +359,26 @@ func validateConfigValue(path string, val interface{}) bool {
 		return s == "deny" || s == "confirm"
 	case "permTier.mode":
 		return s == "observe" || s == "auto" || s == "off"
+	// v5.5.89：组网开关与身份标签。NodeID/AgentID/Endpoint 不允许换行，
+	// 避免把发现包/能力卡当成日志注入通道；level 只接受 0-4。
+	case "mesh.enabled", "mesh.autoDiscover", "mesh.requirePQ":
+		_, ok := val.(bool)
+		return ok
+	case "mesh.nodeId", "mesh.agentId":
+		if _, ok := val.(string); !ok {
+			return false
+		}
+		v := val.(string)
+		return len(v) <= 64 && !strings.ContainsAny(v, "\r\n")
+	case "mesh.endpoint":
+		if _, ok := val.(string); !ok {
+			return false
+		}
+		v := val.(string)
+		return len(v) <= 255 && !strings.ContainsAny(v, "\r\n")
+	case "mesh.level":
+		f, ok := val.(float64)
+		return ok && f >= 0 && f <= 4 && f == float64(int(f))
 	// v3.0.1 Tier 1：开关必须是布尔；TTL 数值域 0-86400（读取时 60-3600 clamp，0=默认 300）
 	case "tier1.enabled":
 		_, ok := val.(bool)

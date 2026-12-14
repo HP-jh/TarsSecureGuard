@@ -21,7 +21,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: "1.23"
+          go-version: "1.27"
           cache: true
 
       - name: 零依赖守门
@@ -41,3 +41,82 @@ jobs:
             /tmp/tsg_test.log
           if-no-files-found: ignore
           retention-days: 7
+
+  coverage:
+    # 只守三个安全核心包：改错会直接削弱防护，覆盖率掉下基线必须红。
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: 覆盖率基线
+        run: bash scripts/check-coverage.sh
+
+  race:
+    # 竞态检测需要 cgo，产物构建仍然是 CGO_ENABLED=0，两件事分开跑。
+    # 根包仍是主战场；v5.5.86 起把新密码/签名包一起纳入，双签状态与容器缓存都在这些包里。
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: go test -race（根包 + 密码包）
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race -count=1 . ./internal/keyfile ./pkg/pqsign ./pkg/update ./pkg/mcp/community
+
+  windows:
+    # Linux 上的 vet 看不到 windows build tag 里的代码；这里至少保证
+    # Windows 目标能编、能过 vet。Windows 专属测试待真机稳定后再并入。
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: 构建（windows/amd64）
+        run: go build ./...
+
+      - name: 静态检查
+        run: go vet ./...
+
+  modules:
+    # 「重要模块可单独编译」是契约不是口号：每个 internal/pkg 包单独 build、
+    # 单独编译测试，并卡住 pkg -> internal 的依赖白名单。见 docs/BUILD.md。
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+          cache: true
+
+      - name: 模块独立编译门禁
+        env:
+          CGO_ENABLED: "0"
+        run: bash scripts/check-modules.sh
+
+      - name: 可复现构建校验（不同路径两次构建比哈希）
+        env:
+          CGO_ENABLED: "0"
+        run: bash scripts/check-repro.sh

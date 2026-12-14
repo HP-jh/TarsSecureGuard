@@ -201,8 +201,9 @@ WebSocket 事件流（状态推送、审计事件）。前端「实时」那一�
 
 ## 10. Mesh 组网 API（默认关闭）
 
-四条组网接口全部受 `mesh` 模块开关约束：模块没开时统一 404，这是默认姿态——
-网关不会因为"恰好有这个路由"就把组网面暴露出去。
+组网接口都受 `mesh` 模块开关约束：模块没开时统一 404，这是默认姿态——
+网关不会因为"恰好有这个路由"就把组网面暴露出去。`/api/mesh/discover` 是唯一例外：
+禁用时也返回 `enabled:false` 和本机身份，供页面画开启引导。
 
 ### GET /api/mesh/status
 本机 Mesh 侧车（Rust sidecar）是否可用。返回 `platform` / `available` / `path`，
@@ -231,6 +232,67 @@ v5.5.64 的真实故障就是 `endpoint` 被 IPv4 规则打成 `****:9443`，签
 ### GET /api/mesh/members
 当前成员列表，每项是一张能力卡副本，同样 `X-TSG-Mask: off`——
 这一跳不解码，下一跳就没法验签。
+
+### GET /api/mesh/discover
+附近设备与本机身份。返回 `enabled` / `moduleEnabled` / `autoDiscover` / `running` /
+`addr` / `local` / `peers`。`peers` 里每项带 `card`、`fingerprint`、`addr`、`lastSeen`、
+`trusted`、`connected`；卡片同样跳过脱敏，因为下一步可能直接交给 `/api/mesh/trust` 验签。
+只发现不等于信任：未信任的卡只出现在 `peers`，不会自动进 Hub。
+禁用时仍返回 200 和 `enabled:false`，前端据此显示“开启多设备互联”引导。
+
+### POST /api/mesh/discover/scan
+立即广播一次发现信标。发现器还在启动时返回 503 并提示 1–2 秒后重试；
+成功返回 `{"ok":true}`。
+
+### POST /api/mesh/trust
+请求体 `{"card": <能力卡>, "accessKey": "<团队访问密钥>"}`。团队设置过访问密钥时必须带对，
+错钥只返回笼统提示；其余校验为验签、过期检查、拒绝本机、按 `sha256(pubkey)[:8]` 指纹去重，
+最多 128 台；首次信任写入 `mesh.trustedFingerprints` 并落盘，然后登记进 Hub。
+失败返回 400/403 和可读原因；成功返回 `{"ok":true,"node":...,"fingerprint":...}` 并写
+`MESH_TRUST` 审计。信任钉的是公钥指纹，设备改 `nodeId` 不会让旧信任失效。
+
+### GET · POST /api/mesh/profile
+团队身份。GET 返回 `nickname` / `role`（owner 老板 / admin 管理员 / member 员工）/
+`roleLabel` / `fingerprint` / `ownerFingerprint` / `accessKeySet` / `accessKeyHint` /
+`canNotify`。POST 保存 `{"nickname":"1-32 字符","role":"owner|admin|member"}`；
+设成老板时把本机指纹写进 `mesh.ownerFingerprint`。昵称和角色会随发现信标签名广播。
+
+### POST /api/mesh/access-key
+生成团队访问密钥，body 可带 `{"rotate":true}`。明文只在生成这一次返回，配置里只存
+`sha256` 和末尾 6 位提示；已设置时若不带 `rotate` 只返回提示，不回显旧钥。
+只有老板/管理员能生成。轮换只影响下一次新设备加入，已信任设备不会被自动踢掉。
+
+### POST /api/mesh/notify/send
+团队通知发送，body `{"text":"1-2000 字符","recipients":["指纹…"]}`；`recipients` 为空表示
+所有已连接设备。仅本地角色为老板/管理员可发。消息用 mesh 私钥签名，复用发现器的
+UDP 通道（`TSG-TEAM/1`）发到对端，不对局域网再开 HTTP 端口。
+
+### GET /api/mesh/inbox
+本机团队通知收件箱，返回 `messages` / `unread` / `count`。只列出通过签名校验、
+且发送方为已信任设备的通知；本机钉了老板指纹时，只收这台老板设备的通知。
+
+### POST /api/mesh/inbox/read
+标记已读，body `{"ids":["…"]}`；空数组表示全部标记已读，返回剩余 `unread`。
+
+### GET /api/mesh/tasks
+派工单列表。返回 `tasks`（自己派出的 `direction:"out"` 与派给自己的 `direction:"in"`）、
+`counts`（assigned / running / waiting / done / rejected）和 `canDispatch`。
+每张单有 `seq`（01–99 显示编号）、`title`、`detail`、`state`、`text`（回执/验收意见）、
+`fromNickname` / `toNickname` 与设备指纹。
+
+### POST /api/mesh/tasks/dispatch
+派工，body `{"title":"1-60 字符","detail":"可选，最多 1000 字符","to":"目标指纹，空=所有已连接设备"}`。
+仅老板/管理员可发。每个目标设备各生成一张独立工单，返回 `delivered` / `failed` / `seq` / `id`。
+工单用 mesh 私钥签名，走发现器 UDP 通道（`TSG-TASK/1`）。
+
+### POST /api/mesh/tasks/receipt
+回执，body `{"id":"工单 ID","state":"running|waiting","text":"最多 500 字符"}`。
+只能由被派工的一方发，且工单必须派给本机；回执发回派工人，同步更新本机账本。
+对方离线时返回 409，提示等对方上线后再试。
+
+### POST /api/mesh/tasks/verdict
+验收，body `{"id":"工单 ID","accept":true,"note":"可选意见"}`。只能由派工人对自己派出的单发；
+`accept:true` 置为已完成，`false` 置为已退回并带回原因，对方可再次回执。
 
 ---
 

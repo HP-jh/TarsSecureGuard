@@ -1,5 +1,6 @@
 {
   "id": "deepseek",
+  "verified": "2026-12-13",
   "name": "DeepSeek",
   "kind": "cloud",
   "protocol": "openai-compat",

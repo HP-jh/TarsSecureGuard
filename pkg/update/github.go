@@ -104,9 +104,23 @@ func (c *GitHubClient) fetchRelease(url string) (*Release, error) {
 // SigAssetName 发布签名资产名（对清单文件的 base64 分离签名）。
 func SigAssetName(tag string) string { return "SHA256SUMS-" + tag + ".txt.sig" }
 
+// PQSigAssetName 后量子附加签名资产名。旧客户端不认识这个资产，会直接忽略。
+func PQSigAssetName(tag string) string { return SigAssetName(tag) + ".pq" }
+
 // FindSigAsset 找到清单签名资产；没有则返回 nil。
 func FindSigAsset(rel *Release) *Asset {
 	name := SigAssetName(rel.TagName)
+	for i := range rel.Assets {
+		if rel.Assets[i].Name == name {
+			return &rel.Assets[i]
+		}
+	}
+	return nil
+}
+
+// FindPQSigAsset 找到 ML-DSA 附加签名资产；没有则返回 nil。
+func FindPQSigAsset(rel *Release) *Asset {
+	name := PQSigAssetName(rel.TagName)
 	for i := range rel.Assets {
 		if rel.Assets[i].Name == name {
 			return &rel.Assets[i]

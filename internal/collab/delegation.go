@@ -16,20 +16,23 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/HP-jh/TarsSecureGuard/pkg/pqsign"
 )
 
 // Delegation 是网关签给某个智能体的"代为请求"票据。
 // 它描述的是"谁可以替谁，向谁，请求什么技能，最多还能转几手，到什么时候为止"。
 type Delegation struct {
-	Issuer   string    `json:"issuer"`   // 签发者，网关身份，如 gw:client-home
-	Subject  string    `json:"subject"`  // 被授权方，如 client-home:writer
-	Skill    string    `json:"skill"`    // 允许的技能；"*" 表示不限（仅根票）
-	Target   string    `json:"target"`   // 允许的目标；"*" 表示不限（仅根票）
-	MaxDepth int       `json:"maxDepth"` // 还能转几手；0 表示不得再转
-	Expires  time.Time `json:"expires"`
-	Parent   string    `json:"parent,omitempty"` // 父票摘要（hex），根票为空
-	JTI      string    `json:"jti"`              // 票据唯一号，用于吊销与防重放
-	Sig      []byte    `json:"sig"`
+	Issuer   string        `json:"issuer"`   // 签发者，网关身份，如 gw:client-home
+	Subject  string        `json:"subject"`  // 被授权方，如 client-home:writer
+	Skill    string        `json:"skill"`    // 允许的技能；"*" 表示不限（仅根票）
+	Target   string        `json:"target"`   // 允许的目标；"*" 表示不限（仅根票）
+	MaxDepth int           `json:"maxDepth"` // 还能转几手；0 表示不得再转
+	Expires  time.Time     `json:"expires"`
+	Parent   string        `json:"parent,omitempty"` // 父票摘要（hex），根票为空
+	JTI      string        `json:"jti"`              // 票据唯一号，用于吊销与防重放
+	Sig      []byte        `json:"sig"`
+	PQ       *pqsign.Proof `json:"pq,omitempty"` // 可选 ML-DSA 附加证明
 }
 
 // ErrDenied 是协作面的统一拒绝类型，Code 可供审计与前端展示，不外泄内部细节。
@@ -45,6 +48,7 @@ func deny(code, reason string) error { return &ErrDenied{Code: code, Reason: rea
 func (d *Delegation) canonical() ([]byte, error) {
 	cp := *d
 	cp.Sig = nil
+	cp.PQ = nil
 	return json.Marshal(&cp)
 }
 
@@ -71,8 +75,30 @@ func (d *Delegation) Sign(priv ed25519.PrivateKey) error {
 	return nil
 }
 
+// SignDual 在 Ed25519 之外再挂 ML-DSA 证明。
+func (d *Delegation) SignDual(priv ed25519.PrivateKey, alg string, seed []byte) error {
+	if err := d.Sign(priv); err != nil {
+		return err
+	}
+	b, err := d.canonical()
+	if err != nil {
+		return err
+	}
+	proof, err := pqsign.Sign(alg, seed, priv, b)
+	if err != nil {
+		return err
+	}
+	d.PQ = proof
+	return nil
+}
+
 // Verify 校验签名与字段合法性（不含过期与目标是否可达，那由 Bus 负责）。
 func (d *Delegation) Verify(pub ed25519.PublicKey) error {
+	return d.VerifyWithPolicy(pub, false)
+}
+
+// VerifyWithPolicy 按 requirePQ 决定"票据没有 PQ 证明"是否放行。
+func (d *Delegation) VerifyWithPolicy(pub ed25519.PublicKey, requirePQ bool) error {
 	if d == nil {
 		return deny("token_nil", "票据为空")
 	}
@@ -91,6 +117,9 @@ func (d *Delegation) Verify(pub ed25519.PublicKey) error {
 	}
 	if !ed25519.Verify(pub, b, d.Sig) {
 		return deny("token_signature", "票据签名不匹配")
+	}
+	if err := pqsign.VerifyWithPolicy(d.PQ, pub, b, requirePQ); err != nil {
+		return deny("token_pq", "票据后量子证明无效: "+err.Error())
 	}
 	return nil
 }
@@ -170,6 +199,18 @@ func NewRoot(issuer, subject, skill, target string, depth int, ttl time.Duration
 		MaxDepth: depth, Expires: now.Add(ttl), JTI: jti,
 	}
 	if err := d.Sign(priv); err != nil {
+		return nil, err
+	}
+	return d, nil
+}
+
+// NewRootDual 签一张带 ML-DSA 附加证明的根票（v5.5.85）。
+func NewRootDual(issuer, subject, skill, target string, depth int, ttl time.Duration, jti string, now time.Time, priv ed25519.PrivateKey, alg string, seed []byte) (*Delegation, error) {
+	d, err := NewRoot(issuer, subject, skill, target, depth, ttl, jti, now, priv)
+	if err != nil {
+		return nil, err
+	}
+	if err := d.SignDual(priv, alg, seed); err != nil {
 		return nil, err
 	}
 	return d, nil

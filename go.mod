@@ -1,10 +1,8 @@
 module github.com/HP-jh/TarsSecureGuard
 
-go 1.22.8
+go 1.27.0
 
-// v4.3.2：crownext 拆为独立 module（实验线，默认不参与主构建）。
-// module path 保持旧名 tarssecureguard-v41/crownext，因此 crownext 内部与
-// cmd/ 下四个 demo 的 import 全都不用改，只在这里指一次路。
-replace tarssecureguard-v41/crownext => ./crownext
-
-require tarssecureguard-v41/crownext v0.0.0-00010101000000-000000000000
+// crownext 是独立 module（自带 go.mod，实验线），主模块不再 require / replace 它。
+// 原因：远程模块 zip 不会带上本地 replace 目录，任何 `replace ... => ./crownext`
+// 都会让 `go install github.com/HP-jh/TarsSecureGuard@latest` 在别人机器上直接失败。
+// 主二进制本来就不依赖 crownext（`go list -deps .` 里 crownext 包数 = 0），删掉即可。

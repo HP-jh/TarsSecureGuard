@@ -49,14 +49,14 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.23'
+          go-version: '1.27'
       - name: Build Go binary
         env:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           CGO_ENABLED: 0
         run: |
-          go build -ldflags "-s -w -X main.version=${{ github.ref_name || inputs.tag }}" -o "tsg-${{ matrix.target }}${{ matrix.ext }}" .
+          go build -trimpath -ldflags "-s -w -X main.version=${{ github.ref_name || inputs.tag }}" -o "tsg-${{ matrix.target }}${{ matrix.ext }}" .
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -90,14 +90,14 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.23'
+          go-version: '1.27'
       - name: Build sidecar binary
         env:
           GOOS: ${{ contains(matrix.target, 'linux') && 'linux' || contains(matrix.target, 'darwin') && 'darwin' || 'windows' }}
           GOARCH: ${{ contains(matrix.target, 'arm64') && 'arm64' || 'amd64' }}
           CGO_ENABLED: 0
         run: |
-          go build -ldflags "-s -w -X main.version=${{ github.ref_name || inputs.tag }}" -o "src-tauri/binaries/tsg-${{ matrix.rust_target }}${{ contains(matrix.target, 'windows') && '.exe' || '' }}" .
+          go build -trimpath -ldflags "-s -w -X main.version=${{ github.ref_name || inputs.tag }}" -o "src-tauri/binaries/tsg-${{ matrix.rust_target }}${{ contains(matrix.target, 'windows') && '.exe' || '' }}" .
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-latest'
         run: |
@@ -115,7 +115,7 @@ jobs:
           projectPath: ./src-tauri
           args: --target ${{ matrix.rust_target }}
           includeDebug: false
-          includeRelease: true
+          includeRelease: false
       - name: Collect Tauri artifacts
         shell: bash
         run: |
@@ -146,14 +146,14 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.23'
+          go-version: '1.27'
       - name: Build Android binary
         env:
           GOOS: android
           GOARCH: arm64
           CGO_ENABLED: 0
         run: |
-          go build -ldflags "-s -w -X main.version=${{ github.ref_name || inputs.tag }}" -o tsg-android-arm64 .
+          go build -trimpath -ldflags "-s -w -X main.version=${{ github.ref_name || inputs.tag }}" -o tsg-android-arm64 .
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
@@ -187,11 +187,17 @@ jobs:
           for f in artifacts/go-binary-*/tsg-*; do
             [ -f "$f" ] || continue
             target=$(basename "$f" | sed 's/tsg-//')
-            cp "$f" "release-assets/tsg-${TAG}-${target}"
+            name="tsg-${TAG}-${target}"
+            # ARM64 与 Android 只到"能编能启"，资产名必须自曝实验属性，
+            # 不能和 x64 的正经支持混在一起。
+            case "$target" in
+              *arm64*|android*) name="${name}-experimental" ;;
+            esac
+            cp "$f" "release-assets/${name}"
           done
           # Android
           if [ -f artifacts/go-binary-android-arm64/tsg-android-arm64 ]; then
-            cp artifacts/go-binary-android-arm64/tsg-android-arm64 "release-assets/tsg-${TAG}-android-arm64"
+            cp artifacts/go-binary-android-arm64/tsg-android-arm64 "release-assets/tsg-${TAG}-android-arm64-experimental"
           fi
           # Tauri 安装器
           for d in artifacts/tauri-*; do
@@ -201,6 +207,9 @@ jobs:
               [ -f "$f" ] || continue
               ext="${f##*.}"
               name=$(basename "$f")
+              if [ "$platform" = "windows-arm64" ]; then
+                name="experimental-${name}"
+              fi
               cp "$f" "release-assets/${name}"
             done
           done
@@ -211,23 +220,38 @@ jobs:
           cd ..
           ls -la release-assets/
       - name: Sign SHA256SUMS (Ed25519)
+        id: sign
         env:
           TSG_SIGN_KEY_B64: ${{ secrets.TSG_SIGN_KEY_B64 }}
+          TSG_SIGN_PQ_KEY_B64: ${{ secrets.TSG_SIGN_PQ_KEY_B64 }}
+          TSG_SIGN_PQ_ALG: ${{ vars.TSG_SIGN_PQ_ALG || 'mldsa65' }}
         run: |
           set -e
           RAW_TAG="${{ github.ref_name || inputs.tag }}"
           case "$RAW_TAG" in v*) TAG="$RAW_TAG" ;; *) TAG="v$RAW_TAG" ;; esac
           if [ -z "$TSG_SIGN_KEY_B64" ]; then
-            echo "::warning::未配置 TSG_SIGN_KEY_B64，本次发布不产出 .sig（客户端将按 update.requireSignature 策略处理）"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 TSG_SIGN_KEY_B64，本次发布强制为 draft，人工确认后才能公开"
             exit 0
           fi
           go build -o /tmp/tsg-sign ./cmd/tsg-sign
           printf '%s' "$TSG_SIGN_KEY_B64" | base64 -d > /tmp/tsg-sign.key
           chmod 600 /tmp/tsg-sign.key
-          /tmp/tsg-sign sign -key /tmp/tsg-sign.key -file "release-assets/SHA256SUMS-${TAG}.txt"
-          /tmp/tsg-sign sign -key /tmp/tsg-sign.key -file release-assets/SHA256SUMS.txt
-          rm -f /tmp/tsg-sign.key
-          ls -la release-assets/*.sig
+          PQ_ARGS=""
+          if [ -n "$TSG_SIGN_PQ_KEY_B64" ]; then
+            printf '%s' "$TSG_SIGN_PQ_KEY_B64" | base64 -d > /tmp/tsg-sign-pq.key
+            chmod 600 /tmp/tsg-sign-pq.key
+            PQ_ARGS="-pq-key /tmp/tsg-sign-pq.key -pq-alg ${TSG_SIGN_PQ_ALG}"
+            echo "pq_signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pq_signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置 TSG_SIGN_PQ_KEY_B64，本次只发 Ed25519 签名（后量子客户端会按策略拒收）"
+          fi
+          /tmp/tsg-sign sign -key /tmp/tsg-sign.key $PQ_ARGS -file "release-assets/SHA256SUMS-${TAG}.txt"
+          /tmp/tsg-sign sign -key /tmp/tsg-sign.key $PQ_ARGS -file release-assets/SHA256SUMS.txt
+          rm -f /tmp/tsg-sign.key /tmp/tsg-sign-pq.key
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+          ls -la release-assets/*.sig release-assets/*.sig.pq 2>/dev/null || true
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -235,7 +259,14 @@ jobs:
           name: ${{ github.ref_name || inputs.tag }}
           files: release-assets/*
           generate_release_notes: true
-          draft: false
+          body: |
+            ## 构建成熟度
+
+            - **正经支持**：Linux x64 / macOS x64 / macOS arm64 / Windows x64（Go 二进制与 Tauri 安装器）。
+            - **实验构建（能编译、能启动，未做完整回归）**：所有名字带 `-experimental` 或 `experimental-` 前缀的资产，包括全部 ARM64 与 Android 构建。实验构建不建议用于生产。
+
+            体积以本页资产为准；校验和见 `SHA256SUMS*.txt`。
+          draft: ${{ steps.sign.outputs.signed != 'true' }}
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

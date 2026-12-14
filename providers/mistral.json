@@ -1,5 +1,6 @@
 {
   "id": "mistral",
+  "verified": "unverified",
   "name": "Mistral AI",
   "kind": "cloud",
   "protocol": "openai-compat",

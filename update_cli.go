@@ -22,7 +22,9 @@ func applyUpdateSigPolicy(u *update.Updater) {
 	cfgMu.RLock()
 	u.Sig = update.SigPolicy{
 		TrustedKeys:      append([]string(nil), cfg.Update.TrustedKeys...),
+		TrustedPQKeys:    append([]string(nil), cfg.Update.TrustedPQKeys...),
 		RequireSignature: cfg.Update.RequireSignature,
+		RequirePQ:        cfg.Update.RequirePQ,
 	}
 	cfgMu.RUnlock()
 	if u.Sig.RequireSignature && len(u.Sig.TrustedKeys) == 0 {
@@ -90,7 +92,7 @@ func runUpdate(args []string) {
 			fmt.Fprintf(os.Stderr, "Restart failed: %v\n", err)
 			os.Exit(1)
 		}
-		time.Sleep(2 * time.Second)
+		return
 	case "rollback":
 		if err := u.Rollback(); err != nil {
 			fmt.Fprintf(os.Stderr, "Rollback failed: %v\n", err)
@@ -225,7 +227,7 @@ func handleUpdateApply(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]string{"message": "update applied, restarting..."})
 	go func() {
 		time.Sleep(1 * time.Second)
-		_ = update.Restart()
+		_ = update.RestartAndExit()
 	}()
 }
 

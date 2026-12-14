@@ -46,6 +46,7 @@ func TestAuditKeyPermDefaultIsClean(t *testing.T) {
 
 // TestAuditKeyPermWorldReadableFailClosed：0644 必须判不可信，并点明应为 0600。
 func TestAuditKeyPermWorldReadableFailClosed(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	writeAuditN(t, 3)
 	if err := os.Chmod(auditKeyPathVar, 0644); err != nil {
@@ -69,6 +70,7 @@ func TestAuditKeyPermWorldReadableFailClosed(t *testing.T) {
 
 // TestAuditKeyPermGroupReadableFailClosed：0640（组可读）同样不可信。
 func TestAuditKeyPermGroupReadableFailClosed(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	writeAuditN(t, 3)
 	if err := os.Chmod(auditKeyPathVar, 0640); err != nil {
@@ -85,6 +87,7 @@ func TestAuditKeyPermGroupReadableFailClosed(t *testing.T) {
 
 // TestAuditKeyPermRestoredTrusted：改回 0600 立刻恢复可信，判据只看当前权限。
 func TestAuditKeyPermRestoredTrusted(t *testing.T) {
+	skipIfNoPOSIXPerm(t)
 	auditSandbox(t)
 	writeAuditN(t, 3)
 	if err := os.Chmod(auditKeyPathVar, 0666); err != nil {

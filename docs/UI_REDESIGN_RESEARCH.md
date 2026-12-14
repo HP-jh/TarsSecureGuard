@@ -146,3 +146,20 @@ Apple 把这次更新定义为"跨 iOS / iPadOS / macOS / watchOS / tvOS 的统�
 - 华为《超级终端控制中心》（环形拓扑、拖拽组合、能力画像）：https://developer.huawei.com/consumer/cn/blog/topic/03203189714886389
 - Chrome Platform Status：`corner-shape` 自 139 起发布，Safari/Firefox 仅预览：https://chromestatus.com/feature/5357329815699456
 - MDN `corner-shape` 兼容性：https://developer.mozilla.org/fr/docs/Web/CSS/Reference/Values/corner-shape-value
+
+---
+
+## 六、v5.5.87 实际落地（用“人话”先跑通，再谈材质）
+
+本文件上文是方案，不等于已实现。v5.5.87 先解决“看不懂、找不到、组网不可用”三件事，不追 Liquid Glass：
+
+| 项 | 落地内容 | 证据 |
+|---|---|---|
+| 侧栏收敛 | 28 个页面 → 常用 8 项（首页 / 我的设备 / 安全防护 / AI 助手 / 模型与连接 / 知识与工具 / 安全记录 / 设置），其余进“全部功能”（复用 Ctrl K 命令面板） | `frontend/app.1.core.js` 的 `NAV_SECTIONS`、`PAGE_META` |
+| 页面命名 | “防护体系 / 运维出口 / 治理面板 / 审计链 / 职业系统 / WAF 日志 / Token 计量”等改成“防护设置 / 接口能力 / 共享状态 / 安全记录 / 角色模板 / 拦截记录 / 用量与费用” | `PAGE_META`、`app.6.chrome.js` 的 `NAV_LABELS` |
+| 我的设备 | 新增独立页面 `app.9.network.js`：本机状态、附近设备、已连接、一键开启、搜索、首次“信任并连接”；原始 DRF/QUIC/sidecar 说明收进“高级信息（排查用）”折叠区 | `GET /api/mesh/discover`、`POST /api/mesh/trust`、`POST /api/mesh/discover/scan` |
+| 自动发现 | UDP 18891 广播签名能力卡，10 秒一次、35 秒过期；只进“附近设备”，不自动授予任务执行权；用户信任后按公钥指纹钉扎 | `internal/mesh/discovery.go`、`mesh_discovery.go` |
+| 桌面客户端 | 关于页新增“下载桌面客户端”入口；Tauri 版本与运行时同步到 5.5.87；发布链 `tauri-action` 改成只构建、不抢建 Release，由最终 `release` job 统一发布 | `src-tauri/Cargo.toml`、`tauri.conf.json`、`.github/workflows/release.yml`、`renderAbout()` |
+| 设备页轮询 | 只在“我的设备”页 5 秒轮询，离开页面立即清定时器，避免后台空转和 429 | `renderPage()` 清理 `__tsgMeshTimer` |
+
+仍未做：底部 tab bar、手势速度继承、共享元素转场、拓扑 SVG、二维码配对。它们留在方案里，不冒充已完成。

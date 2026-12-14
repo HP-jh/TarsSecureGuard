@@ -1,5 +1,6 @@
 {
   "id": "kimi",
+  "verified": "unverified",
   "name": "月之暗面 Kimi (Moonshot)",
   "kind": "cloud",
   "protocol": "openai-compat",

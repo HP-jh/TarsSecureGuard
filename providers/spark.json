@@ -1,5 +1,6 @@
 {
   "id": "spark",
+  "verified": "unverified",
   "name": "讯飞星火",
   "kind": "cloud",
   "protocol": "openai-compat",

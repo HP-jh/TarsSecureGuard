@@ -18,14 +18,20 @@ import (
 	"fmt"
 	"io"
 	"os"
+
+	"github.com/HP-jh/TarsSecureGuard/pkg/pqsign"
 )
 
 // Verifier 包校验器。零值可用，但零值下未签名包会被拒收（fail-closed）。
 type Verifier struct {
 	// TrustedKeys 允许签名的 Ed25519 公钥（base64 标准编码，可多把）。
 	TrustedKeys []string
+	// TrustedPQKeys 允许的 ML-DSA 公钥（base64 标准编码，可多把轮换）。
+	TrustedPQKeys []string
 	// AllowUnsigned 显式放行未签名包（默认 false）。
 	AllowUnsigned bool
+	// RequirePQ true = 必须带可验证的 ML-DSA 证明（旧单签包拒收）。
+	RequirePQ bool
 }
 
 // NewVerifier 保持旧签名不变（无信任锚 → 未签名拒收、签名无法验证即报错）。
@@ -34,6 +40,11 @@ func NewVerifier() *Verifier { return &Verifier{} }
 // NewVerifierWithKeys 带信任锚构造。
 func NewVerifierWithKeys(keys []string, allowUnsigned bool) *Verifier {
 	return &Verifier{TrustedKeys: keys, AllowUnsigned: allowUnsigned}
+}
+
+// NewVerifierWithPQ 同时带 Ed25519 与 ML-DSA 信任锚。
+func NewVerifierWithPQ(keys, pqKeys []string, allowUnsigned, requirePQ bool) *Verifier {
+	return &Verifier{TrustedKeys: keys, TrustedPQKeys: pqKeys, AllowUnsigned: allowUnsigned, RequirePQ: requirePQ}
 }
 
 // VerifySHA256 checks file against expected hex digest. 期望值缺失视为失败。
@@ -71,9 +82,18 @@ func equalFoldHex(a, b string) bool {
 	return true
 }
 
-// VerifySig 校验分离签名。空签名默认拒收；有签名但无信任锚同样拒收。
+// VerifySig 校验分离签名（旧口径，不含后量子证明）。
 func (v *Verifier) VerifySig(filePath, sigB64 string) error {
+	return v.VerifySigDual(filePath, sigB64, "")
+}
+
+// VerifySigDual 校验 Ed25519 分离签名与可选的 ML-DSA 证明。
+// pqJSON 为空时按 RequirePQ 决定放行或拒收；证明里的 Ed 绑定必须命中同一把信任锚。
+func (v *Verifier) VerifySigDual(filePath, sigB64, pqJSON string) error {
 	if sigB64 == "" {
+		if v.RequirePQ {
+			return errors.New("包缺少后量子签名，已拒收（community.requirePQ=true）")
+		}
 		if v.AllowUnsigned {
 			return nil // 配置显式放行（调用方须自行落审计）
 		}
@@ -87,12 +107,13 @@ func (v *Verifier) VerifySig(filePath, sigB64 string) error {
 		return fmt.Errorf("签名编码非法（需 base64 标准编码）: %w", err)
 	}
 	if len(sig) != ed25519.SignatureSize {
-		return fmt.Errorf("签名长度 %d，Ed25519 应为 %d", len(sig), ed25519.SignatureSize)
+		return errors.New(fmt.Sprintf("签名长度 %d，Ed25519 应为 %d", len(sig), ed25519.SignatureSize))
 	}
 	data, err := os.ReadFile(filePath)
 	if err != nil {
 		return err
 	}
+	var matched ed25519.PublicKey
 	lastErr := errors.New("签名与任何信任锚都不匹配")
 	for _, k := range v.TrustedKeys {
 		pub, derr := decodePublicKey(k)
@@ -101,10 +122,44 @@ func (v *Verifier) VerifySig(filePath, sigB64 string) error {
 			continue
 		}
 		if ed25519.Verify(pub, data, sig) {
-			return nil
+			matched = pub
+			break
 		}
 	}
-	return lastErr
+	if matched == nil {
+		return lastErr
+	}
+	if pqJSON == "" {
+		if v.RequirePQ {
+			return errors.New("包缺少 ML-DSA 证明，已拒收（community.requirePQ=true）")
+		}
+		return nil
+	}
+	if len(v.TrustedPQKeys) == 0 {
+		return errors.New("包带后量子证明但未配置信任锚 community.trustedPQKeys，拒收")
+	}
+	proof, err := pqsign.Unmarshal([]byte(pqJSON))
+	if err != nil {
+		return err
+	}
+	if !pqKeyAllowed(proof.Pub, v.TrustedPQKeys) {
+		return errors.New("后量子公钥不在 community.trustedPQKeys 白名单内，拒收")
+	}
+	return pqsign.Verify(proof, matched, data)
+}
+
+// pqKeyAllowed 比对 base64 或 raw 形式的 ML-DSA 公钥。
+func pqKeyAllowed(pub []byte, allowed []string) bool {
+	pubB64 := base64.StdEncoding.EncodeToString(pub)
+	for _, k := range allowed {
+		if k == pubB64 {
+			return true
+		}
+		if b, err := base64.StdEncoding.DecodeString(k); err == nil && string(b) == string(pub) {
+			return true
+		}
+	}
+	return false
 }
 
 // decodePublicKey 接受 base64（标准或 RawStd）编码的 32 字节 Ed25519 公钥。
@@ -132,6 +187,23 @@ func SignFile(filePath string, priv ed25519.PrivateKey) (string, error) {
 	}
 	sig := ed25519.Sign(priv, data)
 	return base64.StdEncoding.EncodeToString(sig), nil
+}
+
+// SignFileDual 同时生成 Ed25519 分离签名与 ML-DSA JSON 证明。
+func SignFileDual(filePath string, priv ed25519.PrivateKey, alg string, seed []byte) (edSig, pqJSON string, err error) {
+	data, err := os.ReadFile(filePath)
+	if err != nil {
+		return "", "", err
+	}
+	proof, err := pqsign.Sign(alg, seed, priv, data)
+	if err != nil {
+		return "", "", err
+	}
+	pb, err := pqsign.Marshal(proof)
+	if err != nil {
+		return "", "", err
+	}
+	return base64.StdEncoding.EncodeToString(ed25519.Sign(priv, data)), string(pb), nil
 }
 
 // ComputeSHA256 returns the hex SHA256 of a file.

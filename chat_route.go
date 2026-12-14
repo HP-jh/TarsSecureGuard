@@ -173,7 +173,7 @@ func (ollamaBackend) Chat(target string, msgs []Message, opts ChatOpts, trace st
 	if !moduleEnabledByID("localModels") {
 		return res, errLocalModelsOff()
 	}
-	return callOllamaChatEx(target, msgs, trace)
+	return callOllamaChatEx(target, msgs, trace, opts.reqCtx())
 }
 
 // cloudBackend 云端：provider 注册表命中优先，未命中回落 legacy cloud 配置

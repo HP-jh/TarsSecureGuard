@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -63,6 +64,7 @@ type CheckResult struct {
 	DownloadURL string `json:"downloadURL"`
 	SumsURL     string `json:"sumsURL"`
 	SigURL      string `json:"sigURL"`
+	PQSigURL    string `json:"pqSigURL"`
 	AssetName   string `json:"assetName"`
 	ReleaseURL  string `json:"releaseURL"`
 	Channel     string `json:"channel"`
@@ -98,6 +100,9 @@ func (u *Updater) Check() CheckResult {
 	}
 	if sig := FindSigAsset(rel); sig != nil {
 		res.SigURL = sig.BrowserDownloadURL
+	}
+	if pq := FindPQSigAsset(rel); pq != nil {
+		res.PQSigURL = pq.BrowserDownloadURL
 	}
 	if latest.GreaterThan(cur) {
 		res.HasUpdate = true
@@ -261,6 +266,13 @@ func (u *Updater) FallbackStableVersion() string {
 	return t.TarsSecureGuard
 }
 
+// maxDownloadBytes 单个更新资产上限。发布物最大的是桌面安装包，512MB 足够；
+// 不设上限时，坏镜像/恶意服务端可以让更新器把磁盘写满，且 sha256 校验发生在写完之后。
+const maxDownloadBytes = 512 << 20
+
+// errAssetTooLarge 供调用方 errors.Is 判断"是体积问题，不是网络/校验问题"。
+var errAssetTooLarge = errors.New("更新资产超过体积上限")
+
 func (u *Updater) downloadFile(url, dst string) error {
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -274,16 +286,34 @@ func (u *Updater) downloadFile(url, dst string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("http %d", resp.StatusCode)
 	}
+	if resp.ContentLength > maxDownloadBytes {
+		return fmt.Errorf("%w：%d 字节，上限 %d", errAssetTooLarge, resp.ContentLength, maxDownloadBytes)
+	}
 	f, err := os.Create(dst)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	_, err = io.Copy(f, resp.Body)
+	n, err := io.Copy(f, io.LimitReader(resp.Body, maxDownloadBytes+1))
 	if err != nil {
+		f.Close()
+		os.Remove(dst)
 		return err
 	}
-	return f.Sync()
+	if n > maxDownloadBytes {
+		f.Close()
+		os.Remove(dst)
+		return fmt.Errorf("%w：超过 %d 字节", errAssetTooLarge, maxDownloadBytes)
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		os.Remove(dst)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(dst)
+		return err
+	}
+	return nil
 }
 
 // verifySHA256Named 按"发布侧资产名"查摘要。
@@ -345,7 +375,7 @@ func (u *Updater) verifySHA256Named(binPath, sumsURL, tag, assetName string) err
 // verifySumsSignature 下载签名字符串并校验清单。返回 nil 表示可信（含"策略允许的未签名"）。
 func (u *Updater) verifySumsSignature(check CheckResult) error {
 	if check.SigURL == "" {
-		if u.Sig.RequireSignature {
+		if u.Sig.RequireSignature || u.Sig.RequirePQ {
 			u.logUpdate(check.Latest, "signature-missing", "要求签名但 release 无 .sig 资产")
 			return fmt.Errorf("要求签名但 release 没有 %s 资产", SigAssetName(check.Latest))
 		}
@@ -362,13 +392,32 @@ func (u *Updater) verifySumsSignature(check CheckResult) error {
 		return err
 	}
 	sigB64 := strings.TrimSpace(string(sigB64b))
+
+	// 后量子附加签名是可选资产：旧客户端不认识它，新客户端按策略决定是否必须。
+	pqB64 := ""
+	if check.PQSigURL != "" {
+		tmpPQ := filepath.Join(u.ConfigDir, "sums.sig.pq.tmp")
+		if err := u.downloadFile(check.PQSigURL, tmpPQ); err != nil {
+			return err
+		}
+		defer os.Remove(tmpPQ)
+		pqb, rerr := os.ReadFile(tmpPQ)
+		if rerr != nil {
+			return rerr
+		}
+		pqB64 = strings.TrimSpace(string(pqb))
+	} else if u.Sig.RequirePQ {
+		u.logUpdate(check.Latest, "signature-pq-missing", "要求后量子签名但 release 无 .sig.pq 资产")
+		return fmt.Errorf("要求后量子签名但 release 没有 %s 资产", PQSigAssetName(check.Latest))
+	}
+
 	// 清单文件也要落一份用于验签（verifySHA256 内部已下载后删掉了，这里重下一次）
 	tmpSums := filepath.Join(u.ConfigDir, "sums.verify.tmp")
 	if err := u.downloadFile(check.SumsURL, tmpSums); err != nil {
 		return err
 	}
 	defer os.Remove(tmpSums)
-	verified, err := VerifyDetachedSums(tmpSums, sigB64, u.Sig)
+	verified, err := VerifyDetachedSumsDual(tmpSums, sigB64, pqB64, u.Sig)
 	if err != nil {
 		u.logUpdate(check.Latest, "signature-fail", err.Error())
 		return err
@@ -377,7 +426,11 @@ func (u *Updater) verifySumsSignature(check CheckResult) error {
 		u.logUpdate(check.Latest, "signature-missing", "未配置信任锚或未签名（策略允许）")
 		return nil
 	}
-	u.logUpdate(check.Latest, "signature-ok", "清单签名校验通过")
+	if pqB64 != "" {
+		u.logUpdate(check.Latest, "signature-pq-ok", "清单 Ed25519 + ML-DSA 双签校验通过")
+	} else {
+		u.logUpdate(check.Latest, "signature-ok", "清单签名校验通过（未带后量子附加签名）")
+	}
 	return nil
 }
 

@@ -82,6 +82,24 @@
 | `cache.enabled` | bool | true | 响应缓存开关 |
 | `cache.ttlSeconds` | int | 300 | 缓存 TTL |
 
+## 安全签名与组网配置（v5.5.84 起）
+
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `update.trustedKeys` | []string | 空 | base64 Ed25519 公钥，可多把轮换；空表示不验发布签名 |
+| `update.trustedPQKeys` | []string | 空 | base64 ML-DSA 公钥；非空即钉住，发布物没有 `.sig.pq` 直接拒装 |
+| `update.requireSignature` | bool | false | true = 发布清单必须有 Ed25519 签名 |
+| `update.requirePQ` | bool | false | true = 必须有可验证的 ML-DSA 附加签名 |
+| `mesh.requirePQ` | bool | false | true = mesh 能力卡/信封必须带 PQ 证明；也驱动 collab 票据严格模式 |
+| `community.trustedKeys` | []string | 空 | 社区 MCP 包的 Ed25519 信任锚 |
+| `community.trustedPQKeys` | []string | 空 | 社区 MCP 包的 ML-DSA 信任锚 |
+| `community.allowUnsigned` | bool | false | 显式放行未签名包；默认拒收 |
+| `community.requirePQ` | bool | false | true = 社区包必须有可验证的 ML-DSA 证明 |
+
+`mesh` 其余字段（`enabled` / `nodeId` / `agentId` / `level` / `endpoint` / `peers`）见
+`docs/MESH_DESIGN.md`；`community` 的完整信任链见 `docs/RELEASE_SIGNING.md`。所有密钥
+落盘均为 v2 容器（`TSGKEY` 头 + 算法 + keyid + 载荷 + 校验和），不是裸字节。
+
 ## 热重载
 
 修改 `config.json` 后 3 秒内自动重载，无需重启。

@@ -14,7 +14,7 @@
 
 | 组件 | 作用 |
 |---|---|
-| `internal/hostguard` | 姿态采集（默认策略/规则量/监听面/发现项）、Ed25519 分离签名、canary 主动探测 |
+| `internal/hostguard` | 姿态采集（默认策略/规则量/监听面/发现项）、Ed25519 + ML-DSA 双签、canary 主动探测 |
 | `cmd/tsg-hostguard` | `posture` / `verify` / `canary` / `plan` 四个子命令 |
 | `scripts/hostguard-linux.sh` | 按 UID 的出站 drop（nftables）+ systemd 持久化 + 一键回滚 |
 | `scripts/hostguard-windows.ps1` | 姿态查看 + 对 agent 本体的临时出站阻断（子进程不覆盖，明确标注） |
@@ -22,11 +22,14 @@
 ## 证据链怎么闭合
 
 1. `posture` 采集 → JSON → 用 Ed25519 私钥签名，产出 `report.json` + `report.json.sig`；
-2. 任意一台机器 `verify -file -pub` 离线验签，不需要连回采集机；
-3. `canary` 用真实连接结果补"策略文本证明不了"的那一段：连 `169.254.169.254:80` 期望失败、连本地服务期望成功；
-4. 三者放在一起，才构成"策略声明 + 内容未改 + 行为实测"的完整证据。
+2. 可选：同一份 JSON 再用 ML-DSA 私钥签一份 `report.json.sig.pq`，Ed25519 身份钥给 PQ 公钥签绑定消息；
+3. 任意一台机器 `verify -file -pub` 离线验签，不需要连回采集机；加 `-pq-sig`（或 `-require-pq`）时连 PQ 证明一起验；
+4. `canary` 用真实连接结果补"策略文本证明不了"的那一段：连 `169.254.169.254:80` 期望失败、连本地服务期望成功；
+5. 四者放在一起，才构成"策略声明 + 内容未改 + 抗未来伪造 + 行为实测"的完整证据。
 
-签名口径与审计链一致（Ed25519），密钥可以复用 `tsg-sign keygen` 生成的那对。
+Ed25519 验签口径与审计链一致，密钥可以复用 `tsg-sign keygen` 生成的那对；ML-DSA 私钥
+同样由 `tsg-sign keygen` 生成，落盘为 v2 密钥容器。`verify` 的 `-require-pq` 是显式严格
+策略：没带可验证的 `.sig.pq` 就判失败，不会静默降级成单签。
 
 ## 平台口径
 

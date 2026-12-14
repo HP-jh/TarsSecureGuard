@@ -1,5 +1,6 @@
 {
   "id": "302ai",
+  "verified": "unverified",
   "name": "302.AI",
   "kind": "cloud",
   "protocol": "openai-compat",

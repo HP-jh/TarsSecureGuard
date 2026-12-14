@@ -8,6 +8,190 @@
 
 ## [Unreleased]
 
+## [v5.5.89] - 2026-12-14
+
+派工单轮：把“谁在干什么、卡在哪、要不要我点头”做成编号 + 状态的闭环，接在 v5.5.88 的团队组网上。
+
+### Added
+- **派工单**：`/api/mesh/tasks` 列出自己派出的和派给自己的工单，每张有 01–99 编号、标题、说明、负责人和状态（已派工 / 执行中 / 待验收 / 已完成 / 已退回）。
+- **派工**：`POST /api/mesh/tasks/dispatch` 由老板/管理员发起，可选指定设备或发给全部已连接设备；一张单一个目标，避免多人共用一张单互相覆盖回执。
+- **回执**：`POST /api/mesh/tasks/receipt` 由被派工的一方“接单 / 交回执”，回执原文回到派工人的同一张单上。
+- **验收**：`POST /api/mesh/tasks/verdict` 由派工人“通过验收 / 退回并写原因”；退回后状态回到可再提交，不会发出去就没下文。
+- **只提醒要拍板的**：团队页顶部显示“N 张待验收”，只有待验收数量增加才弹站内/系统通知；执行中的单不打扰。
+- **团队页派工单卡片**：编号徽章 + 状态标签 + 一行回执摘要；按钮只有接单、交回执、通过验收、退回四个。
+
+### Changed
+- 发现 socket 新增 `TSG-TASK/1` 协议标记，和团队通知 `TSG-TEAM/1` 分开；两者共用 UDP 18891，不额外开端口。
+- 工单账本落盘 `state/team-tasks.json`，最多 200 条，权限 0600；重复包按消息 ID 去重。
+
+### Security
+- 工单用 mesh Ed25519 私钥签名，接收端只认 Hub 里已信任的能力卡；派给自己的单必须 `toFingerprint` 等于本机。
+- 本机钉了 `mesh.ownerFingerprint` 时，只接受这台老板设备派来的工单；其他已信任设备自称老板也派不进来。
+- 时间窗口 ±10 分钟，超时拒收；UDP 只发私网/回环地址，拒绝公网目标。
+- 角色只决定“谁能派工”，准入仍由访问密钥 + 公钥指纹信任决定。
+
+### Tests
+- 根包新增签名/篡改、编号推进、状态机、错误目标、过期工单、重复派工、老板钉扎 7 条测试。
+- `internal/mesh` 新增 `TSG-TASK/1` UDP 端到端送达与公网目标拒绝测试。
+- 本版新增 4 条 HTTP 路由；接口文档与路由索引同步重新生成。
+
+## [v5.5.88] - 2026-12-13
+
+团队轮：把之前留在“角色模板”里的职业系统接回主界面，并把昵称、团队角色、访问密钥和群发通知接到多设备组网上。
+
+### Added
+- **我的团队页**：`frontend/app.9.network.js` 增加“我的团队身份 / 我的职业 / 团队通知”三块。昵称 1–32 字，角色分老板（owner）、管理员（admin）、员工（member）；只保留“保存身份”“生成/轮换”“发送”等少量按钮。
+- **职业系统回到主线**：团队页直接显示当前职业并可切换；职业决定 AI 回答与模型，团队角色决定谁能发通知，两者分开。侧栏“角色模板”改名“职业模板”，“我的设备”改名“我的团队”。
+- **团队身份签名广播**：`internal/mesh/profile.go` 新增 `Profile`，用 mesh Ed25519 私钥签名，随发现包 `TSG-DISCOVER/1` 广播；旧能力卡 canonical 不变。发现列表显示昵称/角色，并标 `profileValid`，冒充昵称不会被当成有效身份。
+- **访问密钥**：`POST /api/mesh/access-key` 生成 24 字节随机钥，配置只存 `sha256` + 末尾 6 位提示，明文只返回一次；老板/管理员可生成/轮换，新设备信任时必须带对，已信任设备不受轮换影响。
+- **老板通知**：`POST /api/mesh/notify/send` 由老板/管理员发 1–2000 字通知；消息用 mesh 私钥签名，复用发现器 UDP socket（`TSG-TEAM/1`）推到已连接设备，不再对局域网暴露第二个 HTTP 端口。接收端验签、只认已信任卡，并可用 `mesh.ownerFingerprint` 只收指定老板设备。
+- **收件箱**：`GET /api/mesh/inbox` / `POST /api/mesh/inbox/read`，落盘 `state/team-inbox.json`，最多 200 条；前端 5 秒轮询，站内 toast + 浏览器系统通知。
+- **发现端口修正**：v5.5.87 的 worker 未传 `Port`，实际绑定了随机端口，两台机器互相看不见；本版固定 `mesh.DiscoveryPort=18891`，测试服务已实测 `addr=0.0.0.0:18891`。
+
+### Changed
+- `mesh.trust` 请求体增加 `accessKey`；设置过访问密钥时必须带对，错误只返回笼统提示，不泄露卡片是否有效。
+- `mesh.discover` 的 peer 增加 `nickname` / `role` / `profileValid`；`mesh.profile` 返回 `canNotify` / `ownerFingerprint` / `accessKeyHint`。
+- 配置新增 `mesh.nickname` / `mesh.role` / `mesh.accessKeyHash` / `mesh.accessKeyHint` / `mesh.ownerFingerprint`；旧配置角色默认 `member`（最小权限）。
+
+### Security
+- 角色是团队分工，不是安全凭证；准入由访问密钥 + 公钥指纹信任决定，通知再由 Ed25519 签名和已信任卡二次校验。文档不把“自称老板”说成权限提升。
+- 通知 UDP 只发私网/回环地址，拒绝公网目标；消息时间窗口 ±10 分钟，按 ID 去重，收件箱上限 200 条。
+- 员工第一次信任一位自称老板的设备时，如果本机还没有老板指纹，会自动钉住该设备公钥；之后只收这台老板设备的通知。员工自己改角色不会改变这条钉扎。
+
+### Tests
+- `internal/mesh` 新增 Profile 签名/篡改、发现昵称角色、UDP 公网目标拒绝、UDP 团队消息端到端送达测试。
+- 根包新增团队消息验签/篡改/重复入箱、访问密钥散列测试。
+- 本版新增 5 条 HTTP 路由；`check-api-docs.py --write` 后 175 条已叙述 / 幽灵 0 / 未叙述 0。
+
+## [v5.5.87] - 2026-12-13
+
+小白化与多设备互联轮：把"看懂的按钮"和"找得到的桌面端"补回来，同时让组网从一张说明卡变成可用的自动发现。
+
+### Added
+- **我的设备页**：新增 `frontend/app.9.network.js`，从 `app.5.settings-hub.js` 拆出。页面只保留本机状态、附近设备、已连接、一键开启、搜索和首次"信任并连接"；DRF/QUIC/sidecar 等排查信息收进折叠的"高级信息"。
+- **局域网自动发现**：`internal/mesh/discovery.go` 用纯标准库 UDP 广播签名能力卡（`TSG-DISCOVER/1`，端口 18891，10 秒一次，35 秒过期，单包上限 16KB）。收到只进"附近设备"，不自动授予任务执行权；`/api/mesh/trust` 验签、查过期、拒本机、按公钥指纹去重后才登记 Hub。
+- **发现状态可诊断**：`/api/mesh/discover` 返回 `moduleEnabled` 与启动错误，页面能区分"未开启 / 功能开关没开 / 启动失败"，不再无限显示"正在启动"。
+- **Tauri 可见入口**：关于页新增桌面客户端下载入口；`src-tauri` 版本与运行时同步到 5.5.87。
+
+### Changed
+- **导航收敛**：侧栏从 28 个页面/7 组改成常用 8 项 + "全部功能"（复用 Ctrl K），页面标题改成"防护设置 / 接口能力 / 共享状态 / 安全记录 / 角色模板 / 拦截记录 / 用量与费用"等白话。
+- **轮询收敛**：设备页 5 秒刷新，离开页面立即清定时器，避免后台空转与 429。
+- **Tauri 发布链**：`tauri-action` 改为 `includeRelease: false`，只构建矩阵产物，由最终 `release` job 统一创建 Release，避免矩阵任务和汇总任务争抢同一 Release。
+- **托盘文案**：原"暂停防护/恢复防护"实际执行的是 `strict/normal`，改为"提高防护/恢复常规"，不把没有关闭分支的动作说成暂停。
+
+### Fixed
+- `frontend/index.html` 末尾多出的孤立 `</script>` 标签。
+- 侧栏、命令面板与页面元数据三处旧技术标签不一致；UI 测试断言同步到新标签。
+
+### Tests
+- 新增 `mesh_discover_http_test.go`：篡改卡 403、过期卡 403、信任落盘且同一指纹只写一次、本机拒绝、禁用时发现页仍返回引导数据。
+- `CGO_ENABLED=0 go test ./internal/mesh` 通过；根包 `CGO_ENABLED=0 go test .` 通过（约 17s）；前端事件门禁 11 文件 / innerHTML 106 / 内联事件 0。
+- Tauri 本机无 Rust 工具链，未做编译验证；发布链只在 workflow 层修正，需下一次 tag 实跑确认。
+
+## [v5.5.86] - 2026-12-13
+
+维护轮：把"能过校验但语义不对"的密钥细节、无界出站和静默写失败收口，并把 v5.5.85 之后漂移的文档对齐。
+
+### Fixed
+- **密钥容器头部 keyid 从未被校验**：`internal/keyfile.Decode` 只算 `sha256(payload)[:8]` 覆盖到返回值，不比对头里存的 `[8:16]`；`cmd/tsg-audit-verify` 的独立解析器同样漏了，且第一版修法误用"容器整体校验和"前 8 字节当 keyid。现在两处都按载荷重算并比对，头部与载荷不一致即拒收。新增 `TestHeaderKeyIDMismatchRejected` 与 `TestLoadKeyAcceptsCanonicalEncoder` 黄金交叉测试——后者当场打回了第一版错误实现。
+- **审计锚点写入失败是静默的**：`auditV3Checkpoint` 的 `MkdirAll`/`OpenFile`/`Write`/`Close` 错误全部直接 return，磁盘满或权限坏时现场看不到任何提示。现在每类失败都落 `[AUDIT-V3]` 日志，验签仍按锚点缺失/损坏处理，可用性口径不变。
+- **更新资产下载无体积上限**：`pkg/update.downloadFile` 原来把响应体直接 `io.Copy` 到磁盘，坏镜像/恶意服务端可写满盘。现在 512MB 上限（Content-Length 预检 + `LimitReader` 溢出检测），失败清理半截文件。
+- **社区 MCP 包下载可永久挂住**：`http.Get` 无总体超时，100MB 限制只截断不报溢出。现在 30 秒超时、超限即报错并删临时文件。
+- **本地模型探测无超时**：就绪轮询与 LM Studio/Ollama 探测用裸 `http.Get`，端口能连但不回包会挂住启动路径。统一改 3 秒超时的回环专用 client（`Proxy=nil`）。
+
+### Changed
+- **文档对齐实现**：`AUDIT_CHAIN_SPEC` 补容器 v2 与 keyid 口径；`RELEASE_SIGNING` 重写为 Ed25519 + ML-DSA 双签、`.sig.pq`、`trustedPQKeys`/`requirePQ` 策略；`MESH_DESIGN`、`HOST_GUARD`、`AGENT_COLLAB`、`configuration`、`auto-update` 同步；`COMPATIBILITY` 加"仍停在 Go 1.22 口径"的显式警告，避免旧矩阵被当承诺。
+- **门禁扩面**：覆盖率基线纳入 `internal/keyfile`（78%）与 `pkg/pqsign`（72%）；CI `race` 作业从根包扩到根包 + 四个新密码/签名包。
+- **`set-version.sh` 支持无 git 副本**：云端交付目录没有 `.git`，原脚本 `git grep` 直接失败。新增 `find + grep` 回退，代码/文档提示/残留自检三条路径都可用。
+
+### Tests
+- 新增 keyid 错配、CLI 黄金交叉、更新下载上限、社区包下载、覆盖率门禁扩面相关测试；主树 473 文件 / 82,714 行 / 34 包 / 981 测试（`scripts/spec-facts.sh` 实测）；`check.sh --attacks` 全绿（攻击集 45/45）；`CGO_ENABLED=1 go test -race . ./internal/keyfile ./pkg/pqsign ./pkg/update ./pkg/mcp/community` 通过（根包 30.5s）。
+
+## [v5.5.85] - 2026-12-13
+
+后量子签名落地：密钥改成带头的容器，签名面统一为 Ed25519 + ML-DSA 双签，工具链抬到 Go 1.27。
+
+### Added
+- **密钥容器 v2（`internal/keyfile`）**：固定 28 字节头（magic `TSGKEY` / version / alg / keyid=sha256(payload)[:8] / created / payload 长度）+ 载荷 + 8 字节校验和。`Decode` 对 magic 不匹配返回 `ErrNotContainer`，magic 命中但校验失败绝不回退裸钥，避免损坏容器被当成裸钥读。
+- **`pkg/pqsign`**：`Proof{Alg,Pub,Bind,Sig}`；Ed25519 身份钥给 ML-DSA 公钥签 `tsg-pq-bind-v1|sha256(edPub)|sha256(pqPub)` 绑定；`Verify` 先验绑定再验 ML-DSA；`VerifyWithPolicy` 用 `require` 决定 nil 证明的去留。
+- **双签面**：更新清单（`.sig.pq` 资产发现、下载、白名单与 `requirePQ` 策略）、mesh 能力卡/信封、collab 委托票据、hostguard 报告（`.sig` + `.sig.pq` 两份分离签名）、community 社区包（`sig` + `pq` 字段）。旧 Ed25519 验签路径全部保留。
+- **发布签名**：`release.yml` 支持 `TSG_SIGN_PQ_KEY_B64` 与 `TSG_SIGN_PQ_ALG`，有 PQ 密钥时给两份 `SHA256SUMS` 各生成 `.sig.pq`；缺密钥只发 Ed25519 并打 warning。
+- **密钥工具**：`tsg-sign keygen` 额外生成 `id_mldsa65` 与 `.pub`；`sign` 支持 `-pq-key/-pq-alg/-pq-out`；`verify` 支持 `-pq-sig/-pq-pub`。三处密钥读取都先试容器 v2 再回退裸格式。
+
+### Changed
+- **工具链 Go 1.25 → 1.27**：`go.mod` 写 `go 1.27.0`，CI / nightly / release 共 9 处 `go-version` 改 1.27；README badge 与安装说明、`docs/BUILD.md`、`scripts/check.ps1` 同步。`CGO_ENABLED=0 go build ./...`、`go vet ./...` 在 1.27.0 下全绿，`go.sum` 仍为 0 字节。
+- **审计钥 / mesh 钥落盘改容器**：`audit_v3.go` 新增 `auditDecodeKey`，读取先试容器再回退 32 字节裸钥，生成统一写 `AlgHMACSHA256` 容器；mesh 私钥支持 `AlgEd25519` 容器，并修正旧实现"读失败就生成新钥覆盖"的静默换身份问题——文件存在但不可读/不可解析时拒绝重建。
+- **社区包策略**：`community.trustedPQKeys` / `community.requirePQ` 接入配置与 `SetTrustPQ`；`requirePQ=true` 时未签名包不能被 `allowUnsigned` 放行。
+
+### Fixed
+- mesh 私钥读取失败时静默生成新钥、导致节点身份漂移。
+- `VerifyReport` 的错误构造改为 `errors.New` + `fmt.Errorf`，去掉 `errors.New(fmt.Sprintf(...))`。
+
+### Tests
+- 新增 `internal/keyfile`、`pkg/pqsign`、各签名面的双签测试；主树 470 文件 / 82,482 行 / 34 包 / 974 测试（`scripts/spec-facts.sh` 实测）。
+
+### Known remaining
+- `go test -race` 需要 CGO 与 gcc；本版已在云端 linux-amd64 跑根包 `CGO_ENABLED=1 go test -race .` 通过（30.4s），本机 Windows 无 gcc 时不跑。
+- 真正的发布私钥、`TSG_SIGN_PQ_KEY_B64` 仍由外部保管，仓库内不落私钥。
+
+## [v5.5.84] - 2026-12-13
+
+维护期还债：先修正确性，再拆安全核心，最后把"对外说过头"的地方改成可核对的口径。
+
+### Fixed
+- **`cfgMu` 嵌套读锁可自死锁**：`userFromRequest` / `identityFromRequest` 在持读锁时再调 `gatewayAPIKey()` 取同一把读锁；Go 的 `RWMutex` 在有写者排队时会让新读者阻塞，形成"读锁等写锁、写锁等读锁"。新增 `gatewayAPIKeyLocked()` 供已持锁路径调用，`gatewayAPIKey()` 仍负责自己取锁。
+- **`cascadeClampTenants` 在锁外改共享快照**：原实现直接改 `tenantsConfig()` 返回的切片，已发给请求的旧快照会被静默改写。新增 `cloneTenantsCfg()` 深拷贝（Tenants / Enabled / Router / Groups / Quota），改完整体替换。
+- **配额落盘是每请求同步整文件写且失败静默**：`quotaRecord` 改为内存记账 + `atomic.Bool` 脏标记，1 秒 ticker 合并落盘；`quotaPersist` 改同目录 `.tmp` + `os.Rename` 原子写，失败留日志；`quotaLoad` 读/解析失败不再从 0 计。
+- **WAF 关闭分支**：删除 `wafCheck` 开头的 `if !wafEnabled() { return "" }`。配置载入层会把 `false` 纠正为 `true`，防护层不再保留任何关闭出口；新增 `TestWAFHasNoOffSwitch` 守住。
+- **更新器落 `.ps1` 再执行**：`pkg/update/restart.go` 不再往二进制同目录写脚本，改用 `-EncodedCommand`（不落盘、不需要 `-ExecutionPolicy Bypass`），参数按 PowerShell 单引号规则转义；库内不再 `os.Exit`，常驻进程用 `RestartAndExit`。
+- **测试顺序依赖（`-shuffle` 暴露）**：`TestCollabDelegationChain` / `TestMCPPinFilterFlow` 只改 `TSG_APP_DIR` 却没有重置审计链，`t.TempDir()` 清理时审计文件句柄还开着，Windows 上 RemoveAll 失败。新增 `isolateAuditForTest()`，进/出测试各关闭并清空链缓存。
+- **hostguard 的 `-ExecutionPolicy Bypass`**：`-EncodedCommand` 本来就不受执行策略约束，去掉多余特征串。
+
+### Changed
+- **`waf.go` 拆分**：PII 响应脱敏（规则、`piiResponseWriter`、flush）整体搬到 `pii_response.go`，`waf.go` 1,316 → 1,075 行；只移动代码，`TestPII|TestWAF|TestStage` 全过。
+- **请求上下文贯通**：`ChatOpts` 增加 `Ctx`；openai-compat / ollama / custom / Anthropic / Gemini 出站全部 `NewRequestWithContext`，HTTP 入口传 `r.Context()`，客户端断开即取消上游。
+- **provider 档案自报实测状态**：31 份 JSON 增加 `verified`（日期或 `unverified`），`/api/admin/v32/providers` 返回该字段；设置页对未实测档案标灰。按测试引用证据，OpenAI / Anthropic / DeepSeek / Ollama / HuggingFace 5 份有自动化回归（mock 后端），README 不再写"31 家都跑通了"。
+- **发布矩阵标注实验构建**：所有 `*arm64*` 与 Android 资产名带 `-experimental`，Windows ARM64 的 Tauri 安装器加 `experimental-` 前缀；Release 说明单列"正经支持 / 实验构建"。
+- **体积口径**：README 的 9.9 MB 改为"约 10 MB（以 Release 资产为准）"。
+
+### Added
+- `scripts/check-coverage.sh` + `docs/spec/coverage-baseline.txt`：`internal/defense` 90% / `internal/policy` 83% / `internal/core/audit` 52%，CI 新增 `coverage` job（实测 92.3 / 85.8 / 54.6）。
+- `scripts/check.ps1`：Windows 本地门禁入口，自动找 Git Bash（拒绝 WSL 的 `System32\bash.exe`）与 Go。
+- 测试：`TestWAFHasNoOffSwitch`、`TestCascadeClampDoesNotMutateSnapshot`、`TestChatOptsContextCancelsOutbound`、`TestProviderVerifiedField`、`TestProvidersAPIReturnsVerified`、更新器源码级 AV 约束 2 条。
+
+### Fixed（门禁自身）
+- `check-cfg-publish.py`：`ROOT` 按脚本位置解析，从任意 cwd 调用不再"扫 0 文件却 PASS"；根包文件数 <50 直接报错。
+- `spec_lib.py`：`go` 不在 PATH 或 `go list` 失败时抛错并 `exit 2`，不再生成"Go 包 = -1"的假事实表。
+- `check.sh` 第 7 步：非 git 仓库时打印 `SKIP`，不再误报"工作区干净"。
+- `check-av-heuristics.py`：新增 `.go` 专用规则，程序内联 `"-ExecutionPolicy", "Bypass"` 即 FAIL；安装脚本里的手动 Bypass 不误判。
+
+### Docs
+- `docs/spec/_facts.md` / `docs/LAYERING.md` 重新生成：主树 458 文件 / 80,400 行 / 925 测试；根包 150 文件 / 38,159 行。
+- README / README.en 数字改为引用事实表；provider 与体积口径同步。
+
+### Known remaining（未在本版收口）
+- `fmt.Errorf` 未包装 279 处、`http.Error` 33 处、裸 `WriteHeader` 36 处：需要按端点语义逐个改，不能机械替换；`style-check` 仍为 WARN。
+- 审计链外部锚点（把每日链头发到本机之外）与 Authenticode 签名仍缺外部条件；`docs/OPTIMIZATION_BACKLOG.md` 标 `blocked`。
+- 知识库族（`knowledge_base.go` 642 行 + `knowledge_merge.go` 316 行）与租户/认证族尚未搬包。
+
+## [v5.5.83] - 2026-12-12
+
+编译稳定性收口：同一份源码在不同路径能编出同一份二进制，每个模块都能单独编。
+
+### Added
+- **`scripts/check-modules.sh`**：25 个包逐个 `go build` + `go test -c`；`pkg/*` → `internal/*` 依赖白名单；九个重要模块存在性检查，缺一个即 FAIL。
+- **`scripts/check-repro.sh`**：源码复制到两个路径各编一次比 SHA256，带「不带 `-trimpath`」对照组证明参数有效。
+- **`scripts/build.ps1`**：Windows 构建入口，固定 `CGO_ENABLED=0`，没装 gcc 也能编。
+- **`docs/BUILD.md`**：三条入口、四个固定参数的理由、模块清单与白名单、可复现实测、六类常见失败与处置。
+
+### Changed
+- `scripts/build.sh`：补 `-trimpath -buildvcs=false` 与版本注入（`VERSION` > `git describe` > 源码常量）；版本号统一剥掉 `v` 前缀，避免二进制里印出 `vv5.5.83`。
+- `check.sh` 增至 18 项；CI 新增 `modules` job（模块门禁 + 可复现校验）。
+- 版本号 5.5.82 → 5.5.83。
+
+### Fixed
+- 直接 `go build .` 在 Windows 无 gcc 时因默认 cgo 失败；README 源码构建段改为指向脚本。
+
 ## [v5.5.82] - 2026-12-12
 
 杀软误报面收口：兼容层从「自动改系统安全设置」退回只读，卡巴斯基误报的代码根因被拔掉。

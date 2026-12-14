@@ -86,19 +86,65 @@ func hashHMAC(e entry, key []byte) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// loadKey 读取 32 字节 HMAC 密钥（网关 state/audit-hmac.key）。
+// loadKey 读取审计 HMAC 密钥。优先解析 v2 容器（28 字节头 + 载荷 + 8 字节校验和），
+// 解析失败且不是容器时回退 32 字节裸钥；容器损坏绝不回退。
+// 本验签器坚持只依赖标准库，所以容器格式在这里独立实现一遍，
+// 不复用网关的 internal/keyfile，避免"嫌疑人给自己出无罪证明"。
 func loadKey(path string) ([]byte, error) {
 	if path == "" {
 		return nil, nil
 	}
-	b, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	if len(b) != 32 {
-		return nil, errors.New(fmt.Sprint("密钥长度 ", len(b), " 字节，期望 32"))
+	const (
+		magic      = "TSGKEY"
+		headerSize = 28
+		checksum   = 8
+		version    = 1
+		algHMAC    = 1
+	)
+	if strings.HasPrefix(string(raw), magic) {
+		if len(raw) < headerSize+checksum {
+			return nil, errors.New("密钥容器被截断")
+		}
+		if raw[6] != version {
+			return nil, errors.New(fmt.Sprint("密钥容器版本 ", raw[6], " 不受支持"))
+		}
+		if raw[7] != algHMAC {
+			return nil, errors.New(fmt.Sprint("密钥容器算法 ", raw[7], " 不是 hmac-sha256"))
+		}
+		n := int(binaryBigEndian(raw[24:28]))
+		if len(raw) != headerSize+n+checksum {
+			return nil, errors.New("密钥容器长度字段与文件大小不符")
+		}
+		body := raw[:headerSize+n]
+		sum := sha256.Sum256(body)
+		want := sum[:checksum]
+		if !hmac.Equal(raw[headerSize+n:], want) {
+			return nil, errors.New("密钥容器校验和不匹配（文件损坏或被改动）")
+		}
+		payload := raw[headerSize : headerSize+n]
+		// v5.5.89：头部 keyid 是载荷的 sha256 前 8 字节，不是"容器整体校验和"的前 8 字节。
+		id := sha256.Sum256(payload)
+		if !hmac.Equal(raw[8:16], id[:8]) {
+			return nil, errors.New("密钥容器头部 keyid 与载荷不符")
+		}
+		if len(payload) != 32 {
+			return nil, errors.New(fmt.Sprint("密钥载荷 ", len(payload), " 字节，期望 32"))
+		}
+		return payload, nil
 	}
-	return b, nil
+	if len(raw) != 32 {
+		return nil, errors.New(fmt.Sprint("密钥长度 ", len(raw), " 字节，期望 32 或 v2 容器"))
+	}
+	return raw, nil
+}
+
+// binaryBigEndian 读 4 字节大端整数，避免为一个小转换引入 encoding/binary。
+func binaryBigEndian(b []byte) uint32 {
+	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
 }
 
 // finding 一处校验问题。Seq 为 0 表示行级问题（不是合法 JSON 等）。

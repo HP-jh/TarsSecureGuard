@@ -1,0 +1,201 @@
+# 优化账本（滚动更新）
+
+> 这不是路线图，是账本。每条都带能复现的证据；状态只有四种：
+> `done`（已进 main 且门禁全绿）/ `doing` / `todo` / `blocked`（缺外部资源）。
+>
+> **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
+> 只改了代码没跑门禁的，一律写 `doing`。
+
+最后更新：2026-12-14（v5.5.89 派工单闭环；门禁与事实表按本轮复跑为准）
+
+---
+
+## 一、本轮已收口
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 1 | `go.mod` 删除 `require` / `replace tarssecureguard-v41/crownext` | 主模块 `go list -m all` 只剩 `github.com/HP-jh/TarsSecureGuard` | `go install github.com/HP-jh/TarsSecureGuard@latest` 在干净机器可解析（远程模块 zip 不再引用本地目录） |
+| 2 | 实验线 4 个 demo 迁入 `crownext/cmd/` | `cmd/` 只剩 `tsg-audit-verify`、`tsg-hostguard`、`tsg-sign` | `go build ./...` 绿；`cd crownext && go build ./...` 绿 |
+| 3 | 工具链统一到 Go 1.25 | `go.mod`（主 + crownext）、`ci.yml`、`release.yml`、README badge 全部 1.25 | `go build ./...` / `go vet ./...` / `go test ./...` 在 1.25.0 下全绿 |
+| 4 | 修 Go 1.25 新增 vet 检查 | `capability_test.go` 的 `t.Fatalf(err.Error())` 改为 `t.Fatal(err)` | `go vet ./...` 零输出 |
+| 5 | 删孤儿测试 `TestV464SecurityEngineVersionSync` | 它测的是 `crownext/security` 的引擎，主包从未引用该包；版本同步无从谈起 | `go test .` 绿；主包不再 import crownext |
+| 6 | CI 增加 race job | `.github/workflows/ci.yml` 的 `race` job，`CGO_ENABLED=1`，只跑根包 | 本地 `go test -race .` 29s 全绿 |
+| 7 | CI 增加 windows job | 同文件 `windows` job：`go build ./...` + `go vet ./...` | 覆盖 Linux vet 看不到的 windows build tag 代码 |
+| 8 | 夜间攻击回归 | `.github/workflows/nightly.yml`，每天 UTC 18:00 跑 45 条 | 本地 `bash tests/attacks/suite.sh` 结果 `PASS=45 FAIL=0` |
+| 9 | Release 加 `-trimpath` | `release.yml` 三处构建（Go 六目标 / Tauri sidecar / Android） | 同 commit 两次构建产物应逐字节一致（下一步进 CI 比对） |
+| 10 | README 安装路径改写 | 离线包 + SHA256 校验为主，`curl \| sh` / `irm \| iex` 降级为可选 | 企业环境可按 README 三步装完，不执行远程文本 |
+| 11 | README 补 `go install` | 第 2 项修完后该命令才成立 | 干净机器实测 |
+| 12 | 路由口径写清 | README：172 条 `/api` 业务路由，`mux.HandleFunc` 注册 192（全仓 214） | `docs/spec/_facts.md` 与 `docs/API_ROUTES.md` 对得上 |
+| 13 | 事实表重新生成 | `449` 文件 / `79,898` 行 / `32` 包 / `917` 测试 / `192` 路由注册 | `bash scripts/spec-facts.sh` 与 `_facts.md` diff 为空 |
+| 14 | `check.sh` 头注释纠正 | “跑完八项” → 17 项并逐项列出 | 注释与脚本实际 FAIL 点数量一致 |
+| 15 | 修掉事实表漂移 | 原 `_facts.md` 写 `http.Error` 41 处，工作树实际 33 处；重新生成后 `check.sh` 第 6 步恢复 PASS | `bash scripts/spec-facts.sh` 与 `_facts.md` diff 为空 |
+| 16 | 新增 `scripts/check-modules.sh` | 25 个包逐个 `go build` + `go test -c`；pkg→internal 白名单；9 个重要模块存在性。本机 `25 个模块可独立编译` / `依赖边界` / `清单齐全` 三项全 PASS（冷缓存 1m40s） | `bash scripts/check-modules.sh` 退出码 0 |
+| 17 | 新增 `scripts/check-repro.sh` | 两路径各编一次比 SHA256。对照组（无 `-trimpath`）`a145ff0b…` vs `3dd86132…` 不同；实验组 `3fc4f882…` 两次相同 | `bash scripts/check-repro.sh` 输出 PASS |
+| 18 | 构建入口统一参数 | `build.sh` 补 `-trimpath -buildvcs=false` + 版本注入（`VERSION` 环境变量 > git describe > 源码常量）；新增 `build.ps1`（CGO=0，Windows 无 gcc 也能编） | 两条入口与 `release.yml` 同参；README「从源码构建」段改指向脚本 |
+| 19 | `check.sh` 第 18 项 + CI `modules` job | `check.sh` 调模块门禁；`ci.yml` 新增 `modules`：ubuntu 跑 check-modules + check-repro | push/PR 自动执行 |
+| 20 | 新增 `docs/BUILD.md` | 三条入口、四个固定参数的理由表、9 个重要模块表、pkg 白名单、可复现实测、6 类常见失败 | README 文档区链接可点 |
+
+> 规模变化：主树 453→449 文件、80,886→79,898 行、36→32 包、918→917 测试。
+> 减少的部分全部是搬进 `crownext/` 的实验线 demo 与那条孤儿测试，没有删生产代码。
+>
+> 第 16–20 条已在本机验证（Go 1.25.0 / linux-amd64），代码在当前本地 commit 里；
+> 按本文开头口径，**推上 main 且 CI 跑绿之后才算 `done`**，现在状态是"已验证待推送"。
+
+### v5.5.85 后量子与工具链收口（云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 21 | 密钥容器 v2 | `internal/keyfile` 固定 28 字节头 + 8 字节校验和；审计钥、mesh 钥落盘改容器，读取先新后旧 | 容器往返/截断/校验和/版本/错 alg 测试；攻击集独立验签 CLI 读容器通过 |
+| 22 | 双签信封 | `pkg/pqsign` 的 Ed25519 身份绑定 + ML-DSA 证明；update / mesh / collab / hostguard / community 全部接入，旧 Ed25519 验签保留 | 各面双签、缺证明、篡改、异身份、白名单测试 |
+| 23 | 工具链 Go 1.27 | `go.mod` `go 1.27.0`；CI/nightly/release 9 处 `go-version`；README/BUILD/check.ps1 同步 | `CGO_ENABLED=0 go build/vet` 全绿；六目标交叉编译通过 |
+| 24 | 发布签名 | `release.yml` 支持 `TSG_SIGN_PQ_KEY_B64`，生成 `.sig.pq`；`tsg-sign` keygen/sign/verify 支持 PQ | `tsg-sign` 双签端到端 `DUAL_OK`；hostguard 报告 `INTACT（双签一致）` |
+| 25 | 全量门禁 | `bash scripts/check.sh` 19 项 + 攻击集 + 根包 race | `ALL PASS`；攻击集 `PASS=45 FAIL=0`；`CGO_ENABLED=1 go test -race .` 30.4s 通过 |
+
+### v5.5.86 维护轮（云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 26 | 密钥容器 keyid 校验 | `internal/keyfile.Decode` 与 `cmd/tsg-audit-verify.loadKey` 都比对头 `[8:16]` 与 `sha256(payload)[:8]`；第一版误用整体校验和，被黄金交叉测试打回 | 头部改 keyid + 重算校验和必须拒收；规范编码器产物必须能读 |
+| 27 | 出站边界 | update 下载 512MB 上限 + 失败清理；community 下载 30s 超时 + 溢出检测；本地模型探测 3s 超时 | 超限/超时测试；`go test ./pkg/update ./pkg/mcp/community` 绿 |
+| 28 | 审计锚点写错误可见 | `auditV3Checkpoint` 的目录/打开/写入/关闭错误都落 `[AUDIT-V3]` 日志 | 失败不再静默；可用性口径（不阻断审计）不变 |
+| 29 | 文档对齐 | `AUDIT_CHAIN_SPEC` / `RELEASE_SIGNING` / `MESH_DESIGN` / `HOST_GUARD` / `AGENT_COLLAB` / `configuration` / `auto-update` 同步容器 v2 与 PQ 双签；`COMPATIBILITY` 标旧口径警告 | 文档不再把 32 字节裸钥/单 Ed25519 当当前事实 |
+| 30 | 门禁扩面 | 覆盖率基线加 `internal/keyfile` 78%、`pkg/pqsign` 72%；CI race 加根包外四个密码/签名包；`set-version.sh` 支持无 git 副本 | `check-coverage.sh` 5 包全 PASS；race 命令可在 CI 执行 |
+
+> 规模：v5.5.85 主树 470 文件 / 82,482 行 / 34 包 / 974 测试；v5.5.86 主树 473 文件 / 82,714 行 / 34 包 / 981 测试；v5.5.87 主树 478 文件 / 83,771 行 / 34 包 / 990 测试（`scripts/spec-facts.sh` 实测）。
+> `go.sum` 仍 0 字节。仍未做：真正的发布私钥与 `TSG_SIGN_PQ_KEY_B64` 由外部保管；`go test -race` 需 CI 或带 gcc 的环境。
+
+### v5.5.87 小白化与多设备互联（云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 31 | 侧栏与命名收敛 | `frontend/app.1.core.js` 的 `NAV_SECTIONS` 8 项 + "全部功能"；`PAGE_META`、`app.6.chrome.js` 技术标签改白话 | 前端事件门禁 11 文件；根包 `TestFrontend*` 通过 |
+| 32 | 我的设备页 | 新增 `frontend/app.9.network.js`；附近/已连接/信任三态；离开页清轮询 | `renderNetwork` 不再输出原始 JSON；`innerHTML` 106 ≤ 107 |
+| 33 | 局域网自动发现 | `internal/mesh/discovery.go` UDP 18891 签名卡信标；`mesh_discovery.go` worker；`mesh_discover_http.go` 三个端点 | `mesh` 包测试通过；根包 `TestMesh*` 通过 |
+| 34 | 信任准入 | `/api/mesh/trust` 验签/过期/本机/指纹去重/128 上限；信任落盘 `mesh.trustedFingerprints` | 篡改卡 403、过期 403、本机 400、同指纹只写一次 |
+| 35 | Tauri 发布链 | 版本 5.5.87；`includeRelease: false`；关于页下载入口；托盘文案与动作对齐 | 本机无 Rust，未编译；下个 tag 核对 Release 资产 |
+
+### v5.5.88 职业系统与团队组网（云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 36 | 职业回主线 | `frontend/app.9.network.js` 的“我的职业”卡；侧栏“职业模板”；`/api/admin/v38/personas` 复用 | 团队页显示当前职业并可切换；`TestFrontend*` 通过 |
+| 37 | 团队身份 | `internal/mesh/profile.go` 签名 Profile；发现包带 `profile`；`/api/mesh/profile` | Profile 篡改/冒充测试；发现列表显示昵称/角色 |
+| 38 | 访问密钥 | `POST /api/mesh/access-key`；`mesh.accessKeyHash` 只存散列；trust 必须带对 | 正确钥通过、错误钥 403；明文只返回一次 |
+| 39 | 老板通知 | `mesh_team.go` 签名消息 + `TSG-TEAM/1` UDP；收件箱落盘；前端轮询/通知 | 验签/篡改/重复/UDP 端到端测试；单机发送无对端返回明确提示 |
+| 40 | 发现端口修正 | worker 显式 `Port: mesh.DiscoveryPort` | 实测 `addr=0.0.0.0:18891`，不再随机端口 |
+| 41 | 老板指纹自动钉扎 | 员工首次信任 owner 设备时自动写 `mesh.ownerFingerprint`；已信任设备不受轮换影响 | 信任测试 + 篡改角色不改变钉扎 |
+
+### v5.5.89 派工单与验收闭环（云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 42 | 派工单协议 | `internal/mesh/discovery.go` 新增 `TSG-TASK/1`、`SendTask`、`OnTask`，与 `TSG-TEAM/1` 分开 | UDP 端到端测试；公网目标拒绝 |
+| 43 | 编号与状态机 | `mesh_task.go` 01–99 编号 + assigned/running/waiting/done/rejected | 编号推进与状态推进测试 |
+| 44 | 回执与验收 | `/api/mesh/tasks/receipt`、`/api/mesh/tasks/verdict`，一张单一个目标 | 回执推进、退回后可再交 |
+| 45 | 只提醒要拍板的 | 团队页“N 张待验收”，数量增加才弹通知 | 前端事件门禁；浏览器实测 |
+| 46 | 工单准入 | 验签 + 已信任卡 + `toFingerprint` 本机 + 老板钉扎 + ±10 分钟 | 伪造/过期/越权 6 条测试 |
+
+---
+
+## 二、P0：推广前必须解决
+
+### P0-1 Windows Authenticode 签名 — `blocked`
+
+- **现状**：`release.yml` 只对 `SHA256SUMS` 做 Ed25519（可选 ML-DSA）清单签名，PE 本身没有 Authenticode 签名。卡巴斯基的启发式拦截根因在这里；v5.5.82 删掉的“改 Defender 排除”只是加重情节。
+- **改法**：Azure Trusted Signing（个人可申请）或 Certum 开源代码签名，签 `tsg.exe` 与 Tauri 的 `.exe` / `.msi`。
+- **验收**：卡巴斯基与 SmartScreen 在干净 Windows 上不再报 HEUR:Trojan；`signtool verify /pa` 通过。
+- **卡点**：需要证书与身份审核，纯代码解决不了。
+
+### P0-2 README 首屏没有运行证据 — `todo`
+
+- **现状**：README 只有 badge，没有任何截图或 GIF。
+- **改法**：20 秒录屏：启动 → 面板 → 一条被 WAF 拦的请求 → `/api/admin/audit/verify` 返回 `intact:true`。
+- **验收**：README 首屏能看到动图，文件 < 5 MB。
+
+### P0-3 更新器落 ps1 再执行 — `doing`（v5.5.84 去脚本文件）
+
+- **现状**：更新链路把 PowerShell 脚本写到磁盘再执行，仍是杀软高危模式。
+- **v5.5.84 已做**：`pkg/update/restart.go` 不再写 `.ps1`，改走 `-EncodedCommand`（不落盘、无 `-ExecutionPolicy Bypass`）；库内 `os.Exit` 移到 `RestartAndExit`；新增源码级测试 `TestRestartWritesNoScriptFile` / `TestRestartScriptHasNoSecurityChanges`，`check-av-heuristics.py` 新增 `.go` 内联 Bypass 规则。
+- **剩余**：Apply 仍是"下载到版本目录 + 切 current"，未改成单文件原子替换；`check.sh` 全绿后再算 `done`。
+- **验收**：`python3 scripts/check-av-heuristics.py` 0 处；`go test ./pkg/update` 绿。
+
+---
+
+## 三、P1：结构与正确性
+
+### P1-1 拆 `waf.go`（原 1,316 行）— `doing`（v5.5.84 已拆 PII 响应侧）
+
+- **现状**：`waf.go` 1,075 行；`pii_response.go` 承接 PII 规则与 `piiResponseWriter`。
+- **已做**：只移动代码不改行为；`go build` / `gofmt -s` / `go test -run 'TestPII|TestWAF|TestStage'` 全过。
+- **剩余**：规则表 / 扫描执行 / 判定与联动三块仍未拆；`tenant.go` 1,026 行、`adapters.go` 937 行、`sidecar_hub.go` 926 行还在 800 行以上。
+- **验收**：拆分前后 `check.sh --attacks` 结果一致；`gen-layer-map.py` 账本更新（本轮已刷新）。
+
+### P1-2 错误链：381 处 `fmt.Errorf`，`spec-check` 口径 278 处未包装 — `todo`
+
+- **现状**：事实表 `fmt.Errorf` 389 处、带 `%w` 110 处；`spec-check` 的 ERR-WRAP 为 279/279（只算生产代码、按规则排除部分构造）。
+- **改法**：先只改 WAF、审计、鉴权三条路径；`spec-check.py` 增加“安全包 `%w` 比例”基线，只许升不许降。
+- **验收**：三条路径的单测用 `errors.Is` 断言；基线文件记录新比例。
+
+### P1-3 请求上下文没贯通 — `doing`（v5.5.84 主聊天链路已贯通）
+
+- **现状**：事实表 `r.Context()` 21 处、`context.Background()` 36 处（上限 37）。
+- **已做**：`ChatOpts.Ctx` 贯通 openai-compat / ollama / custom / Anthropic / Gemini 出站；HTTP 入口传 `r.Context()`；`TestChatOptsContextCancelsOutbound` 证明取消后 2 秒内返回。
+- **剩余**：`web.go` 搜索、`sidecar_hub.go`、`custom_tools.go` 等出站仍未接 ctx；后台巡检保留 `Background` 但需逐一注明生命周期。
+- **验收**：客户端断开 2 秒内 goroutine 归零的端到端测试（本轮只有单请求取消测试）。
+
+### P1-4 响应出口三种写法 — `todo`
+
+- **现状**：`WriteJSONStatus` 246 处，裸 `w.WriteHeader` 38 处，`http.Error` 33 处。
+- **改法**：`style-check.py` 把后两者列为 ERROR，先清零 71 处。
+- **验收**：`check.sh` 第 3.5 步不再出现这两类违规。
+
+### P1-5 覆盖率与性能没有门禁 — `doing`（v5.5.86 覆盖 5 个安全/密码包，bench 未加）
+
+- **现状**：998 个主树测试函数；`check.sh` 仍没有 `-cover`，但新增独立门禁脚本。
+- **已做**：`scripts/check-coverage.sh` + `docs/spec/coverage-baseline.txt`（defense 90% / policy 83% / core-audit 52% / keyfile 78% / pqsign 72%），CI `coverage` job；实测 92.3 / 85.8 / 54.6 / 81.0 / 75.3 全 PASS。
+- **剩余**：关键路径 `Benchmark` 与 benchstat 退化比对未做（零第三方依赖约束下需自写比较脚本）。
+- **验收**：覆盖率低于阈值 CI 红（已满足）；bench 退化 >10% 提示（未满足）。
+
+---
+
+## 四、P2：把可能的打脸提前变成诚实
+
+### P2-1 哈希链没有外部锚点 — `blocked`
+
+- **现状**：README 边界表已承认“有写权限的人可整链重算”；锚点文件与审计同盘，只能证明“链内没断”，证明不了“本机没重算”。
+- **为什么 blocked**：外发需要只追加的公开仓库 / 邮件列表 / 远端 syslog 的长期凭据与运维承诺，本地无此资源；不能拿一个假 URL 冒充已锚定。
+- **改法（待外部条件）**：每日把链头哈希 POST 到只追加端点；网关只负责发，不负责存；失败时在 `/api/admin/audit/verify` 明示“未外锚”。
+- **验收**：任意第三方能用公开记录比对某天的链头。
+
+### P2-2 31 家 provider 只常测 5 家 — `doing`（v5.5.84 字段与 UI 已落地）
+
+- **已做**：`providers/*.json` 增加 `verified`（OpenAI / Anthropic / DeepSeek / Ollama / HuggingFace = `2026-12-13`，其余 `unverified`）；`/api/admin/v32/providers` 返回该字段；设置页对 `unverified` 标灰并显示“未实测”；README 改为“31 份档案，5 份有自动化回归（mock 后端）”。
+- **证据**：`TestProviderVerifiedField` / `TestProvidersAPIReturnsVerified` 通过；测试引用计数 openai 28 / ollama 15 / anthropic 11 / deepseek 4 / huggingface 2。
+- **剩余**：真机联网实测（需要各家真实密钥）未做，字段不冒充联网验证。
+
+### P2-3 发布矩阵暗示了不存在的质量 — `doing`（v5.5.84 资产名已标注）
+
+- **现状**：一次出 6 个 Go 目标 + Android + 5 个 Tauri 包，但 ARM64 / Android 只到“能编能启”。
+- **已做**：Go 的 `*arm64*` / `android*` 资产加 `-experimental` 后缀，Windows ARM64 Tauri 安装器加 `experimental-` 前缀；Release 说明单列“正经支持 / 实验构建”。
+- **剩余**：CI 未实跑，资产名只在 workflow 里生效；下个 tag 出包时核对。
+
+### P2-4 签名缺失不阻断发布 — `doing`（v5.5.84 缺密钥强制 draft）
+
+- **现状**：`TSG_SIGN_KEY_B64` 未配置时只打 warning，`exit 0`，无签名资产照样公开发。
+- **已做**：签名步骤输出 `signed=true/false`；Release 的 `draft` 绑定 `signed != 'true'`。缺密钥时构建仍完成，但 release 是草稿，必须人工确认才能公开。
+- **剩余**：真正的长期签名密钥（含 `TSG_SIGN_PQ_KEY_B64` 的 ML-DSA 私钥）仍需要外部保管与轮换约定，本地无法代签。
+
+### P2-5 体积口径 — `doing`（v5.5.84 改为约 10 MB）
+
+- **现状**：README 原写 9.9 MB（v5.5.82 Release 实测）；Go 1.25 本地 `-s -w` 构建约 11 MB。
+- **已做**：README 首屏、正文、页脚统一为“约 10 MB（以 Release 资产为准）”。
+- **剩余**：下个 Release 用 CI 产物复核并回填精确值。
+
+---
+
+## 五、怎么用这份账本
+
+1. 每周挑一条 `todo`，从 P0 往下拿；`blocked` 的不要碰，等外部条件。
+2. 改完先跑 `bash scripts/check.sh`；带安全影响的再加 `--attacks`。
+3. 门禁全绿、进 main 之后，把状态改成 `done`，并在“本轮已收口”表里补一行证据。
+4. 新增条目必须带证据（文件、行数、命令输出），不接受“感觉这里可以优化”。

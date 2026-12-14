@@ -24,6 +24,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -36,6 +37,7 @@ import (
 	"github.com/HP-jh/TarsSecureGuard/internal/collab"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"github.com/HP-jh/TarsSecureGuard/internal/mesh"
+	"github.com/HP-jh/TarsSecureGuard/pkg/pqsign"
 )
 
 // collabPolicyFile 是本地策略文件：不含任何密钥，只含开关与白名单。
@@ -87,11 +89,25 @@ func getCollabBus() (*collab.Bus, error) {
 			return
 		}
 		collabBusVal = collab.NewBus(priv.Public().(ed25519.PublicKey))
+		collabBusVal.RequirePQ = meshRequirePQ()
 	})
 	if collabBusVal == nil {
 		return nil, errors.New("协作总线未初始化（网关身份密钥不可用）")
 	}
 	return collabBusVal, nil
+}
+
+// signCollabRoot 签根票：后量子钥可用就双签；不可用且开了 requirePQ 就拒绝，
+// 否则退回旧的单签口径（兼容期，旧节点仍能验）。
+func signCollabRoot(priv ed25519.PrivateKey, issuer, subject, skill, target string, depth int, ttl time.Duration, jti string, now time.Time) (*collab.Delegation, error) {
+	seed, serr := loadMeshPQSeed()
+	if serr == nil {
+		return collab.NewRootDual(issuer, subject, skill, target, depth, ttl, jti, now, priv, pqsign.AlgMLDSA65, seed)
+	}
+	if meshRequirePQ() {
+		return nil, fmt.Errorf("mesh.requirePQ=true 但 mesh 后量子钥不可用：%w", serr)
+	}
+	return collab.NewRoot(issuer, subject, skill, target, depth, ttl, jti, now, priv)
 }
 
 func getBrowserBroker() (*agentbrowser.Broker, error) {
@@ -266,8 +282,8 @@ func handleCollabToken(w http.ResponseWriter, r *http.Request) {
 		collabError(w, err)
 		return
 	}
-	d, err := collab.NewRoot("gw:"+nodeID, req.Subject, req.Skill, req.Target, req.Depth,
-		time.Duration(req.TTLSec)*time.Second, jti, time.Now(), priv)
+	d, err := signCollabRoot(priv, "gw:"+nodeID, req.Subject, req.Skill, req.Target, req.Depth,
+		time.Duration(req.TTLSec)*time.Second, jti, time.Now())
 	if err != nil {
 		collabError(w, err)
 		return

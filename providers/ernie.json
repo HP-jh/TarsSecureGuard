@@ -1,5 +1,6 @@
 {
   "id": "ernie",
+  "verified": "unverified",
   "name": "百度文心一言 (千帆)",
   "kind": "cloud",
   "protocol": "openai-compat",

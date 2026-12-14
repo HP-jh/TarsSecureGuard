@@ -21,6 +21,7 @@ func collabTestEnv(t *testing.T, enabled bool, domains []string) {
 	t.Helper()
 	dir := t.TempDir()
 	t.Setenv("TSG_APP_DIR", dir)
+	isolateAuditForTest(t)
 	if err := os.MkdirAll(filepath.Join(dir, "state"), 0o700); err != nil {
 		t.Fatal(err)
 	}

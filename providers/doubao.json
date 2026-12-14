@@ -1,5 +1,6 @@
 {
   "id": "doubao",
+  "verified": "unverified",
   "name": "字节豆包 (火山方舟)",
   "kind": "cloud",
   "protocol": "openai-compat",

@@ -1,5 +1,6 @@
 {
   "id": "llamacpp",
+  "verified": "unverified",
   "name": "llama.cpp (llama-server)",
   "kind": "local",
   "protocol": "openai-compat",

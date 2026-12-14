@@ -40,7 +40,7 @@ func isPublicRoute(p string) bool {
 	if p == "/i18n.js" {
 		return true
 	}
-	// v5.5.82：前端拆出的样式与脚本与入口同权限——内容是固定的静态资源，
+	// v5.5.83：前端拆出的样式与脚本与入口同权限——内容是固定的静态资源，
 	// 不含租户或密钥；形状由 frontendAsset 的正则钉死，不放开任意 frontend/*。
 	if p == "/app.css" || strings.HasPrefix(p, "/app.") {
 		return true
@@ -56,10 +56,21 @@ func isPublicRoute(p string) bool {
 func gatewayAPIKey() string {
 	cfgMu.RLock()
 	defer cfgMu.RUnlock()
-	if cfg.Security.APIKey == "" {
+	return gatewayAPIKeyLocked(cfg.Security.APIKey)
+}
+
+// gatewayAPIKeyLocked 与 gatewayAPIKey 同语义，但要求调用方已持有 cfgMu 读锁，
+// 并由调用方把当前配置里的 key 传进来（不在函数内再碰全局 cfg）。
+//
+// v5.5.84：userFromRequest / identityFromRequest 是在 RLock 里调用本函数的。
+// 之前它们直接调 gatewayAPIKey，等于"读锁里再取读锁"——Go 的 RWMutex 在有写者
+// 排队时不允许重入，写者等第一个 RUnlock、读者等写者让路，整个 cfgMu 会卡死。
+// 已持锁的代码一律用这个名字，别再调 gatewayAPIKey。
+func gatewayAPIKeyLocked(key string) string {
+	if key == "" {
 		return apiKeyDefault
 	}
-	return cfg.Security.APIKey
+	return key
 }
 
 func userFromRequest(r *http.Request) (name string, role string, ok bool) {
@@ -75,8 +86,8 @@ func userFromRequest(r *http.Request) (name string, role string, ok bool) {
 			return u.Name, u.Role, true
 		}
 	}
-	// 回退单管理员模式
-	want := gatewayAPIKey()
+	// 回退单管理员模式（已在读锁内，必须用 locked 变体）
+	want := gatewayAPIKeyLocked(cfg.Security.APIKey)
 	if want != "" && subtle.ConstantTimeCompare([]byte(key), []byte(want)) == 1 {
 		return "admin", "admin", true
 	}
@@ -96,7 +107,7 @@ func extractAPIKey(r *http.Request) string {
 
 // requireRole 中间件：拒绝无所需角色的请求。
 //
-// v5.5.82：这里不再自己遍历角色，改为调用唯一决策函数 authzDecide（矩阵 + 本路由
+// v5.5.83：这里不再自己遍历角色，改为调用唯一决策函数 authzDecide（矩阵 + 本路由
 // 角色下限），与 gatewayMiddleware 走同一套判定。本层保留为纵深——即使将来有人绕开
 // 中间件直接挂 handler，也会被这里拦下，但两层不可能给出不同结论。
 func requireRole(next http.HandlerFunc, roles ...string) http.HandlerFunc {

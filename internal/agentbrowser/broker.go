@@ -139,7 +139,10 @@ func (b *Broker) Open(agent string) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Join(b.p.Root, key, id)
+	// Windows 的文件名不允许冒号。`home:agent` 这种命名空间写法只在标识层有意义，
+	// 落到目录上统一换成 '-'，两个平台的目录结构保持一致。
+	dirKey := strings.ReplaceAll(key, ":", "-")
+	dir := filepath.Join(b.p.Root, dirKey, id)
 	prof := filepath.Join(dir, "profile")
 	dl := filepath.Join(dir, "downloads")
 	if err := os.MkdirAll(prof, 0o700); err != nil {

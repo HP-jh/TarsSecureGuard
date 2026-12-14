@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -23,7 +24,9 @@ import (
 	"time"
 
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/keyfile"
 	"github.com/HP-jh/TarsSecureGuard/internal/mesh"
+	"github.com/HP-jh/TarsSecureGuard/pkg/pqsign"
 )
 
 var (
@@ -31,12 +34,63 @@ var (
 	meshHub     *mesh.Hub
 	meshKeyMu   sync.Mutex
 	meshKey     ed25519.PrivateKey
+	meshPQMu    sync.Mutex
+	meshPQSeed  []byte
 )
+
+// loadMeshPQSeed 读取（或首次生成）mesh 的 ML-DSA-65 附加钥种子。
+// 文件用容器 v2 存，alg 必须是 mldsa65；存在但损坏时拒绝重建——
+// 与 Ed25519 身份钥同一口径，静默换 PQ 钥会让已绑定的证明全部失效。
+func loadMeshPQSeed() ([]byte, error) {
+	meshPQMu.Lock()
+	defer meshPQMu.Unlock()
+	if len(meshPQSeed) == 32 {
+		return meshPQSeed, nil
+	}
+	path := filepath.Join(appDir(), "state", "mesh-key-pq.bin")
+	b, rerr := os.ReadFile(path)
+	if rerr == nil {
+		c, derr := keyfile.Decode(b)
+		if derr != nil {
+			return nil, fmt.Errorf("mesh 后量子私钥容器损坏：%w", derr)
+		}
+		if c.Alg != keyfile.AlgMLDSA65 {
+			return nil, errors.New(fmt.Sprintf("mesh 后量子私钥容器算法为 %s，应为 %s", c.Alg, keyfile.AlgMLDSA65))
+		}
+		if len(c.Payload) != 32 {
+			return nil, errors.New(fmt.Sprintf("mesh 后量子私钥种子长度 %d，应为 32", len(c.Payload)))
+		}
+		meshPQSeed = c.Payload
+		return meshPQSeed, nil
+	}
+	if !os.IsNotExist(rerr) {
+		return nil, fmt.Errorf("mesh 后量子私钥文件不可读，拒绝重建：%w", rerr)
+	}
+	seed, _, err := pqsign.GenerateKey(pqsign.AlgMLDSA65)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(path, keyfile.Encode(keyfile.AlgMLDSA65, seed, time.Now()), 0o600); err != nil {
+		return nil, err
+	}
+	meshPQSeed = seed
+	return seed, nil
+}
 
 func meshEnabled() bool {
 	cfgMu.RLock()
 	defer cfgMu.RUnlock()
 	return cfg.Mesh.Enabled
+}
+
+// meshRequirePQ 读取"是否强制后量子证明"的配置。
+func meshRequirePQ() bool {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	return cfg.Mesh.RequirePQ
 }
 
 func meshIdentity() (nodeID, agentID string, level int, endpoint string) {
@@ -62,6 +116,7 @@ func meshIdentity() (nodeID, agentID string, level int, endpoint string) {
 func getMeshHub() *mesh.Hub {
 	meshHubOnce.Do(func() {
 		meshHub = mesh.NewHub()
+		meshHub.RequirePQ = meshRequirePQ()
 		// 只登记本节点，不主动连 peers（发现由 F2 的 ping/ack 负责）。
 		if c, err := ownMeshCard(); err == nil {
 			_ = meshHub.Register(c)
@@ -70,8 +125,38 @@ func getMeshHub() *mesh.Hub {
 	return meshHub
 }
 
+// decodeMeshKey 解出 Ed25519 私钥：先试 v2 容器（alg 必须是 ed25519，载荷可以是
+// 64 字节完整私钥或 32 字节种子），magic 不匹配才回退旧的 64 字节裸钥。
+// 容器 magic 命中但校验失败时不回退——损坏文件不能被当成另一把钥匙。
+func decodeMeshKey(raw []byte) (ed25519.PrivateKey, error) {
+	if c, err := keyfile.Decode(raw); err == nil {
+		if c.Alg != keyfile.AlgEd25519 {
+			return nil, errors.New(fmt.Sprintf("mesh 私钥容器算法为 %s，应为 ed25519", c.Alg))
+		}
+		switch len(c.Payload) {
+		case ed25519.PrivateKeySize:
+			return ed25519.PrivateKey(c.Payload), nil
+		case ed25519.SeedSize:
+			return ed25519.NewKeyFromSeed(c.Payload), nil
+		default:
+			return nil, errors.New(fmt.Sprintf("mesh 私钥容器载荷 %d 字节，应为 %d（完整私钥）或 %d（种子）",
+				len(c.Payload), ed25519.PrivateKeySize, ed25519.SeedSize))
+		}
+	} else if !errors.Is(err, keyfile.ErrNotContainer) {
+		return nil, fmt.Errorf("mesh 私钥容器损坏：%w", err)
+	}
+	if len(raw) == ed25519.PrivateKeySize {
+		return ed25519.PrivateKey(raw), nil
+	}
+	return nil, errors.New(fmt.Sprintf("mesh 私钥格式无法识别（%d 字节，需 v2 容器或 %d 字节裸钥）", len(raw), ed25519.PrivateKeySize))
+}
+
 // loadMeshKey 从 state/mesh-key.bin 读取 Ed25519 私钥；不存在则生成并落盘。
 // 私钥不进配置、不进日志、不进发布物。
+//
+// v5.5.85：文件存在但读不了/解析不了时拒绝重建（与审计钥同一口径）。
+// 旧实现会在读失败时直接生成新钥覆盖——那等于静默换身份，所有已登记的
+// 能力卡与票据锚一次性失效，且现场看不到原因。轮换必须是显式运维动作。
 func loadMeshKey() (ed25519.PrivateKey, error) {
 	meshKeyMu.Lock()
 	defer meshKeyMu.Unlock()
@@ -79,9 +164,17 @@ func loadMeshKey() (ed25519.PrivateKey, error) {
 		return meshKey, nil
 	}
 	path := filepath.Join(appDir(), "state", "mesh-key.bin")
-	if b, err := os.ReadFile(path); err == nil && len(b) == ed25519.PrivateKeySize {
-		meshKey = ed25519.PrivateKey(b)
-		return meshKey, nil
+	b, rerr := os.ReadFile(path)
+	if rerr == nil {
+		k, derr := decodeMeshKey(b)
+		if derr != nil {
+			return nil, fmt.Errorf("mesh 私钥文件已存在但无法解析（%d 字节），拒绝覆盖：%w", len(b), derr)
+		}
+		meshKey = k
+		return k, nil
+	}
+	if !os.IsNotExist(rerr) {
+		return nil, fmt.Errorf("mesh 私钥文件不可读，拒绝重建：%w", rerr)
 	}
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -90,7 +183,7 @@ func loadMeshKey() (ed25519.PrivateKey, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(path, priv, 0o600); err != nil {
+	if err := os.WriteFile(path, keyfile.Encode(keyfile.AlgEd25519, priv, time.Now()), 0o600); err != nil {
 		return nil, err
 	}
 	meshKey = priv
@@ -102,6 +195,10 @@ func ownMeshCard() (*mesh.Card, error) {
 	if err != nil {
 		return nil, err
 	}
+	seed, err := loadMeshPQSeed()
+	if err != nil {
+		return nil, err
+	}
 	nodeID, agentID, level, endpoint := meshIdentity()
 	now := time.Now()
 	// Caps 用固定能力标签，peers 不是能力，不混进卡片。
@@ -110,7 +207,7 @@ func ownMeshCard() (*mesh.Card, error) {
 		NodeID: nodeID, AgentID: agentID, Level: level, Endpoint: endpoint,
 		Caps: caps, IssuedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 	}
-	if err := c.Sign(priv); err != nil {
+	if err := c.SignDual(priv, pqsign.AlgMLDSA65, seed); err != nil {
 		return nil, err
 	}
 	return c, nil
@@ -136,7 +233,7 @@ func handleMeshCard(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
 	}
-	// v5.5.82：这张卡要原样交给对端验签，任何一个字段被打码都会让签名失效
+	// v5.5.83：这张卡要原样交给对端验签，任何一个字段被打码都会让签名失效
 	// （endpoint 被 IPv4 规则吃掉就是上一版的真故障）。整条响应跳过脱敏。
 	w.Header().Set("X-TSG-Mask", "off")
 	kernel.WriteJSON(w, c)

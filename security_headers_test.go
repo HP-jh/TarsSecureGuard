@@ -2,18 +2,15 @@
 package main
 
 import (
-	"context"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"tarssecureguard-v41/crownext/security"
 )
 
-// TestV464VersionBumped 版本号必须已升至 5.5.82
+// TestV464VersionBumped 版本号必须已升至 5.5.83
 func TestV464VersionBumped(t *testing.T) {
-	if version != "5.5.82" {
-		t.Fatalf("version expected 5.5.82, got %s", version)
+	if version != "5.5.89" {
+		t.Fatalf("version expected 5.5.84, got %s", version)
 	}
 }
 
@@ -60,30 +57,4 @@ func TestV464SecurityHeaders(t *testing.T) {
 			t.Errorf("既有安全响应头 %s 丢失", k)
 		}
 	}
-}
-
-// TestV464SecurityEngineVersionSync 安全评分引擎版本号必须与网关主版本同步
-// （v4.6.4 修复：此前引擎硬编码 4.6.2，评分页展示旧版本号）
-func TestV464SecurityEngineVersionSync(t *testing.T) {
-	e := security.NewScoreEngine()
-	e.RegisterEvaluator(&v464FakeEvaluator{name: "A", weight: 1.0, score: 90})
-	rep, err := e.Evaluate(context.Background())
-	if err != nil {
-		t.Fatalf("evaluate error: %v", err)
-	}
-	if rep.Version != version {
-		t.Errorf("安全评分报告版本 %s 与网关版本 %s 不同步（历史漂移回归）", rep.Version, version)
-	}
-}
-
-type v464FakeEvaluator struct {
-	name   string
-	weight float64
-	score  float64
-}
-
-func (f *v464FakeEvaluator) Name() string    { return f.name }
-func (f *v464FakeEvaluator) Weight() float64 { return f.weight }
-func (f *v464FakeEvaluator) Evaluate(ctx context.Context) (security.Dimension, error) {
-	return security.Dimension{Name: f.name, Score: f.score, Weight: f.weight}, nil
 }

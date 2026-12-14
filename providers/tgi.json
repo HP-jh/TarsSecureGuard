@@ -1,5 +1,6 @@
 {
   "id": "tgi",
+  "verified": "unverified",
   "name": "Text Generation Inference (TGI)",
   "kind": "local",
   "protocol": "openai-compat",

@@ -1,5 +1,6 @@
 {
   "id": "groq",
+  "verified": "unverified",
   "name": "Groq",
   "kind": "cloud",
   "protocol": "openai-compat",

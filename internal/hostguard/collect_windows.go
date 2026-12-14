@@ -93,7 +93,10 @@ func psOut(script string) string {
 	}
 	// -Command 在跨进程、含换行/嵌套引号时容易被二次解析吞掉输出；
 	// -EncodedCommand 走 UTF-16LE base64，参数只过一个通道，最稳。
-	cmd := exec.Command(exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePS(script))
+	// v5.5.84: 去掉 -ExecutionPolicy Bypass。执行策略只约束脚本文件，
+	// 不约束 -EncodedCommand，这里本来就不需要绕过；留着只会给杀软
+	// 启发式多一个"绕过执行策略"的特征串。
+	cmd := exec.Command(exe, "-NoProfile", "-NonInteractive", "-EncodedCommand", encodePS(script))
 	// 必须分开接：PowerShell 在重定向时会把它自己的错误/进度流以 CLIXML 写到 stderr，
 	// 混进 stdout 会让 "#< CLIXML" 前缀毁掉 JSON 解析。
 	var stdout, stderr bytes.Buffer

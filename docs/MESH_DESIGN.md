@@ -1,6 +1,6 @@
 # 去中心化组网与资源调度（v5.0-F 技术方案）
 
-状态：**部分落地**（v5.4.0 开发线）。已实现：Rust `mesh/tsg-meshd` 的 DRF 调度、QUIC 成员 ping/pong、SWIM 风格 `Alive -> Suspect -> Dead` 故障检测与配置式种子探测；Go `internal/mesh` 的单机 DRF 与 `/api/mesh/status|schedule`。未实现：gossip/反熵、incarnation、动态种子发现、跨机任务下发、mTLS 轮换。本文件仍是施工依据，未实现项不按“已可用”宣传。
+状态：**部分落地**（v5.5.88 开发线）。已实现：Rust `mesh/tsg-meshd` 的 DRF 调度、QUIC 成员 ping/pong、SWIM 风格 `Alive -> Suspect -> Dead` 故障检测与配置式种子探测；Go `internal/mesh` 的单机 DRF、`/api/mesh/status|schedule`，以及 v5.5.87 的局域网 UDP 自动发现（签名能力卡信标、按公钥指纹信任、显式信任后才登记 Hub）。未实现：gossip/反熵、incarnation、跨机任务下发、mTLS 轮换。本文件仍是施工依据，未实现项不按“已可用”宣传。
 落地顺序 F1 成员与能力 → F2 任务与调度 → F3 联邦治理，每期独立可验收、可回滚。
 
 ## 一、要解决的问题与不做的事
@@ -75,6 +75,14 @@
 
 每个节点首次启动生成 ed25519 密钥对，节点 ID = 公钥指纹前 16 位。加入网络需要**种子节点签名**（离线或半离线，一次一条，可吊销）；种子之间互相 pinning，形成信任网。节点间通信用 Noise/TLS 通道（Go 标准库 `crypto/tls` 自签 + pinning，不引第三方），消息体再签一次，防中间人替换。
 
+v5.5.84 起，能力卡与信封可在 Ed25519 签名之外附带 `PQ` 证明（`pkg/pqsign`）：Ed25519 身份钥给 ML-DSA 公钥签绑定消息，验签先验绑定再验 ML-DSA。`mesh.requirePQ=true` 时，卡与信封必须带可验证的 PQ 证明；默认 false，旧节点不认识 `PQ` 字段会原样忽略。私钥落盘改用 `state/mesh-key.bin` 的 v2 容器；文件存在但读不了时拒绝重建，轮换必须是显式运维动作。
+
+### 7.1 v5.5.87 局域网自动发现（只发现，不自动信任）
+
+默认仍是 `mesh.enabled=false`。开启后，每个节点在 UDP 18891 上每 10 秒广播一份 `TSG-DISCOVER/1` 信标，信标里带完整自签名能力卡；35 秒没收到就视为离线。接收方先验卡（Ed25519，必要时 ML-DSA），再按公钥指纹识别设备，**只写入“附近设备”列表**，不会自动登记进 Hub，也不会自动授予任务执行权。
+
+首次连接必须由用户点“信任并连接”：`POST /api/mesh/trust` 验签、检查过期、拒绝本机、按指纹去重、写入 `mesh.trustedFingerprints` 后，才把该卡拉进 Hub。此后该设备再广播，worker 会自动登记；设备换 `nodeId` 但公钥不变时，信任仍然有效——信任钉的是公钥，不是可改的标签。发现包上限 16KB，防止大载荷拖住接收循环；发现层不解析任务、不执行任务。
+
 三条硬规则：
 
 1. 未签名的节点能"看见"网络但不能投递任务（observe-only）；
@@ -85,6 +93,34 @@
 
 **F1 成员与能力**（文件：`member.go` `discover.go` `capability.go` `nodecert.go`）
 验收：两台机器互认（成员表 30 秒内收敛）；拔网线后 suspect→dead 判定在 90 秒内；能力卡过期即不可调度；未签名节点只能 observe。默认 `mesh.enabled=false`，关着的时候零监听端口。
+
+### 7.2 v5.5.88 团队身份、访问密钥与老板通知
+
+v5.5.87 解决“能看见设备”，v5.5.88 解决“看见之后怎么认人、怎么发通知”。
+
+- **Profile 与 Card 分开签名**：`internal/mesh/profile.go` 定义 `Profile{nodeId, agentId, nickname, role}`，用同一把 mesh Ed25519 私钥签名，但**不修改 Card 的 canonical 字节**，旧能力卡验签不受影响。发现包 `TSG-DISCOVER/1` 增加可选 `profile` 字段；接收方先验 Card，再验 Profile，且 NodeID/AgentID 必须一致，才把昵称/角色标为有效。
+- **角色不是安全凭证**：`owner`（老板）/`admin`（管理员）/`member`（员工）只决定本机 UI 是否显示发送框，以及接收端是否接受这类消息；真正的准入仍是访问密钥 + 公钥指纹信任。任何已信任成员都可以改自己的本地角色，所以文档不把“自称老板”写成权限提升。
+- **访问密钥**：24 字节随机钥，配置只存 `sha256` 和末尾 6 位提示，明文只在生成那一次返回。设置后，`/api/mesh/trust` 必须带对密钥才接受新设备；轮换只影响下一次加入，不自动踢掉已信任设备。
+- **老板指纹钉扎**：`mesh.ownerFingerprint`。老板本机设成 owner 时写入自己的公钥指纹；员工第一次信任一位 profile 角色为 owner 的设备时，如果本机还没钉过老板，会自动钉住该公钥。之后只接受这台设备发来的通知，其他已信任设备即使自称老板也会被拒。员工自己改角色不会改变钉扎。
+- **通知传输**：`POST /api/mesh/notify/send` 由老板/管理员发 1–2000 字文本，消息用 mesh 私钥签名，复用发现器的 UDP socket（`TSG-TEAM/1`）点对点发送。**不再对局域网开第二个 HTTP 端口**；UDP 目标只允许私网/回环地址，消息时间窗口 ±10 分钟，按 ID 去重。
+- **收件箱**：`GET /api/mesh/inbox` / `POST /api/mesh/inbox/read`，落盘 `state/team-inbox.json`，最多 200 条；前端 5 秒轮询，站内 toast + 浏览器系统通知（授权后）。
+- **发现端口**：worker 必须显式绑定 `mesh.DiscoveryPort=18891`。v5.5.87 漏传 `Port`，实际绑定了随机端口，是本轮修掉的真问题。
+
+边界：没有实现 gossip/反熵、mTLS 轮换；通知不保证跨网段/跨 VLAN 可达，UDP 丢包没有 ACK 重传。
+
+### 7.3 v5.5.89 派工单：编号、回执与验收
+
+v5.5.88 的通知是“说完就散”，这一版补一条有状态的线：**派出去 → 接单 → 回执 → 验收/退回**。
+
+- **一张单一个目标**：`POST /api/mesh/tasks/dispatch` 给每个目标设备各生成一张工单（独立 ID、独立编号），避免多人共用一张单互相覆盖回执。编号在本机按 01–99 循环，只为“好找”，全局唯一性靠 16 字节 ID。
+- **状态机**：`assigned`（已派工）→ `running`（执行中）→ `waiting`（待验收）→ `done` / `rejected`。退回后仍可再次回执，状态回到 `waiting`。
+- **回执与验收**：`POST /api/mesh/tasks/receipt` 只能由被派工的一方发，且必须 `toFingerprint` 等于本机；`POST /api/mesh/tasks/verdict` 只能由派工人对自己派出的单发。回执原文存在同一张单上，不写进审计正文。
+- **只提醒要拍板的**：前端只在“待验收”数量增加时弹通知；执行中的单只更新列表，不打断人。
+- **协议隔离**：`TSG-TASK/1` 与 `TSG-TEAM/1` 共用 UDP 18891，但标记不同、回调不同；派工单不会误进聊天收件箱。
+- **准入**：工单用 mesh Ed25519 私钥签名，接收端只认 Hub 中已信任卡；本机钉了 `ownerFingerprint` 时只收这台老板设备的单；时间窗口 ±10 分钟，按消息 ID 去重。
+- **账本**：`state/team-tasks.json`，最多 200 条，0600；重复包按 `msgId` 吞掉，不重复入账。
+
+边界：回执和验收都需要对方在线（UDP 点对点）。对方离线时接口返回冲突提示，结果先记在本机，等对方上线后需要重新操作；没有做离线队列自动重投。
 
 **F2 任务与调度**（文件：`taskproto.go` `sched.go` `mesh_http.go`）
 验收：1000 次调度决策 P99 < 5ms；重复投递同 `idem` 只执行一次；被闸门拦下的步骤在接收方留审计且不重试；deadline 过期任务直接拒收；跨节点执行全链路审计可用 `idem` 串起来。

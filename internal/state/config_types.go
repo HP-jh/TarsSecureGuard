@@ -36,22 +36,36 @@ type Config struct {
 	} `json:"search"`
 	// Update 发布物签名策略（对 SHA256SUMS 清单的 Ed25519 分离签名）
 	Update struct {
-		TrustedKeys      []string `json:"trustedKeys"`      // base64 公钥，可多把轮换
+		TrustedKeys      []string `json:"trustedKeys"`      // base64 Ed25519 公钥，可多把轮换
+		TrustedPQKeys    []string `json:"trustedPQKeys"`    // base64 ML-DSA 公钥；非空则钉住允许的后量子钥
 		RequireSignature bool     `json:"requireSignature"` // true = 无签名拒装
+		RequirePQ        bool     `json:"requirePQ"`        // true = 必须有可验证的 ML-DSA 附加签名
 	} `json:"update"`
 	// Mesh 去中心化组网（v5.0 最小实现，默认关闭）
 	Mesh struct {
-		Enabled  bool     `json:"enabled"`
-		NodeID   string   `json:"nodeId"`
-		AgentID  string   `json:"agentId"`
-		Level    int      `json:"level"`
-		Endpoint string   `json:"endpoint"`
-		Peers    []string `json:"peers"`
+		Enabled             bool     `json:"enabled"`
+		NodeID              string   `json:"nodeId"`
+		AgentID             string   `json:"agentId"`
+		Level               int      `json:"level"`
+		Endpoint            string   `json:"endpoint"`
+		Peers               []string `json:"peers"`
+		AutoDiscover        bool     `json:"autoDiscover"`        // v5.5.89：局域网自动发现；enabled 时默认开
+		TrustedFingerprints []string `json:"trustedFingerprints"` // 已信任设备公钥指纹（sha256 前 16 位），不是 NodeID
+		RequirePQ           bool     `json:"requirePQ"`           // true = 能力卡/信封必须带可验证的 ML-DSA 证明
+		// v5.5.89：团队身份。昵称/角色随发现信标签名广播；访问密钥只存 sha256，
+		// 明文只在生成那一次返回，避免配置备份把组网口令一起带走。
+		Nickname         string `json:"nickname"`
+		Role             string `json:"role"`             // owner（老板）| admin（管理员）| member（员工）
+		AccessKeyHash    string `json:"accessKeyHash"`    // sha256(accessKey) 十六进制
+		AccessKeyHint    string `json:"accessKeyHint"`    // 末尾 6 位，仅用于界面识别
+		OwnerFingerprint string `json:"ownerFingerprint"` // 接收通知时只认这台“老板设备”
 	} `json:"mesh"`
 	// Community 社区 MCP 包信任策略（验证锚 + 未签名策略）
 	Community struct {
 		TrustedKeys   []string `json:"trustedKeys"`   // base64 Ed25519 公钥，可多把轮换
+		TrustedPQKeys []string `json:"trustedPQKeys"` // base64 ML-DSA 公钥，可多把轮换
 		AllowUnsigned bool     `json:"allowUnsigned"` // 显式放行未签名包（默认 false）
+		RequirePQ     bool     `json:"requirePQ"`     // true = 必须带可验证的 ML-DSA 证明
 	} `json:"community"`
 	Security struct {
 		WAFEnabled        bool        `json:"wafEnabled"`

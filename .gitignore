@@ -44,3 +44,8 @@ node_modules/
 /knowledge/
 config.json.bak*
 guard/tsg-guardd/target/
+
+# 构建产物（不入库，避免仓库被二进制撑大）
+/tsg-audit-verify
+/tsg-sign
+/genicons

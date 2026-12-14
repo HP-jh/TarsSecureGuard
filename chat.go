@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
@@ -57,6 +58,17 @@ type ToolCallFunc struct {
 type ChatOpts struct {
 	Tools      json.RawMessage
 	ToolChoice json.RawMessage
+	// Ctx 是本次请求的上下文。HTTP 入口传 r.Context()，客户端断开即取消
+	// 上游调用；后台任务（巡检、预热）留 nil，退回 Background 并自行管生命周期。
+	Ctx context.Context
+}
+
+// reqCtx 出站请求统一从这里取上下文，避免每个调用点各写一遍 nil 判断。
+func (o ChatOpts) reqCtx() context.Context {
+	if o.Ctx != nil {
+		return o.Ctx
+	}
+	return context.Background()
 }
 
 // ChatResult v3.3.0 富返回：内容 + 后端 + 用量 + 函数调用
@@ -299,7 +311,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if rerouted {
 		logMsg("[V33] " + rerouteNote)
 	}
-	opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice}
+	opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice, Ctx: r.Context()}
 	content, backend, _, err := routeChatSmartEx(routeModel, req.Messages, id.Role, pref, opts, traceFromReq(r))
 	reply := content
 	if err != nil {
@@ -522,7 +534,7 @@ func callOpenAICompatibleEx(endpoint, apiKey, model string, msgs []Message, opts
 	if err != nil {
 		return res, err
 	}
-	req, err := http.NewRequest("POST", endpoint, bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(opts.reqCtx(), "POST", endpoint, bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return res, err
 	}
@@ -556,7 +568,7 @@ func callOpenAICompatibleEx(endpoint, apiKey, model string, msgs []Message, opts
 }
 
 // callOllamaChatEx v3.3.0：ollama 富路径（usage 取 prompt_eval_count/eval_count）
-func callOllamaChatEx(model string, msgs []Message, trace string) (ChatResult, error) {
+func callOllamaChatEx(model string, msgs []Message, trace string, ctx context.Context) (ChatResult, error) {
 	res := ChatResult{Backend: "ollama"}
 	var om []map[string]string
 	for _, m := range msgs {
@@ -568,7 +580,7 @@ func callOllamaChatEx(model string, msgs []Message, trace string) (ChatResult, e
 		"stream":   false,
 	}
 	jsonBody, _ := json.Marshal(body)
-	req, err := http.NewRequest("POST", ollamaBase+"/api/chat", bytes.NewBuffer(jsonBody))
+	req, err := http.NewRequestWithContext(ctx, "POST", ollamaBase+"/api/chat", bytes.NewBuffer(jsonBody))
 	if err != nil {
 		return res, err
 	}
@@ -666,7 +678,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 		if rerouted {
 			logMsg("[V33] " + rerouteNote)
 		}
-		opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice}
+		opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice, Ctx: r.Context()}
 		res, err := routeChatEx(routeModel, req.Messages, opts)
 		if err != nil {
 			kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error(), "backend": res.Backend}})

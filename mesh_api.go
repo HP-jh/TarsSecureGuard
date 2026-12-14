@@ -23,9 +23,19 @@ func handleMeshStatus(w http.ResponseWriter, r *http.Request) {
 	path := mesh.LocateRustSidecar()
 	sidecar := mesh.RustSidecar{Path: path}
 	status := map[string]interface{}{
-		"platform":  mesh.Platform(),
-		"available": false,
-		"path":      path,
+		"platform":     mesh.Platform(),
+		"available":    false,
+		"path":         path,
+		"enabled":      meshEnabled(),
+		"autoDiscover": meshAutoDiscover(),
+	}
+	if running, addr := meshDiscoverySnapshot(); running {
+		status["discovery"] = map[string]interface{}{"running": true, "addr": addr}
+	} else {
+		status["discovery"] = map[string]interface{}{"running": false}
+		if msg := meshDiscoveryError(); msg != "" {
+			status["discovery"].(map[string]interface{})["error"] = msg
+		}
 	}
 	if path != "" {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)

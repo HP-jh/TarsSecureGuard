@@ -7,6 +7,7 @@ package main
 // parseOpenAIFull 富解析 / extractJSONPath。
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -182,7 +183,7 @@ func TestV330CustomProviderEndToEnd(t *testing.T) {
 		{Role: "system", Content: "你是助手"},
 		{Role: "user", Content: "打个招呼"},
 	}
-	content, _, err := callCustomProvider(spec, "my-model", msgs, "sk-test-key", "")
+	content, _, err := callCustomProvider(spec, "my-model", msgs, "sk-test-key", "", context.Background())
 	if err != nil {
 		t.Fatalf("custom 协议调用失败: %v", err)
 	}
@@ -207,7 +208,7 @@ func TestV330CustomProviderBadPath(t *testing.T) {
 	defer ts.Close()
 	spec := ProviderSpec{ID: "c", Protocol: "custom", BaseURL: ts.URL,
 		Custom: &CustomAdapterSpec{Path: "/", Body: map[string]interface{}{"q": "{{.User}}"}, ResponsePath: "a.b.c"}}
-	_, _, err := callCustomProvider(spec, "m", []Message{{Role: "user", Content: "x"}}, "", "")
+	_, _, err := callCustomProvider(spec, "m", []Message{{Role: "user", Content: "x"}}, "", "", context.Background())
 	if err == nil || !strings.Contains(err.Error(), "responsePath") {
 		t.Errorf("未命中 responsePath 应报错，实际: %v", err)
 	}
@@ -372,7 +373,7 @@ func TestV330PlainTextBodyUnchanged(t *testing.T) {
 		{Role: "user", Content: "u"},
 	})
 	if err != nil {
-		t.Fatalf(err.Error())
+		t.Fatal(err)
 	}
 	var m map[string]interface{}
 	json.Unmarshal(body, &m)

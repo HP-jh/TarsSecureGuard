@@ -200,20 +200,16 @@ const ICONS = {
   persona: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.6 1.7-2.4 3-2.4s2.4.8 3 2.4M15 10h3M15 13.5h3"/></svg>'
 };
 const NAV_SECTIONS = [
-  { title: '工作区', items: [
-    { id: 'dashboard', icon: 'dashboard', label: '总览' },
-    { id: 'chat', icon: 'chat', label: '对话' },
-    { id: 'connect', icon: 'connect', label: '连接' },
-    { id: 'kb', icon: 'kb', label: '知识库' },
+  { title: '常用', items: [
+    { id: 'dashboard', icon: 'dashboard', label: '首页' },
+    { id: 'network', icon: 'network', label: '我的团队', badge: '核心' },
+    { id: 'security_hub', icon: 'security', label: '安全防护' },
+    { id: 'chat', icon: 'chat', label: 'AI 助手' },
   ]},
-  { title: '控制面', items: [
-    { id: 'defense', icon: 'security', label: '防护体系' },
-    { id: 'opsapi', icon: 'policy', label: '运维出口' },
-    { id: 'policy', icon: 'policy', label: '策略' },
-    { id: 'network', icon: 'network', label: '网络' },
-  ]},
-  { title: '系统', items: [
-    { id: 'security_hub', icon: 'security', label: '安全与审计' },
+  { title: '更多', items: [
+    { id: 'connect', icon: 'connect', label: '模型与连接' },
+    { id: 'kb', icon: 'kb', label: '知识与工具' },
+    { id: 'audit', icon: 'audit', label: '安全记录' },
     { id: 'settings', icon: 'settings', label: '设置' },
   ]},
 ];
@@ -270,6 +266,9 @@ function renderNav() {
     }
     html += '</div>';
   }
+  // 不把 28 个页面全塞进侧栏：常用 8 项之外，统一从一个"全部功能"入口找。
+  html += `<button type="button" class="nav-item nav-more" data-tsg-click="openCommandPalette">
+    <span class="nav-icon">${ICONS.search || ''}</span>全部功能<span class="nav-more-hint">Ctrl K</span></button>`;
   nav.innerHTML = html;
 }
 window._nav = navigateTo;
@@ -278,41 +277,36 @@ window.toggleSidebar = toggleSidebar;
 // ===================== 页面元数据 =====================
 // 一处声明，渲染宏标题、面包屑、命令面板索引都从这里取，避免三处各写一份走偏。
 const PAGE_META = [
-  // 工作区
-  { id: 'dashboard', label: '总览', crumb: '工作区 / 运行态势', group: '工作区', icon: 'dashboard' },
-  { id: 'chat', label: 'AI 对话', crumb: '工作区 / 智能交互', group: '工作区', icon: 'chat' },
-  { id: 'connect', label: '连接', crumb: '工作区 / 模型与工具', group: '工作区', icon: 'connect' },
-  // 控制面
-  { id: 'defense', label: '防护体系', crumb: '控制面 / 五层分级', group: '控制面', icon: 'security' },
-  { id: 'opsapi', label: '运维出口', crumb: '控制面 / 只有接口没有界面的能力', group: '控制面', icon: 'policy' },
-  { id: 'policy', label: '策略', crumb: '控制面 / 角色与配额', group: '控制面', icon: 'policy' },
-  { id: 'network', label: '网络', crumb: '控制面 / 组网与调度', group: '控制面', icon: 'network' },
-  // 安全
-  { id: 'security_hub', label: '安全与审计', crumb: '安全 / 防护与追踪', group: '安全', icon: 'security' },
-  { id: 'sec360', label: '安全中心', crumb: '安全 / 一键扫描', group: '安全', icon: 'security' },
-  { id: 'risk', label: '防护决策', crumb: '安全 / 运行时判定', group: '安全', icon: 'risk' },
-  { id: 'security', label: '安全总览', crumb: '安全 / 防护状态', group: '安全', icon: 'security' },
-  { id: 'waf', label: 'WAF 日志', crumb: '安全 / 拦截记录', group: '安全', icon: 'waf' },
-  // 模型
-  { id: 'models', label: '模型管理', crumb: '模型 / 运行时管理', group: '模型', icon: 'models' },
-  { id: 'meter', label: 'Token 计量', crumb: '模型 / 成本监控', group: '模型', icon: 'meter' },
-  { id: 'fallback', label: '回退策略', crumb: '模型 / 容灾配置', group: '模型', icon: 'fallback' },
-  // 工具
-  { id: 'search', label: '网页搜索', crumb: '工具 / 搜索引擎', group: '工具', icon: 'search' },
-  { id: 'mcp', label: 'MCP 工具', crumb: '工具 / MCP 协议', group: '工具', icon: 'mcp' },
-  { id: 'connectors', label: '连接器', crumb: '工具 / 外部集成', group: '工具', icon: 'connectors' },
-  { id: 'kb', label: '知识库', crumb: '工具 / 知识检索', group: '工具', icon: 'kb' },
-  // 治理
-  { id: 'governance', label: '治理面板', crumb: '治理 / 共享状态', group: '治理', icon: 'governance' },
-  { id: 'audit', label: '审计链', crumb: '治理 / 审计追踪', group: '治理', icon: 'audit' },
-  // 系统
-  { id: 'logs', label: '系统日志', crumb: '系统 / 运行日志', group: '系统', icon: 'logs' },
-  { id: 'modules', label: '模块管理', crumb: '系统 / 功能模块', group: '系统', icon: 'modules' },
-  { id: 'settings', label: '设置', crumb: '系统 / 配置', group: '系统', icon: 'settings' },
-  { id: 'about', label: '关于', crumb: '系统 / 信息', group: '系统', icon: 'about' },
-  // 协作
-  { id: 'agents', label: '智能体', crumb: '协作 / 多智能体', group: '协作', icon: 'agents' },
-  { id: 'persona', label: '职业系统', crumb: '协作 / 职业配置', group: '协作', icon: 'persona' },
+  // 常用（侧栏只展示这一组）
+  { id: 'dashboard', label: '首页', crumb: '今天的状态与常用入口', group: '常用', icon: 'dashboard' },
+  { id: 'network', label: '我的团队', crumb: '身份、职业与多设备通知', group: '常用', icon: 'network' },
+  { id: 'security_hub', label: '安全防护', crumb: '体检、拦截记录和风险判定', group: '常用', icon: 'security' },
+  { id: 'chat', label: 'AI 助手', crumb: '直接提问，或让助手调用工具', group: '常用', icon: 'chat' },
+  // 更多
+  { id: 'connect', label: '模型与连接', crumb: '接入模型、扩展工具和外部服务', group: '更多', icon: 'connect' },
+  { id: 'kb', label: '知识与工具', crumb: '搜索、知识库与可调用的工具', group: '更多', icon: 'kb' },
+  { id: 'audit', label: '安全记录', crumb: '可验证的操作与拦截记录', group: '更多', icon: 'audit' },
+  { id: 'settings', label: '设置', crumb: '密钥、界面和高级选项', group: '更多', icon: 'settings' },
+  // 以下页面仍可通过“全部功能”和命令面板进入
+  { id: 'defense', label: '防护设置', crumb: '五层防护的开关与状态', group: '高级', icon: 'security' },
+  { id: 'opsapi', label: '接口能力', crumb: '高级：只有接口、没有独立页面的能力', group: '高级', icon: 'policy' },
+  { id: 'policy', label: '权限与配额', crumb: '谁能做什么、每天用多少', group: '高级', icon: 'policy' },
+  { id: 'sec360', label: '一键体检', crumb: '检查这台电脑的防护状态', group: '安全', icon: 'security' },
+  { id: 'risk', label: '风险判定', crumb: '哪些请求被拦下、为什么', group: '安全', icon: 'risk' },
+  { id: 'security', label: '防护状态', crumb: '各项防护是否正常', group: '安全', icon: 'security' },
+  { id: 'waf', label: '拦截记录', crumb: '被规则挡住的请求', group: '安全', icon: 'waf' },
+  { id: 'models', label: '模型管理', crumb: '本机模型与云端模型', group: '模型', icon: 'models' },
+  { id: 'meter', label: '用量与费用', crumb: '模型调用花了多少', group: '模型', icon: 'meter' },
+  { id: 'fallback', label: '备用模型', crumb: '主模型失败时用哪个', group: '模型', icon: 'fallback' },
+  { id: 'search', label: '网页搜索', crumb: '搜索来源与抓取', group: '工具', icon: 'search' },
+  { id: 'mcp', label: '扩展工具', crumb: '通过 MCP 接入的工具', group: '工具', icon: 'mcp' },
+  { id: 'connectors', label: '外部服务', crumb: '飞书、Notion 等外部系统', group: '工具', icon: 'connectors' },
+  { id: 'governance', label: '共享状态', crumb: '配额与团队共享信息', group: '高级', icon: 'governance' },
+  { id: 'logs', label: '运行日志', crumb: '系统运行信息', group: '高级', icon: 'logs' },
+  { id: 'modules', label: '功能开关', crumb: '打开或关闭功能模块', group: '高级', icon: 'modules' },
+  { id: 'about', label: '关于', crumb: '版本与桌面客户端', group: '高级', icon: 'about' },
+  { id: 'agents', label: '自动化助手', crumb: '让多个助手分工', group: '高级', icon: 'agents' },
+  { id: 'persona', label: '职业模板', crumb: '按职业预设能力与模型', group: '高级', icon: 'persona' },
 ];
 
 
@@ -320,6 +314,8 @@ const PAGE_META = [
 function renderPage() {
   const page = State.get('currentPage');
   const content = document.getElementById('page-content');
+  // 离开“我的团队”时停掉自动刷新，避免后台轮询和 429。
+  if (window.__tsgMeshTimer) { clearInterval(window.__tsgMeshTimer); window.__tsgMeshTimer = null; }
 
   // 更新顶栏标题（PAGE_META 是唯一数据源，命令面板共用同一份）
   const meta = PAGE_META.find(m => m.id === page) || { label: page, crumb: '' };

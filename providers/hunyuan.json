@@ -1,5 +1,6 @@
 {
   "id": "hunyuan",
+  "verified": "unverified",
   "name": "腾讯混元",
   "kind": "cloud",
   "protocol": "openai-compat",

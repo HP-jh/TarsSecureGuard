@@ -1,5 +1,6 @@
 {
   "id": "mlc-llm",
+  "verified": "unverified",
   "name": "MLC LLM (mlc_llm serve)",
   "kind": "local",
   "protocol": "openai-compat",

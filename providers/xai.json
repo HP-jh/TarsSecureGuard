@@ -1,5 +1,6 @@
 {
   "id": "xai",
+  "verified": "unverified",
   "name": "xAI (Grok)",
   "kind": "cloud",
   "protocol": "openai-compat",

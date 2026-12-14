@@ -25,12 +25,21 @@ if [ -x /opt/go/bin/go ]; then GO=/opt/go/bin/go; fi
 PROFILES=(full node sensor)
 fail=0
 
+# 版本注入：优先取环境变量，其次 git describe；都没有就用源码里的常量。
+# -trimpath / -buildvcs=false 与 Release 保持一致：产物不带本机路径与 git 脏状态。
+VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || true)}"
+VERSION="${VERSION#v}"   # 程序自己会加 v 前缀，这里统一存裸版本号
+LDFLAGS="-s -w"
+if [ -n "$VERSION" ]; then
+  LDFLAGS="$LDFLAGS -X main.version=$VERSION"
+fi
+
 build_one() {
   local prof=$1 os=$2 arch=$3 out=$4
   local tags="tsg_${prof}"
   [ "$prof" = "full" ] && tags="tsg_full"
-  if GOOS=$os GOARCH=$arch CGO_ENABLED=0 "$GO" build -tags "$tags" \
-      -ldflags "-s -w" -o "$out" . >/tmp/tsg_build_${prof}_${os}_${arch}.log 2>&1; then
+  if GOOS=$os GOARCH=$arch CGO_ENABLED=0 "$GO" build -trimpath -buildvcs=false -tags "$tags" \
+      -ldflags "$LDFLAGS" -o "$out" . >/tmp/tsg_build_${prof}_${os}_${arch}.log 2>&1; then
     printf '  \033[32mOK\033[0m   %-7s %s/%s -> %s\n' "$prof" "$os" "$arch" "$out"
   else
     printf '  \033[31mFAIL\033[0m %-7s %s/%s\n' "$prof" "$os" "$arch"

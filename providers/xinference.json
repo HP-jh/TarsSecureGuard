@@ -1,5 +1,6 @@
 {
   "id": "xinference",
+  "verified": "unverified",
   "name": "Xinference",
   "kind": "local",
   "protocol": "openai-compat",

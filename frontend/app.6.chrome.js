@@ -73,7 +73,7 @@ function cmdkActions() {
       } },
     { id: 'act-theme', label: '切换主题', hint: '跟随系统 / 浅色 / 深色', icon: '◐', run: () => cycleTheme() },
     { id: 'act-key', label: '录入 API Key', hint: '打开密钥弹窗', icon: '⌘', run: () => askGatewayKey() },
-    { id: 'act-audit', label: '查看审计链', hint: '安全与审计 / 链校验', icon: '⛓', page: 'security_hub' },
+    { id: 'act-audit', label: '查看安全记录', hint: '操作记录 / 校验', icon: '⛓', page: 'security_hub' },
     { id: 'act-copy', label: '复制当前页链接', hint: '把地址复制到剪贴板', icon: '⧉', run: async () => {
         try { await navigator.clipboard.writeText(location.href); toast('链接已复制', 'success'); }
         catch (e) { toast('复制失败：浏览器不允许剪贴板', 'error'); }
@@ -317,10 +317,10 @@ const I18N_MSGS = {
   zh: {
     'nav.dashboard': '仪表盘', 'nav.chat': 'AI 对话', 'nav.security': '安全中心',
     'nav.logs': '日志', 'nav.settings': '设置', 'nav.about': '关于',
-    'nav.models': '模型管理', 'nav.waf': 'WAF 日志', 'nav.agents': '智能体',
-    'nav.persona': '职业系统', 'nav.meter': 'Token 计量', 'nav.fallback': '回退策略',
+    'nav.models': '模型管理', 'nav.waf': '拦截记录', 'nav.agents': '自动化助手',
+    'nav.persona': '职业模板', 'nav.meter': '用量与费用', 'nav.fallback': '备用模型',
     'nav.search': '网页搜索', 'nav.mcp': 'MCP 工具', 'nav.connectors': '连接器',
-    'nav.modules': '模块管理', 'nav.governance': '治理面板', 'nav.audit': '审计链',
+    'nav.modules': '功能开关', 'nav.governance': '共享状态', 'nav.audit': '安全记录',
     'nav.security_overview': '安全总览',
     'err.unauthorized': '未授权，请输入正确的 API Key',
     'err.forbidden': '没有权限做这个操作',
@@ -338,8 +338,8 @@ const I18N_MSGS = {
   en: {
     'nav.dashboard': 'Dashboard', 'nav.chat': 'AI Chat', 'nav.security': 'Security',
     'nav.logs': 'Logs', 'nav.settings': 'Settings', 'nav.about': 'About',
-    'nav.models': 'Models', 'nav.waf': 'WAF Logs', 'nav.agents': 'Agents',
-    'nav.persona': 'Persona', 'nav.meter': 'Token Meter', 'nav.fallback': 'Fallback',
+    'nav.models': 'Models', 'nav.waf': 'Blocked Requests', 'nav.agents': 'Assistants',
+    'nav.persona': 'Persona', 'nav.meter': 'Usage', 'nav.fallback': 'Backup Model',
     'nav.search': 'Search', 'nav.mcp': 'MCP Tools', 'nav.connectors': 'Connectors',
     'nav.modules': 'Modules', 'nav.governance': 'Governance', 'nav.audit': 'Audit',
     'nav.security_overview': 'Security Overview',
