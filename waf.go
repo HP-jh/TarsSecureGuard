@@ -174,19 +174,22 @@ func wafHeaderNameOK(h string) bool {
 
 // wafScannedHeaderList 返回"静态清单 + 配置增补"合并后的受关注头（已规范化去重）。
 func wafScannedHeaderList() []string {
-	list := make([]string, 0, len(wafScannedHeaders)+wafMaxExtraHeaders)
-	list = append(list, wafScannedHeaders...)
 	cfgMu.RLock()
 	extra := cfg.Security.ExtraWAFHeaders
-	cfgMu.RUnlock()
 	if len(extra) == 0 {
-		return list
+		cfgMu.RUnlock()
+		return wafScannedHeaders // 只读全局清单：无增补时避免每请求复制切片
 	}
+	extraCopy := append([]string(nil), extra...)
+	cfgMu.RUnlock()
+
+	list := make([]string, 0, len(wafScannedHeaders)+wafMaxExtraHeaders)
+	list = append(list, wafScannedHeaders...)
 	seen := make(map[string]bool, len(list))
 	for _, h := range list {
 		seen[h] = true
 	}
-	for _, h := range extra {
+	for _, h := range extraCopy {
 		// 注意：textproto.CanonicalMIMEHeaderKey 遇到非法字节时"原样返回"而不是返回空串
 		// （Go 的实现如此），所以必须自己判一遍 token 字符，否则 "  " 会混进清单。
 		if !wafHeaderNameOK(h) {

@@ -56,12 +56,19 @@ func wafMatchFieldValue(v string) string {
 	if v == "" {
 		return ""
 	}
-	for _, win := range wafFieldWindows(v) {
-		if hit := wafMatchFieldWindow(win); hit != "" {
+	if len(v) <= wafFieldMaxValue {
+		return wafMatchFieldWindow(v)
+	}
+	step := wafFieldMaxValue - wafFieldWindowOverlap
+	for off := 0; ; off += step {
+		end := off + wafFieldMaxValue
+		if end >= len(v) {
+			return wafMatchFieldWindow(v[off:])
+		}
+		if hit := wafMatchFieldWindow(v[off:end]); hit != "" {
 			return hit
 		}
 	}
-	return ""
 }
 
 // wafFieldWindows 切出覆盖整段字段值的窗口：

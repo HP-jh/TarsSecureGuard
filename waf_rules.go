@@ -146,22 +146,31 @@ func stripZeroWidth(s string) string {
 	if s == "" {
 		return s
 	}
+	// 快路径：绝大多数正常文本不含零宽字符，先扫一遍避免每请求都分配 Builder。
+	changed := false
+	for _, r := range s {
+		if r == 0x00AD || r == 0xFEFF ||
+			(r >= 0x200B && r <= 0x200F) ||
+			(r >= 0x202A && r <= 0x202E) ||
+			(r >= 0x2060 && r <= 0x2064) {
+			changed = true
+			break
+		}
+	}
+	if !changed {
+		return s
+	}
 	var b strings.Builder
 	b.Grow(len(s))
-	changed := false
 	for _, r := range s {
 		switch {
 		case r == 0x00AD, r == 0xFEFF,
 			r >= 0x200B && r <= 0x200F,
 			r >= 0x202A && r <= 0x202E,
 			r >= 0x2060 && r <= 0x2064:
-			changed = true
 		default:
 			b.WriteRune(r)
 		}
-	}
-	if !changed {
-		return s
 	}
 	return b.String()
 }
@@ -177,27 +186,15 @@ const (
 )
 
 // wafMatchURL 匹配 path/query：只跑确定性攻击规则。
+// 窗口直接切片遍历（≤8KB 单窗；更大取头尾两个 8KB 窗口），不分配 []string。
 func wafMatchURL(s string) string {
-	for _, win := range scanURLWindows(s) {
-		if hit := wafMatchURLWindow(win); hit != "" {
-			return hit
-		}
-	}
-	return ""
-}
-
-// scanURLWindows 切出覆盖全串的扫描窗口：
-// ≤8KB 单窗；≤16KB 头 8KB + 尾 8KB（两段正好拼满，不留缝）；
-// 更大的入参（工具参数值等，不走请求级闸门）只扫头尾，控制单次扫描成本。
-func scanURLWindows(s string) []string {
 	if len(s) <= scanURLWindow {
-		return []string{s}
+		return wafMatchURLWindow(s)
 	}
-	tail := s[len(s)-scanURLWindow:]
-	if len(s) <= scanURLTotal {
-		return []string{s[:scanURLWindow], tail}
+	if hit := wafMatchURLWindow(s[:scanURLWindow]); hit != "" {
+		return hit
 	}
-	return []string{s[:scanURLWindow], tail}
+	return wafMatchURLWindow(s[len(s)-scanURLWindow:])
 }
 
 // wafMatchURLWindow 对单个 ≤8KB 窗口做归一化 + 匹配。
@@ -225,23 +222,28 @@ func foldFullWidth(s string) string {
 	if s == "" {
 		return s
 	}
+	// 快路径：ASCII/中文正文不含全角 ASCII 或全角空格时原串返回，不分配 Builder。
+	needsFold := false
+	for _, r := range s {
+		if (r >= 0xFF01 && r <= 0xFF5E) || r == 0x3000 {
+			needsFold = true
+			break
+		}
+	}
+	if !needsFold {
+		return s
+	}
 	var b strings.Builder
 	b.Grow(len(s))
-	changed := false
 	for _, r := range s {
 		switch {
 		case r >= 0xFF01 && r <= 0xFF5E:
 			b.WriteRune(r - 0xFEE0)
-			changed = true
 		case r == 0x3000:
 			b.WriteRune(' ')
-			changed = true
 		default:
 			b.WriteRune(r)
 		}
-	}
-	if !changed {
-		return s
 	}
 	return b.String()
 }

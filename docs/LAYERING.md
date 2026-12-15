@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 170 · 顶层 var 394 · init 6 · 行数 40337（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 170 · 顶层 var 396 · init 6 · 行数 40448（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -163,13 +163,13 @@
 | `collab_http.go` | 482 | 4 | 0 | 1 |
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
 | `agent_loop_http.go` | 447 | 1 | 0 | 10 |
+| `waf_scan.go` | 440 | 4 | 0 | 6 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
-| `waf_scan.go` | 433 | 4 | 0 | 6 |
 | `firewall_driver.go` | 420 | 6 | 1 | 9 |
 | `tenant_config.go` | 409 | 4 | 0 | 5 |
 | `mesh_team.go` | 404 | 4 | 0 | 6 |
 | `perm_tier.go` | 402 | 6 | 0 | 3 |
-| `waf_rules.go` | 397 | 7 | 0 | 9 |
+| `waf_rules.go` | 399 | 7 | 0 | 9 |
 | `token_meter.go` | 393 | 7 | 0 | 8 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
 | `modules.go` | 382 | 7 | 0 | 17 |
@@ -190,19 +190,19 @@
 | `protocol_translator.go` | 306 | 0 | 0 | 2 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
 | `hardware.go` | 292 | 0 | 0 | 3 |
+| `pii_response.go` | 289 | 3 | 0 | 8 |
 | `mcp.go` | 288 | 0 | 0 | 4 |
 | `circuit.go` | 284 | 2 | 0 | 6 |
 | `resource_guardian.go` | 284 | 8 | 0 | 11 |
 | `sidecar_lifecycle.go` | 283 | 0 | 0 | 1 |
 | `router.go` | 282 | 3 | 0 | 12 |
+| `waf.go` | 280 | 12 | 0 | 10 |
 | `web.go` | 280 | 2 | 0 | 4 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
-| `waf.go` | 277 | 12 | 0 | 10 |
 | `adapters_cache.go` | 272 | 6 | 1 | 9 |
 | `anomaly_score.go` | 269 | 1 | 0 | 6 |
 | `update_cli.go` | 267 | 2 | 0 | 9 |
-| `pii_response.go` | 256 | 1 | 0 | 7 |
 | `mtls.go` | 254 | 0 | 0 | 4 |
 | `ip_rep.go` | 253 | 2 | 0 | 10 |
 | `adapters_provider.go` | 242 | 0 | 0 | 3 |
@@ -227,6 +227,7 @@
 | `guard_events.go` | 185 | 4 | 0 | 3 |
 | `config_schema.go` | 184 | 2 | 0 | 3 |
 | `av_compat.go` | 183 | 2 | 0 | 4 |
+| `pii_response_json.go` | 182 | 1 | 0 | 1 |
 | `mesh_discovery.go` | 180 | 3 | 0 | 12 |
 | `tenant_quota.go` | 179 | 4 | 0 | 7 |
 | `agents.go` | 172 | 0 | 0 | 6 |
@@ -247,7 +248,6 @@
 | `agent_plan_plan.go` | 122 | 1 | 0 | 2 |
 | `self_protect_windows.go` | 118 | 8 | 0 | 2 |
 | `chain_risk.go` | 116 | 3 | 0 | 5 |
-| `pii_response_json.go` | 116 | 1 | 0 | 1 |
 | `config_effective.go` | 115 | 0 | 0 | 1 |
 | `sidecar_transport.go` | 113 | 0 | 0 | 5 |
 | `i18n_ws.go` | 105 | 1 | 0 | 4 |

@@ -17,12 +17,12 @@
 中间是一条绕不过去的防护链；全部塞进一个 <b>12.3 MB、零依赖</b>的单文件里。
 </p>
 
-<img alt="Version" src="https://img.shields.io/badge/version-5.5.91-success">
+<img alt="Version" src="https://img.shields.io/badge/version-5.5.92-success">
 <img alt="Go" src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
 <img alt="Routes" src="https://img.shields.io/badge/routes-204-blueviolet">
-<img alt="Tests" src="https://img.shields.io/badge/tests-1010%20funcs-lightgrey">
+<img alt="Tests" src="https://img.shields.io/badge/tests-1013%20funcs-lightgrey">
 <img alt="License" src="https://img.shields.io/badge/license-MIT-orange">
 <img alt="Binary" src="https://img.shields.io/badge/binary-12.3%20MB%20single%20file-informational">
 
@@ -85,7 +85,7 @@ TarsSecureGuard 是那台配电箱。
                               ↑ 防护链在这里，绕不过去
 ```
 
-## 🆕 最近更新（v5.5.9 → v5.5.91，2026-11-30 起）
+## 🆕 最近更新（v5.5.9 → v5.5.92，2026-11-30 起）
 
 **先把"说得到"变成"验得到"，再把功能接回来。** v5.5.9–82 的每一条改动都带反向验证：先把漏洞打出来，再修，再证明打不出来了；v5.5.83–89 开始加功能，但每个新功能同样带门禁。
 
@@ -102,10 +102,11 @@ TarsSecureGuard 是那台配电箱。
 | **派工单** | v5.5.89 | 一张单一台设备、编号 01–99、五种状态；派工方验收，被派工方只能接单/交回执；只对"待验收"弹提醒。通道 `TSG-TASK/1`，4 个接口，账本 200 条 |
 | **代码质量** | v5.5.90 | `tools.go` 799→192 行，`initTools` 398→10 行；`defenseControls` 339 行拆成五层，单函数最长 85 行；新增注册表不变量测试 |
 | **夜间收口** | v5.5.91 | 拆 `waf.go` / `tenant.go` / `adapters.go` / `sidecar_hub.go` 四个超长文件，根包 800 行以上文件清零；OAuth 鉴权四处错误链补 `%w` 并加 `errors.Is` 回归；新增 WAF 扫描/字段扫描 bench 门禁（标尺归一化，退化 >10% 报红） |
+| **热路径压缩** | v5.5.92 | gzip Writer/Buffer 池化复用；PII 脱敏加数字/`@` 快筛，JSON 字符串直接切片；WAF 归一化与窗口扫描去掉每请求临时分配 |
 
 另外：攻击回归 45 条接进了夜间 CI，每天兜底跑一次——发版前跑是纪律，每天跑才是保险。
 
-> 📌 **版本口径**：代码版本以 `tsg version` 的输出为准（当前 v5.5.91）。Releases 页的 tag 更新滞后于代码（最新 tag 停在 v5.5.9），逐版记录见 [VERSIONING.md](VERSIONING.md)。
+> 📌 **版本口径**：代码版本以 `tsg version` 的输出为准（当前 v5.5.92）。Releases 页的 tag 更新滞后于代码（最新 tag 停在 v5.5.9），逐版记录见 [VERSIONING.md](VERSIONING.md)。
 
 ## ✨ 六个核心卖点
 
@@ -117,7 +118,7 @@ Linux amd64 产物 **12.3 MB**，`go.sum` 是空文件，`check.sh` 第 3 步专
 
 ### 2. 防护默认开，而且关不掉
 
-`waf.go` 一个文件 1,316 行，跑着这些，命中即 403，配置和 API 都关不掉：
+WAF 规则与扫描文件跑着这些，命中即 403，配置和 API 都关不掉：
 
 - 6 条正则规则：路径穿越 / 命令注入 / SQL / XSS / Prompt 注入 / PII；
 - **扫描器指纹**：sqlmap、nikto、nuclei、ffuf 等 36 条规则，带 4,096 条命中缓存；
@@ -156,7 +157,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 ### 6. 工程密度：能数的才算
 
-- 主树 **503 个 Go 文件、86,437 行、204 条注册路由、1010 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
+- 主树 **504 个 Go 文件、86,714 行、204 条注册路由、1013 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
 - `check.sh` 一条命令跑 **19 项**：gofmt、vet、零依赖、代码标准、配置发布、路由索引、接口文档、前端事件、杀软误报面、结构账本、全量测试、测试顺序无关、六目标交叉编译、事实表、规范回归、攻击回归、模块独立编译、WAF 扫描基准；
 - **攻击回归 45 条**，发版前必跑；全仓 `go test -race ./...` 当前全绿（根包 31.9s）；
 - 零引用代码不留：v5.0 删掉了 `kingdom/phylum`（1,517 行）、`internal/errors`、`internal/pipeline` 和 20 个从未被调用的函数。
@@ -180,8 +181,9 @@ GET /api/admin/audit/verify?date=2026-12-12
 | v5.5.89 | 派工单：编号、回执、验收；`TSG-TASK/1`、4 个接口、200 条账本、7 个审计动作码 | 功能 |
 | v5.5.90 | 代码质量：工具注册表拆组、防护面板按五层拆分；消除 34 处重复工具名与 11 处重复 schema | 可维护性 |
 | v5.5.91 | 夜间收口：四个超长文件按职责拆分、OAuth 错误链补 `%w`、WAF 扫描 bench 门禁 | 可维护性 |
+| v5.5.92 | 热路径压缩：响应 gzip 池化、PII 脱敏快筛与 JSON 切片扫描、WAF 归一化零分配快路径 | 性能 |
 
-根包现在 170 个文件、40,337 行，最大单文件 `model_lib.go` 760 行；目标是把 HTTP 面、核心逻辑、适配器分成三层，剩余的知识库族与侧车族在后续版本搬完。
+根包现在 170 个文件、40,448 行，最大单文件 `model_lib.go` 760 行；目标是把 HTTP 面、核心逻辑、适配器分成三层，剩余的知识库族与侧车族在后续版本搬完。
 
 ## 🧪 能力边界对账表
 
@@ -189,7 +191,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 | 你可能以为 | 实际是 |
 |---|---|
-| **两层 WAF 叠着，双保险** | 第一重（`waf.go`）会拦；第二重（影子流水线）只写审计、不阻断。这是设计而非缺陷：它负责用零误报成本攒证据。**真阻断只有一层。** |
+| **两层 WAF 叠着，双保险** | 第一重（WAF 规则与扫描文件）会拦；第二重（影子流水线）只写审计、不阻断。这是设计而非缺陷：它负责用零误报成本攒证据。**真阻断只有一层。** |
 | **蜜令牌在保护你** | `injectHoneyToken` 与 `checkHoneyToken` 两头都已接线，抓取回传者会在中间件被标记并联动 IP 信誉。 |
 | **mTLS 默认开着** | 恰相反：只在 `config.mtls.enabled=true` **且**证书齐备时才切 TLS 监听，否则保持回环 HTTP。默认部署形态不会被意外改变。 |
 | **语义防护开箱就能挡** | 需要自备本地小模型引擎；没配时灰区一律 503。 |

@@ -8,6 +8,28 @@
 
 ## [Unreleased]
 
+## [v5.5.92] - 2026-12-16
+
+热路径压缩整合轮：不改默认安全姿态、不新增功能；只把响应 gzip/PII 脱敏与 WAF 归一化里的每请求重复分配收敛掉，版本号统一到 5.5.92。
+
+### Changed
+- **响应 gzip 压缩池化**：`pii_response.go` 用 `sync.Pool` 复用 `*gzip.Writer`（保持 `BestSpeed`）与压缩 `*bytes.Buffer`，压缩后直接写响应，不再每个大响应新建 Writer/缓冲区。
+- **PII 脱敏提前放行**：`maskPII` 增加数字/`@` 快速预筛（六条 PII 规则都必须命中其一）；`maskPIIJSON` 先扫字符串内是否可能存在 PII，无候选时零分配原样返回，扫描时直接切原始 JSON 字节并用栈上小写缓冲查结构字段，去掉每键字符串分配。
+- **WAF 归一化零分配快路径**：`foldFullWidth` 与 `stripZeroWidth` 无命中时原串返回；URL/字段窗口改为直接切片循环，不再生成临时 `[]string`；默认头清单无增补时复用只读全局切片。
+- **版本统一**：代码版本常量、断言测试、Tauri 配置与 README 同步到 5.5.92。
+
+### Added
+- `pii_response_perf_test.go`：gzip 池化往返/并发复用测试、PII 快路径等价测试，以及响应压缩/脱敏四项可复现基准。
+
+### Verification
+- 基准对比（Go 1.27.0，linux/amd64，`-cpu=1 -benchtime=300ms -count=3`，同机同输入）：
+  - `BenchmarkPIIResponseWriterGzipNoMask`：324–360µs/op、820,960 B/op、32 allocs/op → 约 16µs/op、6,224 B/op、14 allocs/op。
+  - `BenchmarkPIIResponseWriterGzipWithMask`：638–675µs/op、906,185 B/op、108 allocs/op → 约 30µs/op、11,281 B/op、34 allocs/op。
+  - `BenchmarkMaskPIIJSONBenign`：约 310µs/op、85,116 B/op、76 allocs/op → 约 12.7µs/op、5,064 B/op、20 allocs/op。
+  - `BenchmarkMaskPIIBenign`：约 120µs/op、24,674 B/op、18 allocs/op → 约 0.98µs/op、0 B/op、0 allocs/op。
+  - WAF 字段扫描 allocs：JSON 136→86、Form 36→16、URL 5→3；耗时在基准噪声内持平或略降。
+- `go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿，攻击集 45/45；WAF 基准 5 项不退化。
+
 ## [v5.5.91] - 2026-12-16
 
 夜间收口轮：不新增功能、不改默认安全姿态，只做四组纯移动拆分、鉴权错误链补包装和 WAF 扫描基准门禁，版本号统一到 5.5.91。

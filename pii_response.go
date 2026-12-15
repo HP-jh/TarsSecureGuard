@@ -11,10 +11,12 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // ===================== v4.31.0 敏感数据自动脱敏（PII 实时检测+替换）=====================
@@ -123,9 +125,24 @@ func hashPrefix8(s string) string {
 	return hex.EncodeToString(h[:])[:8]
 }
 
+// mayContainPII 快速预筛：六条规则要么需要数字（卡号/SSN/手机号/身份证/IPv4），
+// 要么需要 '@'（邮箱）。两者都没有的普通文本直接跳过 6 轮正则，结果不变。
+func mayContainPII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c >= '0' && c <= '9') || c == '@' {
+			return true
+		}
+	}
+	return false
+}
+
 // maskPII 对输入文本中的 PII 按配置强度进行脱敏替换
 // v4.31.0：扩展 6 类 PII（信用卡/SSN/邮箱/手机号/身份证号/IPv4），支持 3 档强度
 func maskPII(s string) string {
+	if !mayContainPII(s) {
+		return s
+	}
 	lvl := piiMaskLevel()
 	for _, rule := range piiMaskRules {
 		var fn piiMaskFunc
@@ -164,6 +181,16 @@ type piiResponseWriter struct {
 	passThrough bool // Flush 后进入直通模式（SSE 流式响应不再缓冲）
 	acceptGzip  bool // v5.1：客户端接受 gzip 时压缩大响应，绕开本机安全软件对大包的截断
 }
+
+// gzip 按需压缩大响应：Writer 初始化会分配数百 KB 压缩状态，复用池避免每响应重建。
+// Reset 会保留 NewWriterLevel 设定的 BestSpeed 压缩级别。
+var (
+	gzipWriterPool = sync.Pool{New: func() any {
+		zw, _ := gzip.NewWriterLevel(io.Discard, gzip.BestSpeed)
+		return zw
+	}}
+	gzipBufferPool = sync.Pool{New: func() any { return &bytes.Buffer{} }}
+)
 
 func (w *piiResponseWriter) WriteHeader(code int) {
 	if w.wroteHeader {
@@ -237,18 +264,24 @@ func (w *piiResponseWriter) flush() {
 	// v5.1：大于 1KB 的非流式响应按需 gzip。部分 Windows 安全软件会在大响应体上
 	// 卡住读取（表现为 HTTP 200 只收到约 3.3KB 后连接挂起），压缩后通常降到 2KB 内。
 	if w.acceptGzip && len(body) > 1024 && w.Header().Get("Content-Encoding") == "" {
-		var gz bytes.Buffer
-		zw, err := gzip.NewWriterLevel(&gz, gzip.BestSpeed)
-		if err == nil {
-			if _, werr := zw.Write(body); werr == nil && zw.Close() == nil {
-				body = gz.Bytes()
-				w.Header().Set("Content-Encoding", "gzip")
-				w.Header().Set("Vary", "Accept-Encoding")
-				w.Header().Del("Content-Length")
-			} else {
-				_ = zw.Close()
-			}
+		gz := gzipBufferPool.Get().(*bytes.Buffer)
+		gz.Reset()
+		zw := gzipWriterPool.Get().(*gzip.Writer)
+		zw.Reset(gz)
+		_, werr := zw.Write(body)
+		cerr := zw.Close()
+		if werr == nil && cerr == nil {
+			w.Header().Set("Content-Encoding", "gzip")
+			w.Header().Set("Vary", "Accept-Encoding")
+			w.Header().Del("Content-Length")
+			w.ResponseWriter.WriteHeader(w.status)
+			_, _ = w.ResponseWriter.Write(gz.Bytes())
+			gzipWriterPool.Put(zw)
+			gzipBufferPool.Put(gz)
+			return
 		}
+		gzipWriterPool.Put(zw)
+		gzipBufferPool.Put(gz)
 	}
 	w.ResponseWriter.WriteHeader(w.status)
 	w.ResponseWriter.Write(body)

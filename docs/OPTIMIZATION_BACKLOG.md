@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-16（v5.5.91 夜间收口：N1–N6 全部并入 main，版本号统一、全量门禁复跑、Windows/Linux 云端交叉编译；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-16（v5.5.92 热路径压缩整合：响应 gzip 池化、PII 快筛与 JSON 切片、WAF 归一化零分配快路径；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -264,3 +264,11 @@
 | 67 | 版本号统一到 5.5.91 | `runtime_globals.go` 与版本断言测试由 `set-version.sh` 升级；Tauri `Cargo.toml` / `tauri.conf.json` 同步；`CHANGELOG.md` 增加 v5.5.91 节；README 版本徽章、更新表与体积口径同步 | 版本相关目标测试通过；`version` 输出 `TarsSecureGuard v5.5.91` |
 | 68 | 全量门禁与云端交叉编译 | `go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` ALL PASS（19 项，攻击集 45/45）；`CGO_ENABLED=1 go test -race -count=1 . ./internal/mesh` 通过；Windows amd64 12,754,944 字节 / Linux amd64 12,361,888 字节 | 两项 SHA256 与产物一致；N6 基准基线在同一提交复测偏慢后按当前宿主重采，10% 阈值未改 |
 | 69 | 发布与文档收口 | 推送 GitHub main 并核实远端 SHA，临时工作流自删；飞书长期文档原地追加 v5.5.91 章节；D 盘留档因当前只有云端 Linux 环境、不可写本地 `D:\TSG-Docs`，如实记为受限（产物已留在云端工作目录） | 远端 SHA 与队列记录一致；飞书同一文档 revision 更新；受限项写明未完成原因 |
+
+### 热路径压缩整合（v5.5.92，2026-12-16，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 70 | 响应压缩池化与 PII 脱敏快路径 | `pii_response.go` 的 `gzip.Writer`/`bytes.Buffer` 改用 `sync.Pool` 复用并直接写出；`maskPII` 数字/`@` 快筛；`maskPIIJSON` 无候选零分配返回、按字节切片扫描并用栈缓冲查结构键 | `pii_response_perf_test.go` 往返/并发与等价测试通过；`BenchmarkPIIResponseWriterGzipWithMask` 约 651µs/906,185 B/108 allocs → 30µs/11,281 B/34 allocs；`BenchmarkMaskPIIJSONBenign` 约 310µs/85,116 B/76 allocs → 12.7µs/5,064 B/20 allocs |
+| 71 | WAF 归一化与窗口扫描零分配快路径 | `foldFullWidth`/`stripZeroWidth` 先扫无命中原串返回；URL/字段窗口直接切片循环；无增补头时复用只读全局切片 | 攻击回归 45/45、WAF 5 项基准不退化；JSON/Form/URL 字段扫描 allocs 136→86、36→16、5→3 |
+| 72 | 版本统一到 5.5.92 与门禁复跑 | `set-version.sh 5.5.92` 同步代码/配置/断言；`CHANGELOG.md` 增加 v5.5.92 节；README 与事实表同步；`docs/LAYERING.md` 重生成 | 版本目标测试、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿 |
