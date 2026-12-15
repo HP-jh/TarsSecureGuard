@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-16（v5.5.90 代码质量 + 夜间 N1–N4 拆分、N5：OAuth 鉴权路径错误链补 %w、N6：WAF/字段扫描 bench 门禁；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-16（v5.5.91 夜间收口：N1–N6 全部并入 main，版本号统一、全量门禁复跑、Windows/Linux 云端交叉编译；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -231,8 +231,8 @@
 ### P2-5 体积口径 — `doing`（v5.5.84 改为约 10 MB）
 
 - **现状**：README 原写 9.9 MB（v5.5.82 Release 实测）；Go 1.25 本地 `-s -w` 构建约 11 MB。
-- **已做**：README 首屏、正文、页脚统一为“约 10 MB（以 Release 资产为准）”。
-- **剩余**：下个 Release 用 CI 产物复核并回填精确值。
+- **已做**：README 首屏、正文、页脚统一为“约 10 MB（以 Release 资产为准）”；v5.5.91 按云端交叉编译实测回填 Linux amd64 12.3 MB（Windows amd64 12.7 MB），文案中的“9.9 MB”已替换为实测值。
+- **剩余**：下个 tag 的 CI Release 资产出包后再核对一次资产体积。
 
 ---
 
@@ -256,3 +256,11 @@
 |---|---|---|---|
 | 65 | 新增 WAF/字段扫描基准 | `waf_bench_test.go`：`BenchmarkWAFScanBodyStrict`、`BenchmarkWAFScanBodyChat`、`BenchmarkWAFScanJSONFields`、`BenchmarkWAFScanFormFields`、`BenchmarkWAFCheckURL`，另设只用标准库 regexp 的标尺 `BenchmarkWAFCalib`；`TestWAFBenchInputsClean` 钉住输入是放行路径 | `go test -run TestWAFBenchInputsClean .` 通过；`go vet ./...` 零输出 |
 | 66 | 新增 bench 门禁脚本与基线 | `scripts/check-bench.sh` + `docs/spec/bench-baseline.txt`（6 行基线）；`check.sh` 第 6.7 步默认执行（`--fast` 跳过） | 连跑多次 PASS；`BENCH_TOL=-100` 自测触发复测仍 FAIL、退出码 1；`check.sh --attacks` ALL PASS、攻击集 45/45 |
+
+### 夜间 N7：收口与发布（2026-12-16，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 67 | 版本号统一到 5.5.91 | `runtime_globals.go` 与版本断言测试由 `set-version.sh` 升级；Tauri `Cargo.toml` / `tauri.conf.json` 同步；`CHANGELOG.md` 增加 v5.5.91 节；README 版本徽章、更新表与体积口径同步 | 版本相关目标测试通过；`version` 输出 `TarsSecureGuard v5.5.91` |
+| 68 | 全量门禁与云端交叉编译 | `go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` ALL PASS（19 项，攻击集 45/45）；`CGO_ENABLED=1 go test -race -count=1 . ./internal/mesh` 通过；Windows amd64 12,754,944 字节 / Linux amd64 12,361,888 字节 | 两项 SHA256 与产物一致；N6 基准基线在同一提交复测偏慢后按当前宿主重采，10% 阈值未改 |
+| 69 | 发布与文档收口 | 推送 GitHub main 并核实远端 SHA，临时工作流自删；飞书长期文档原地追加 v5.5.91 章节；D 盘留档因当前只有云端 Linux 环境、不可写本地 `D:\TSG-Docs`，如实记为受限（产物已留在云端工作目录） | 远端 SHA 与队列记录一致；飞书同一文档 revision 更新；受限项写明未完成原因 |

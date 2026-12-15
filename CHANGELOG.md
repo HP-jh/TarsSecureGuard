@@ -8,6 +8,27 @@
 
 ## [Unreleased]
 
+## [v5.5.91] - 2026-12-16
+
+夜间收口轮：不新增功能、不改默认安全姿态，只做四组纯移动拆分、鉴权错误链补包装和 WAF 扫描基准门禁，版本号统一到 5.5.91。
+
+### Changed
+- **拆 `waf.go`**：1,075 行拆为 `waf.go` 276、`waf_rules.go` 396、`waf_scan.go` 432 行，规则/匹配原语与字段/请求体扫描分文件；拆分前后 `func` 35/35、顶层 `var` 15/15、`type` 1/1 一致。
+- **拆 `tenant.go`**：1,029 行拆为 `tenant.go` 24 行索引与 `tenant_identity.go` 197、`tenant_config.go` 408、`tenant_quota.go` 178、`tenant_audit_view.go` 198、`tenant_http.go` 72 行；拆分前后顶层声明 48/48、声明体 AST 文本一致。
+- **拆 `adapters.go`**：937 行拆为 `adapters.go` 26 行索引与 `adapters_request.go` 234、`adapters_response.go` 186、`adapters_cache.go` 271、`adapters_provider.go` 241 行；拆分前后顶层声明 44/44、声明体 AST 文本一致。
+- **拆 `sidecar_hub.go`**：926 行拆为 `sidecar_hub.go` 346 行与 `sidecar_lifecycle.go` 282、`sidecar_transport.go` 112、`sidecar_http.go` 219 行；拆分前后顶层声明 39/39、声明体 AST 文本一致，拉起/停机顺序未变。
+- **OAuth 错误链**：`oauth.go` 的 discovery / JWKS / token endpoint / 签名校验四处 `%v` 改 `%w`，错误文案不变；`spec-check` ERR-WRAP 279→275。
+- **版本统一**：代码版本常量、断言测试、Tauri 配置与 README 同步到 5.5.91。
+
+### Added
+- `oauth_error_chain_test.go`：4 个用例，用不联网的 `RoundTripper` 返回 `context.Canceled`，discovery / JWKS / token 三处断言 `errors.Is(err, context.Canceled)`。
+- `waf_bench_test.go` + `scripts/check-bench.sh` + `docs/spec/bench-baseline.txt`：5 项 WAF/字段扫描基准 + 独立标尺 `BenchmarkWAFCalib`；`-cpu=1 -benchtime=500ms -count=5` 取中位数、标尺归一化，退化 >10% 报红，首轮超阈值自动复测合并样本；`check.sh` 第 6.7 步默认执行（`--fast` 跳过）。
+
+### Verification
+- `go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿，攻击集 45/45；`CGO_ENABLED=1 go test -race -count=1 . ./internal/mesh` 通过。
+- 云端交叉编译：Windows amd64 12,754,944 字节（SHA256 `794cce986ed794f35a1dbb5dbea8950c96430c1c6fb1f7a9e4b9049746f614cb`）；Linux amd64 12,361,888 字节（SHA256 `40fcffc0e01bef6d8d4093ee7eb08fe522253d9c5aa584e81ec587fc68c1b273`），`version` 输出 `TarsSecureGuard v5.5.91`；README 体积口径按 Linux amd64 12.3 MB 回填。
+- N6 基准基线在收口时于当前宿主环境重新采集（同一 N6 提交 `d42a4e2` 复测同样偏慢，确认不是 N1–N7 代码退化）；`check-bench.sh` 的 10% 阈值与抗抖动口径未改。
+
 ## [v5.5.90] - 2026-12-15
 
 代码质量轮：不改行为，只把两个最长的注册/登记函数拆开，并用测试守住拆分后的不变量。
