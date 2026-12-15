@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 167 · 顶层 var 394 · init 6 · 行数 40301（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 170 · 顶层 var 394 · init 6 · 行数 40337（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -93,13 +93,13 @@
 |---|---|---|
 | `cfg` | `runtime_globals.go` | 68 |
 | `cfgMu` | `runtime_globals.go` | 55 |
-| `version` | `runtime_globals.go` | 38 |
+| `version` | `runtime_globals.go` | 39 |
 | `tools` | `tools.go` | 28 |
 | `mu` | `runtime_globals.go` | 25 |
 | `logs` | `runtime_globals.go` | 13 |
 | `memory` | `runtime_globals.go` | 13 |
 | `kb` | `knowledge_base.go` | 11 |
-| `configPath` | `runtime_globals.go` | 8 |
+| `configPath` | `runtime_globals.go` | 9 |
 | `httpClientShort` | `runtime_globals.go` | 6 |
 | `preg` | `provider_registry.go` | 6 |
 | `allowedRoots` | `runtime_globals.go` | 5 |
@@ -108,6 +108,7 @@
 | `modStates` | `modules.go` | 5 |
 | `modelDir` | `runtime_globals.go` | 5 |
 | `startTime` | `runtime_globals.go` | 5 |
+| `starting` | `runtime_globals.go` | 5 |
 | `agentShell` | `agent_shell_http.go` | 4 |
 | `guardTier` | `resource_guardian.go` | 4 |
 | `httpClientLong` | `runtime_globals.go` | 4 |
@@ -115,13 +116,13 @@
 | `modMu` | `modules.go` | 4 |
 | `moduleRegistry` | `modules.go` | 4 |
 | `sharedInfo` | `shared_info.go` | 4 |
-| `starting` | `runtime_globals.go` | 4 |
 | `wafBlocks` | `runtime_globals.go` | 4 |
 | `agentKnownChecks` | `agent_plan_plan.go` | 3 |
 | `anomaly` | `anomaly_score.go` | 3 |
 | `currentModel` | `runtime_globals.go` | 3 |
 | `dataRoot` | `update_cli.go` | 3 |
 | `frontendFS` | `embed.go` | 3 |
+| `hubMu` | `sidecar_hub.go` | 3 |
 | `installRoot` | `update_cli.go` | 3 |
 | `modelLoadFuse` | `resource_guardian.go` | 3 |
 | `sgStats` | `semantic_guard.go` | 3 |
@@ -130,15 +131,13 @@
 | `downloadClient` | `runtime_globals.go` | 2 |
 | `failReq` | `runtime_globals.go` | 2 |
 | `fetchClient` | `runtime_globals.go` | 2 |
-| `ggufModels` | `models.go` | 2 |
 
-（共 68 个跨文件共享的顶层 var，此处只列前 40 个）
+（共 69 个跨文件共享的顶层 var，此处只列前 40 个）
 
 ## 四、逐文件画像
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
-| `sidecar_hub.go` | 927 | 7 | 0 | 8 |
 | `model_lib.go` | 761 | 7 | 0 | 6 |
 | `chat.go` | 757 | 0 | 0 | 21 |
 | `security_360.go` | 749 | 5 | 0 | 9 |
@@ -176,6 +175,7 @@
 | `modules.go` | 382 | 7 | 0 | 17 |
 | `extender.go` | 362 | 0 | 0 | 1 |
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
+| `sidecar_hub.go` | 347 | 6 | 0 | 10 |
 | `shared_memory.go` | 346 | 3 | 0 | 12 |
 | `provider_registry.go` | 339 | 2 | 0 | 14 |
 | `shared_info.go` | 335 | 4 | 0 | 11 |
@@ -193,6 +193,7 @@
 | `mcp.go` | 288 | 0 | 0 | 4 |
 | `circuit.go` | 284 | 2 | 0 | 6 |
 | `resource_guardian.go` | 284 | 8 | 0 | 11 |
+| `sidecar_lifecycle.go` | 283 | 0 | 0 | 1 |
 | `router.go` | 282 | 3 | 0 | 12 |
 | `web.go` | 280 | 2 | 0 | 4 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
@@ -211,6 +212,7 @@
 | `stability.go` | 232 | 4 | 0 | 8 |
 | `context_mcp.go` | 229 | 2 | 0 | 7 |
 | `tools_allowlist.go` | 225 | 3 | 0 | 3 |
+| `sidecar_http.go` | 220 | 1 | 0 | 5 |
 | `rate_limit.go` | 216 | 2 | 1 | 4 |
 | `mesh_profile_http.go` | 211 | 0 | 0 | 4 |
 | `chat_route.go` | 207 | 1 | 0 | 7 |
@@ -247,6 +249,7 @@
 | `chain_risk.go` | 116 | 3 | 0 | 5 |
 | `pii_response_json.go` | 116 | 1 | 0 | 1 |
 | `config_effective.go` | 115 | 0 | 0 | 1 |
+| `sidecar_transport.go` | 113 | 0 | 0 | 5 |
 | `i18n_ws.go` | 105 | 1 | 0 | 4 |
 | `graceful.go` | 103 | 1 | 0 | 1 |
 | `intent_drift.go` | 103 | 2 | 0 | 1 |

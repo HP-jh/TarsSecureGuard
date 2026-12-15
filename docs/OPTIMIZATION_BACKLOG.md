@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-15（v5.5.90 代码质量 + 夜间 N1：waf.go 拆分、N2：tenant.go 拆分、N3：adapters.go 拆分；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-15（v5.5.90 代码质量 + 夜间 N1：waf.go 拆分、N2：tenant.go 拆分、N3：adapters.go 拆分、N4：sidecar_hub.go 拆分；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -128,6 +128,14 @@
 | 58 | 两级缓存拆到 `adapters_cache.go` | 271 行；协议适配 LRU、响应缓存 16 分片、TTL/容量、失效与指标独立 | `TestV323RespCacheShardedBehavior`、`TestV32RespCacheTenantIsolation`、`TestV32RespCacheTTLExpiry` 通过 |
 | 59 | provider 调用拆到 `adapters_provider.go` | 241 行；熔断、缓存检查、HTTP 出站、响应归一、custom provider 独立；`adapters.go` 只留 26 行索引 | `TestV32CallProviderChatOpenAICompat`、`TestV330CustomProviderEndToEnd` 通过；`go test ./...` 与攻击集全过 |
 
+### 夜间 N4：拆 sidecar_hub.go（2026-12-15，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 60 | supervisor 生命周期拆到 `sidecar_lifecycle.go` | 282 行；拉起、健康监管、退避重启、失败停用、优雅停机、进程树清理独立 | 拆分前后顶层声明 39/39、声明体 AST 文本完全一致；拉起顺序仍为端点→进程→health→init→start，停机顺序不变 |
+| 61 | 传输层拆到 `sidecar_transport.go` | 112 行；Unix socket / 回环地址、HTTP 客户端、生命周期调用、最小环境独立 | `TestSidecarReject*`、`go test ./...` 全过；未改 token 注入与环境白名单 |
+| 62 | HTTP 面拆到 `sidecar_http.go` | 219 行；反向代理、状态快照、管理员重载、schema 脱敏独立；`sidecar_hub.go` 保留 346 行 manifest/注册表/扫描 | `check.sh --attacks` ALL PASS（45/45）；`go test -race . ./internal/mesh` 通过 |
+
 ---
 
 ## 二、P0：推广前必须解决
@@ -156,12 +164,12 @@
 
 ## 三、P1：结构与正确性
 
-### P1-1 拆超长文件 — `doing`（`waf.go` / `tenant.go` 已拆完）
+### P1-1 拆超长文件 — `done`（`waf.go` / `tenant.go` / `adapters.go` / `sidecar_hub.go` 已拆完）
 
-- **现状**：`waf.go` 1,075 行；`pii_response.go` 承接 PII 规则与 `piiResponseWriter`。
-- **已做**：只移动代码不改行为；`go build` / `gofmt -s` / `go test -run 'TestPII|TestWAF|TestStage'` 全过。
-- **剩余**：`sidecar_hub.go` 926 行仍在 800 行以上（N4 队列项）；`waf.go`、`tenant.go`、`adapters.go` 已完成纯移动拆分。
-- **验收**：拆分前后 `check.sh --attacks` 结果一致；`gen-layer-map.py` 账本更新（本轮已刷新）。
+- **现状**：根包已无 800 行以上文件，最大为 `model_lib.go` 760 行（`docs/spec/_facts.md`）。
+- **已做**：只移动代码不改行为；N1–N4 均用 AST 声明比对证明拆分前后一致。
+- **剩余**：后续新增文件按 800 行上限控制，超过时拆职责而不是拆行号。
+- **验收**：拆分前后 `check.sh --attacks` 结果一致；`gen-layer-map.py` 账本已刷新。
 
 ### P1-2 错误链：381 处 `fmt.Errorf`，`spec-check` 口径 278 处未包装 — `todo`
 
@@ -173,7 +181,7 @@
 
 - **现状**：事实表 `r.Context()` 21 处、`context.Background()` 36 处（上限 37）。
 - **已做**：`ChatOpts.Ctx` 贯通 openai-compat / ollama / custom / Anthropic / Gemini 出站；HTTP 入口传 `r.Context()`；`TestChatOptsContextCancelsOutbound` 证明取消后 2 秒内返回。
-- **剩余**：`web.go` 搜索、`sidecar_hub.go`、`custom_tools.go` 等出站仍未接 ctx；后台巡检保留 `Background` 但需逐一注明生命周期。
+- **剩余**：`web.go` 搜索、sidecar 传输层（`sidecar_transport.go`）、`custom_tools.go` 等出站仍未接 ctx；后台巡检保留 `Background` 但需逐一注明生命周期。
 - **验收**：客户端断开 2 秒内 goroutine 归零的端到端测试（本轮只有单请求取消测试）。
 
 ### P1-4 响应出口三种写法 — `todo`
