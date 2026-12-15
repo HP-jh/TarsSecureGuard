@@ -1,0 +1,30 @@
+name: apply-v5.5.90
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-v5.5.90.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download and verify payload
+        run: |
+          curl -fsSL 'https://aka.doubaocdn.com/s/FCnJ5MFR3U' -o /tmp/payload.tar.gz
+          echo '547b00d848ec88465ebdf7da101126ebdced1b14566e9b72c397a823cd703795  /tmp/payload.tar.gz' | sha256sum -c -
+      - name: Apply and push
+        run: |
+          tar -xzf /tmp/payload.tar.gz -C .
+          rm .github/workflows/apply-v5.5.90.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'v5.5.90: 拆工具注册表与防护面板，补注册表不变量测试'
+          git push origin HEAD:main
