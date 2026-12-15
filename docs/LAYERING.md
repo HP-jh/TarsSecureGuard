@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 163 · 顶层 var 394 · init 6 · 行数 40276（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 167 · 顶层 var 394 · init 6 · 行数 40301（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -22,7 +22,7 @@
 
 ## 二、启动副作用：init() 各做什么
 
-**`adapters.go`**
+**`adapters_cache.go`**
 
 ```go
 	for i := range respShards {
@@ -94,7 +94,7 @@
 | `cfg` | `runtime_globals.go` | 68 |
 | `cfgMu` | `runtime_globals.go` | 55 |
 | `version` | `runtime_globals.go` | 38 |
-| `tools` | `tools.go` | 27 |
+| `tools` | `tools.go` | 28 |
 | `mu` | `runtime_globals.go` | 25 |
 | `logs` | `runtime_globals.go` | 13 |
 | `memory` | `runtime_globals.go` | 13 |
@@ -138,7 +138,6 @@
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
-| `adapters.go` | 938 | 6 | 1 | 6 |
 | `sidecar_hub.go` | 927 | 7 | 0 | 8 |
 | `model_lib.go` | 761 | 7 | 0 | 6 |
 | `chat.go` | 757 | 0 | 0 | 21 |
@@ -199,13 +198,16 @@
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
 | `waf.go` | 277 | 12 | 0 | 10 |
+| `adapters_cache.go` | 272 | 6 | 1 | 9 |
 | `anomaly_score.go` | 269 | 1 | 0 | 6 |
 | `update_cli.go` | 267 | 2 | 0 | 9 |
 | `pii_response.go` | 256 | 1 | 0 | 7 |
 | `mtls.go` | 254 | 0 | 0 | 4 |
 | `ip_rep.go` | 253 | 2 | 0 | 10 |
+| `adapters_provider.go` | 242 | 0 | 0 | 3 |
 | `pool.go` | 239 | 8 | 0 | 9 |
 | `i18n_bundles.go` | 237 | 1 | 0 | 1 |
+| `adapters_request.go` | 235 | 0 | 0 | 2 |
 | `stability.go` | 232 | 4 | 0 | 8 |
 | `context_mcp.go` | 229 | 2 | 0 | 7 |
 | `tools_allowlist.go` | 225 | 3 | 0 | 3 |
@@ -217,6 +219,7 @@
 | `tenant_audit_view.go` | 199 | 0 | 0 | 5 |
 | `tenant_identity.go` | 198 | 2 | 0 | 7 |
 | `tools.go` | 193 | 2 | 0 | 12 |
+| `adapters_response.go` | 187 | 0 | 0 | 6 |
 | `custom_tools.go` | 187 | 1 | 0 | 5 |
 | `mesh_discover_http.go` | 187 | 0 | 0 | 3 |
 | `guard_events.go` | 185 | 4 | 0 | 3 |
@@ -288,6 +291,7 @@
 | `maxbytes.go` | 32 | 0 | 0 | 1 |
 | `logging.go` | 28 | 0 | 0 | 3 |
 | `memory.go` | 28 | 0 | 0 | 2 |
+| `adapters.go` | 27 | 0 | 0 | 0 |
 | `tenant.go` | 25 | 0 | 0 | 0 |
 | `drift_bridge.go` | 24 | 0 | 0 | 1 |
 | `kingdom_status.go` | 23 | 0 | 0 | 1 |

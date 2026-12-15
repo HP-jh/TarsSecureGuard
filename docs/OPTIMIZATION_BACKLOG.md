@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-15（v5.5.90 代码质量 + 夜间 N1：waf.go 拆分、N2：tenant.go 拆分；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-15（v5.5.90 代码质量 + 夜间 N1：waf.go 拆分、N2：tenant.go 拆分、N3：adapters.go 拆分；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -119,6 +119,15 @@
 | 54 | 三层配额拆到 `tenant_quota.go` | 178 行；检查、记账、合并落盘、启动恢复独立 | `TestQuotaEngine` 通过 |
 | 55 | 审计视图与 HTTP 拆到 `tenant_audit_view.go`、`tenant_http.go` | 198 + 72 行；租户/组过滤、状态视图、三个 handler 独立 | `go test ./...`、`check.sh --attacks` ALL PASS、根包 race 通过 |
 
+### 夜间 N3：拆 adapters.go（2026-12-15，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 56 | 请求构建拆到 `adapters_request.go` | 234 行；`buildRequestBody`、OpenAI/Anthropic/Gemini 请求体、多模态 content、custom 模板展开独立 | 拆分前后顶层声明 44/44、声明体 AST 文本完全一致 |
+| 57 | 响应解析拆到 `adapters_response.go` | 186 行；四类内容解析、usage、tool_calls、JSONPath 取值独立 | `TestV330ParseOpenAIFull`、`TestV32AdapterBodies` 通过 |
+| 58 | 两级缓存拆到 `adapters_cache.go` | 271 行；协议适配 LRU、响应缓存 16 分片、TTL/容量、失效与指标独立 | `TestV323RespCacheShardedBehavior`、`TestV32RespCacheTenantIsolation`、`TestV32RespCacheTTLExpiry` 通过 |
+| 59 | provider 调用拆到 `adapters_provider.go` | 241 行；熔断、缓存检查、HTTP 出站、响应归一、custom provider 独立；`adapters.go` 只留 26 行索引 | `TestV32CallProviderChatOpenAICompat`、`TestV330CustomProviderEndToEnd` 通过；`go test ./...` 与攻击集全过 |
+
 ---
 
 ## 二、P0：推广前必须解决
@@ -151,7 +160,7 @@
 
 - **现状**：`waf.go` 1,075 行；`pii_response.go` 承接 PII 规则与 `piiResponseWriter`。
 - **已做**：只移动代码不改行为；`go build` / `gofmt -s` / `go test -run 'TestPII|TestWAF|TestStage'` 全过。
-- **剩余**：`adapters.go` 937 行、`sidecar_hub.go` 926 行仍在 800 行以上（N3/N4 队列项）；`waf.go` 与 `tenant.go` 已完成纯移动拆分。
+- **剩余**：`sidecar_hub.go` 926 行仍在 800 行以上（N4 队列项）；`waf.go`、`tenant.go`、`adapters.go` 已完成纯移动拆分。
 - **验收**：拆分前后 `check.sh --attacks` 结果一致；`gen-layer-map.py` 账本更新（本轮已刷新）。
 
 ### P1-2 错误链：381 处 `fmt.Errorf`，`spec-check` 口径 278 处未包装 — `todo`
