@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-15（v5.5.90 代码质量：注册表拆组、防护面板拆层；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-15（v5.5.90 代码质量 + 夜间 N1：waf.go 拆分；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -102,6 +102,13 @@
 | 47 | 工具注册表拆组 | `tools.go` 799→192 行；`initTools` 398→10 行、`registerV322Tools` 239→8 行；声明按基础/模型/文件/网络/智能体/治理分到 `tools_registry.go` | `go build ./...`、`go test .` 通过；工具列表数量与名称不变 |
 | 48 | 消除重复声明 | 删除 34 处与 map 键重复的 `Name: "tars_..."`，`mergeTools` 单点写回；`emptyObjectSchema()` 收敛 11 处空 schema | 新增 `TestToolRegistryInvariants`：键=Name、描述/Handler 非空、数量下限 |
 | 49 | 防护面板拆层 | `defense_ladder.go` 的 `defenseControls` 339 行拆成快照 + L1–L5 五个函数，单函数最长 85 行；33 个控制点顺序/文案不变 | `TestDefenseLadder*` 全过；`/api/admin/defense/ladder` 返回不变 |
+
+### 夜间 N1：拆 waf.go（2026-12-15，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 50 | WAF 规则/匹配原语拆到 `waf_rules.go` | `waf.go` 1,075→276 行；规则表、合并正则、URL/字段窗口匹配、编码绕过检测独立 | 拆分前后 `func` 35/35、顶层 `var` 15/15、`type` 1/1 完全一致 |
+| 51 | WAF 字段/请求体扫描拆到 `waf_scan.go` | `waf_scan.go` 432 行；字段扫描、请求头扫描、`wafCheckURL`/`wafScanBody` 独立 | `TestWAF*`、`TestStage*` 通过；`check.sh --attacks` ALL PASS、攻击集 45/45 |
 
 ---
 

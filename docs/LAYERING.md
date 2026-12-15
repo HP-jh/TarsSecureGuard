@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 156 · 顶层 var 394 · init 6 · 行数 40192（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 158 · 顶层 var 394 · init 6 · 行数 40223（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -132,13 +132,12 @@
 | `fetchClient` | `runtime_globals.go` | 2 |
 | `ggufModels` | `models.go` | 2 |
 
-（共 65 个跨文件共享的顶层 var，此处只列前 40 个）
+（共 66 个跨文件共享的顶层 var，此处只列前 40 个）
 
 ## 四、逐文件画像
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
-| `waf.go` | 1076 | 23 | 0 | 6 |
 | `tenant.go` | 1030 | 10 | 0 | 22 |
 | `adapters.go` | 938 | 6 | 1 | 6 |
 | `sidecar_hub.go` | 927 | 7 | 0 | 8 |
@@ -168,9 +167,11 @@
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
 | `agent_loop_http.go` | 447 | 1 | 0 | 10 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
+| `waf_scan.go` | 433 | 4 | 0 | 6 |
 | `firewall_driver.go` | 420 | 6 | 1 | 9 |
 | `mesh_team.go` | 404 | 4 | 0 | 6 |
 | `perm_tier.go` | 402 | 6 | 0 | 3 |
+| `waf_rules.go` | 397 | 7 | 0 | 9 |
 | `token_meter.go` | 393 | 7 | 0 | 8 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
 | `modules.go` | 382 | 7 | 0 | 17 |
@@ -197,6 +198,7 @@
 | `web.go` | 280 | 2 | 0 | 4 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
+| `waf.go` | 277 | 12 | 0 | 10 |
 | `anomaly_score.go` | 269 | 1 | 0 | 6 |
 | `update_cli.go` | 267 | 2 | 0 | 9 |
 | `pii_response.go` | 256 | 1 | 0 | 7 |
