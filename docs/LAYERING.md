@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 158 · 顶层 var 394 · init 6 · 行数 40223（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 163 · 顶层 var 394 · init 6 · 行数 40276（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -91,8 +91,8 @@
 
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
-| `cfg` | `runtime_globals.go` | 66 |
-| `cfgMu` | `runtime_globals.go` | 53 |
+| `cfg` | `runtime_globals.go` | 68 |
+| `cfgMu` | `runtime_globals.go` | 55 |
 | `version` | `runtime_globals.go` | 38 |
 | `tools` | `tools.go` | 27 |
 | `mu` | `runtime_globals.go` | 25 |
@@ -132,13 +132,12 @@
 | `fetchClient` | `runtime_globals.go` | 2 |
 | `ggufModels` | `models.go` | 2 |
 
-（共 66 个跨文件共享的顶层 var，此处只列前 40 个）
+（共 68 个跨文件共享的顶层 var，此处只列前 40 个）
 
 ## 四、逐文件画像
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
-| `tenant.go` | 1030 | 10 | 0 | 22 |
 | `adapters.go` | 938 | 6 | 1 | 6 |
 | `sidecar_hub.go` | 927 | 7 | 0 | 8 |
 | `model_lib.go` | 761 | 7 | 0 | 6 |
@@ -169,6 +168,7 @@
 | `whitelist.go` | 440 | 5 | 0 | 6 |
 | `waf_scan.go` | 433 | 4 | 0 | 6 |
 | `firewall_driver.go` | 420 | 6 | 1 | 9 |
+| `tenant_config.go` | 409 | 4 | 0 | 5 |
 | `mesh_team.go` | 404 | 4 | 0 | 6 |
 | `perm_tier.go` | 402 | 6 | 0 | 3 |
 | `waf_rules.go` | 397 | 7 | 0 | 9 |
@@ -214,6 +214,8 @@
 | `chat_route.go` | 207 | 1 | 0 | 7 |
 | `scoreboard.go` | 204 | 3 | 0 | 5 |
 | `clientlauncher.go` | 199 | 2 | 0 | 5 |
+| `tenant_audit_view.go` | 199 | 0 | 0 | 5 |
+| `tenant_identity.go` | 198 | 2 | 0 | 7 |
 | `tools.go` | 193 | 2 | 0 | 12 |
 | `custom_tools.go` | 187 | 1 | 0 | 5 |
 | `mesh_discover_http.go` | 187 | 0 | 0 | 3 |
@@ -221,6 +223,7 @@
 | `config_schema.go` | 184 | 2 | 0 | 3 |
 | `av_compat.go` | 183 | 2 | 0 | 4 |
 | `mesh_discovery.go` | 180 | 3 | 0 | 12 |
+| `tenant_quota.go` | 179 | 4 | 0 | 7 |
 | `agents.go` | 172 | 0 | 0 | 6 |
 | `runtime_ops.go` | 172 | 0 | 0 | 5 |
 | `chain_opt.go` | 171 | 6 | 0 | 5 |
@@ -263,6 +266,7 @@
 | `path_guard.go` | 82 | 0 | 0 | 1 |
 | `host_guard.go` | 76 | 0 | 0 | 1 |
 | `device.go` | 75 | 0 | 0 | 3 |
+| `tenant_http.go` | 73 | 0 | 0 | 3 |
 | `build_profile.go` | 70 | 1 | 0 | 4 |
 | `syslog.go` | 70 | 0 | 0 | 7 |
 | `server.go` | 65 | 0 | 0 | 3 |
@@ -284,6 +288,7 @@
 | `maxbytes.go` | 32 | 0 | 0 | 1 |
 | `logging.go` | 28 | 0 | 0 | 3 |
 | `memory.go` | 28 | 0 | 0 | 2 |
+| `tenant.go` | 25 | 0 | 0 | 0 |
 | `drift_bridge.go` | 24 | 0 | 0 | 1 |
 | `kingdom_status.go` | 23 | 0 | 0 | 1 |
 | `browser.go` | 21 | 2 | 0 | 3 |

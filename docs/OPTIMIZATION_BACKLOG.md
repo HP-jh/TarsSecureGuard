@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-15（v5.5.90 代码质量 + 夜间 N1：waf.go 拆分；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-15（v5.5.90 代码质量 + 夜间 N1：waf.go 拆分、N2：tenant.go 拆分；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -110,6 +110,15 @@
 | 50 | WAF 规则/匹配原语拆到 `waf_rules.go` | `waf.go` 1,075→276 行；规则表、合并正则、URL/字段窗口匹配、编码绕过检测独立 | 拆分前后 `func` 35/35、顶层 `var` 15/15、`type` 1/1 完全一致 |
 | 51 | WAF 字段/请求体扫描拆到 `waf_scan.go` | `waf_scan.go` 432 行；字段扫描、请求头扫描、`wafCheckURL`/`wafScanBody` 独立 | `TestWAF*`、`TestStage*` 通过；`check.sh --attacks` ALL PASS、攻击集 45/45 |
 
+### 夜间 N2：拆 tenant.go（2026-12-15，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 52 | 身份解析与 RBAC 拆到 `tenant_identity.go` | 197 行；`Identity`、`identityFromRequest`、`routeClass`、`rbacMatrix`、`rbacCheck` 独立 | 拆分前后顶层声明 48/48、函数体 AST 文本完全一致 |
+| 53 | 租户配置与运行态拆到 `tenant_config.go` | 408 行；schema 校验、`applyTenantsConfig`、级联收紧、路由偏好独立 | `TestValidateTenantsCfg*`、`TestRBAC*` 通过；cfg-publish 0 违规、无锁读 5（基线 5） |
+| 54 | 三层配额拆到 `tenant_quota.go` | 178 行；检查、记账、合并落盘、启动恢复独立 | `TestQuotaEngine` 通过 |
+| 55 | 审计视图与 HTTP 拆到 `tenant_audit_view.go`、`tenant_http.go` | 198 + 72 行；租户/组过滤、状态视图、三个 handler 独立 | `go test ./...`、`check.sh --attacks` ALL PASS、根包 race 通过 |
+
 ---
 
 ## 二、P0：推广前必须解决
@@ -138,11 +147,11 @@
 
 ## 三、P1：结构与正确性
 
-### P1-1 拆 `waf.go`（原 1,316 行）— `doing`（v5.5.84 已拆 PII 响应侧）
+### P1-1 拆超长文件 — `doing`（`waf.go` / `tenant.go` 已拆完）
 
 - **现状**：`waf.go` 1,075 行；`pii_response.go` 承接 PII 规则与 `piiResponseWriter`。
 - **已做**：只移动代码不改行为；`go build` / `gofmt -s` / `go test -run 'TestPII|TestWAF|TestStage'` 全过。
-- **剩余**：规则表 / 扫描执行 / 判定与联动三块仍未拆；`tenant.go` 1,026 行、`adapters.go` 937 行、`sidecar_hub.go` 926 行还在 800 行以上。
+- **剩余**：`adapters.go` 937 行、`sidecar_hub.go` 926 行仍在 800 行以上（N3/N4 队列项）；`waf.go` 与 `tenant.go` 已完成纯移动拆分。
 - **验收**：拆分前后 `check.sh --attacks` 结果一致；`gen-layer-map.py` 账本更新（本轮已刷新）。
 
 ### P1-2 错误链：381 处 `fmt.Errorf`，`spec-check` 口径 278 处未包装 — `todo`
