@@ -1,0 +1,11 @@
+# scripts/check-bench.sh 的基准（WAF / 字段扫描，N6）。
+# 采集：CGO_ENABLED=0 go test -cpu=1 -run '^$' -bench '^BenchmarkWAF' -benchmem -benchtime=500ms -count=5 .
+# 格式：<benchmark> <ns/op 中位数> <allocs/op 中位数>
+# 判定：ns/op 先按 BenchmarkWAFCalib 归一化再比，上涨 >10% 报红；allocs/op 只展示。
+# 重新采集：bash scripts/check-bench.sh --write（确认是预期变化后才能提基线）。
+BenchmarkWAFCalib 76462 0
+BenchmarkWAFScanBodyStrict 1465766 2
+BenchmarkWAFScanBodyChat 499992 20
+BenchmarkWAFScanJSONFields 90249 136
+BenchmarkWAFScanFormFields 50414 36
+BenchmarkWAFCheckURL 11937 5

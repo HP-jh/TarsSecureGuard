@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # scripts/check.sh —— 提交门禁一条命令。
 #
-# 跑完 18 项检查：gofmt -s、go vet、零依赖、代码标准、配置发布快照、
+# 跑完 19 项检查：gofmt -s、go vet、零依赖、代码标准、配置发布快照、
 # 配置无锁读台账、路由索引、接口文档、前端事件、杀软误报面、根包结构账本、
 # 全量测试、测试顺序无关、六目标交叉编译、事实表新鲜、规范回归、攻击回归（可选）、
-# 模块独立编译（build + 测试编译 + pkg 依赖边界）；
+# 模块独立编译（build + 测试编译 + pkg 依赖边界）、WAF 扫描基准不退化（scripts/check-bench.sh）；
 # 最后给工作区提示。任何一项 FAIL 立即退出非零，CI 与本地共用同一份执行体。
 #
 # 用法：bash scripts/check.sh [--fast] [--attacks]
-#   --fast     跳过交叉编译（本地迭代用，提交前不要用）
+#   --fast     跳过交叉编译、顺序测试与 WAF 基准（本地迭代用，提交前不要用）
 #   --attacks  额外跑攻击回归集（要起实例、占 18889 端口；发版前必跑）
 
 set -uo pipefail
@@ -188,6 +188,17 @@ if bash scripts/check-modules.sh >/tmp/tsg_modules.log 2>&1; then
 else
   bad "模块独立编译：见 /tmp/tsg_modules.log"
   grep -E 'FAIL' /tmp/tsg_modules.log | head -8
+fi
+
+# 6.7) WAF / 字段扫描基准不退化（N6）：ns/op 按同进程标尺归一化后比基线，
+#      上涨 >10% 报红；首轮超阈值自动复测合并样本，单轮环境抖动不误红。
+if [ "$FAST" -eq 1 ]; then
+  echo "  SKIP  WAF 扫描基准（--fast）"
+elif bash scripts/check-bench.sh >/tmp/tsg_bench.log 2>&1; then
+  ok "WAF 扫描基准不退化（$(grep -c '^PASS ' /tmp/tsg_bench.log) 项）"
+else
+  bad "WAF 扫描基准退化：见 /tmp/tsg_bench.log"
+  grep -E '^FAIL|NOTE' /tmp/tsg_bench.log | head -8
 fi
 
 # 7) 工作区干净（防止漏提交）。

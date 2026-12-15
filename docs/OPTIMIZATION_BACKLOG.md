@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-16（v5.5.90 代码质量 + 夜间 N1–N4 拆分、N5：OAuth 鉴权路径错误链补 %w；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-16（v5.5.90 代码质量 + 夜间 N1–N4 拆分、N5：OAuth 鉴权路径错误链补 %w、N6：WAF/字段扫描 bench 门禁；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -191,12 +191,13 @@
 - **改法**：`style-check.py` 把后两者列为 ERROR，先清零 71 处。
 - **验收**：`check.sh` 第 3.5 步不再出现这两类违规。
 
-### P1-5 覆盖率与性能没有门禁 — `doing`（v5.5.86 覆盖 5 个安全/密码包，bench 未加）
+### P1-5 覆盖率与性能没有门禁 — `done`（v5.5.86 覆盖 5 个安全/密码包，N6 补 WAF/字段扫描 bench）
 
-- **现状**：998 个主树测试函数；`check.sh` 仍没有 `-cover`，但新增独立门禁脚本。
-- **已做**：`scripts/check-coverage.sh` + `docs/spec/coverage-baseline.txt`（defense 90% / policy 83% / core-audit 52% / keyfile 78% / pqsign 72%），CI `coverage` job；实测 92.3 / 85.8 / 54.6 / 81.0 / 75.3 全 PASS。
-- **剩余**：关键路径 `Benchmark` 与 benchstat 退化比对未做（零第三方依赖约束下需自写比较脚本）。
-- **验收**：覆盖率低于阈值 CI 红（已满足）；bench 退化 >10% 提示（未满足）。
+- **现状**：1010 个主树测试函数（`docs/spec/_facts.md`）；`check.sh` 仍没有 `-cover`，由 `check-coverage.sh` 独立门禁负责覆盖率。
+- **已做（覆盖率）**：`scripts/check-coverage.sh` + `docs/spec/coverage-baseline.txt`（defense 90% / policy 83% / core-audit 52% / keyfile 78% / pqsign 72%），CI `coverage` job；实测 92.3 / 85.8 / 54.6 / 81.0 / 75.3 全 PASS。
+- **已做（性能，N6）**：`scripts/check-bench.sh` + `docs/spec/bench-baseline.txt` + `waf_bench_test.go`（`BenchmarkWAFScanBodyStrict`、`BenchmarkWAFScanBodyChat`、`BenchmarkWAFScanJSONFields`、`BenchmarkWAFScanFormFields`、`BenchmarkWAFCheckURL`，另有独立标尺 `BenchmarkWAFCalib`）；`check.sh` 第 6.7 步默认执行，退化 >10% 报红。
+- **抗抖动口径**：`-cpu=1`、`-benchtime=500ms -count=5` 取中位数，先按独立标准库标尺归一化再比；首轮超阈值自动复测一轮并合并两轮样本取中位数再判定。allocs/op 只展示不判定（采样有 ±1 波动）。
+- **验收**：覆盖率低于阈值 CI 红（已满足）；bench 退化 >10% 报红（已满足，负容差自测确认会复测并 FAIL）。
 
 ---
 
@@ -248,3 +249,10 @@
 |---|---|---|---|
 | 63 | OAuth 四处错误改用 `%w` | `oauth.go` 的 discovery 拉取、JWKS 拉取、token endpoint 请求、id_token 签名校验；错误文案不变，底层原因可 `errors.Is/As` | `spec-check` ERR-WRAP 279→275；`go test ./...` 全绿 |
 | 64 | 新增错误链回归 | `oauth_error_chain_test.go`：4 个用例，自定义 `RoundTripper` 返回 `context.Canceled`，不联网 | discovery / JWKS / token 三处均 `errors.Is(err, context.Canceled)`；签名用例保留“RS256 签名不匹配”原始原因 |
+
+### 夜间 N6：WAF/字段扫描 bench 门禁（2026-12-16，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 65 | 新增 WAF/字段扫描基准 | `waf_bench_test.go`：`BenchmarkWAFScanBodyStrict`、`BenchmarkWAFScanBodyChat`、`BenchmarkWAFScanJSONFields`、`BenchmarkWAFScanFormFields`、`BenchmarkWAFCheckURL`，另设只用标准库 regexp 的标尺 `BenchmarkWAFCalib`；`TestWAFBenchInputsClean` 钉住输入是放行路径 | `go test -run TestWAFBenchInputsClean .` 通过；`go vet ./...` 零输出 |
+| 66 | 新增 bench 门禁脚本与基线 | `scripts/check-bench.sh` + `docs/spec/bench-baseline.txt`（6 行基线）；`check.sh` 第 6.7 步默认执行（`--fast` 跳过） | 连跑多次 PASS；`BENCH_TOL=-100` 自测触发复测仍 FAIL、退出码 1；`check.sh --attacks` ALL PASS、攻击集 45/45 |
