@@ -1,0 +1,31 @@
+name: apply-v592
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-v592.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply v5.5.92 patch
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://aka.doubaocdn.com/s/NS3fR4G41j" -o /tmp/v592.tar.gz
+          echo "5f8c37155f63f989f9aa23599f72cac12c18b7d2f61f4ccff99dc1203afb856f  /tmp/v592.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/v592.tar.gz -C /tmp
+          echo "de2adc8d1c8045ca9929fe4da57135d4c4e34ef5eb75be11a34e0fc2c496d660  /tmp/v592.patch" | sha256sum -c -
+          git apply --check /tmp/v592.patch
+          git apply /tmp/v592.patch
+          git rm -q .github/workflows/apply-v592.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "v5.5.92: 热路径压缩整合——gzip 池化、PII 快筛与 WAF 零分配归一化"
+          git push origin HEAD:main
