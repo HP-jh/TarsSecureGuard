@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-15（v5.5.90 代码质量 + 夜间 N1：waf.go 拆分、N2：tenant.go 拆分、N3：adapters.go 拆分、N4：sidecar_hub.go 拆分；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-16（v5.5.90 代码质量 + 夜间 N1–N4 拆分、N5：OAuth 鉴权路径错误链补 %w；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -171,11 +171,12 @@
 - **剩余**：后续新增文件按 800 行上限控制，超过时拆职责而不是拆行号。
 - **验收**：拆分前后 `check.sh --attacks` 结果一致；`gen-layer-map.py` 账本已刷新。
 
-### P1-2 错误链：381 处 `fmt.Errorf`，`spec-check` 口径 278 处未包装 — `todo`
+### P1-2 错误链：`fmt.Errorf` 389 处，`spec-check` 口径 275 处未包装 — `doing`（鉴权路径已收口）
 
-- **现状**：事实表 `fmt.Errorf` 389 处、带 `%w` 110 处；`spec-check` 的 ERR-WRAP 为 279/279（只算生产代码、按规则排除部分构造）。
-- **改法**：先只改 WAF、审计、鉴权三条路径；`spec-check.py` 增加“安全包 `%w` 比例”基线，只许升不许降。
-- **验收**：三条路径的单测用 `errors.Is` 断言；基线文件记录新比例。
+- **现状**：事实表 `fmt.Errorf` 389 处、带 `%w` 114 处；`spec-check` 的 ERR-WRAP 基线已从 279 下调到 275。
+- **已做（N5）**：`oauth.go` 的 discovery / JWKS / token endpoint / 签名校验四处 `%v` 改 `%w`；新增 `oauth_error_chain_test.go` 四个用例，其中三处用 `errors.Is(err, context.Canceled)` 断言底层原因仍在链上。
+- **WAF/审计为什么没改**：WAF 判定链（`wafCheck` / `wafScanBody` / `wafScanField`）返回的是拦截原因字符串，不是 `error`；审计锚点与密钥路径已经是 `%w`（`auditAnchorLoadLocked`、`auditDecodeKey`），没有可补的吞错点。按“不为了数字硬包”原则，没有把字符串硬改成 error。
+- **剩余**：其余安全相关包按需逐个补；`spec-check.py` 的安全包比例基线已有（`scripts/spec-baseline.txt`），只许降不许升。
 
 ### P1-3 请求上下文没贯通 — `doing`（v5.5.84 主聊天链路已贯通）
 
@@ -240,3 +241,10 @@
 2. 改完先跑 `bash scripts/check.sh`；带安全影响的再加 `--attacks`。
 3. 门禁全绿、进 main 之后，把状态改成 `done`，并在“本轮已收口”表里补一行证据。
 4. 新增条目必须带证据（文件、行数、命令输出），不接受“感觉这里可以优化”。
+
+### 夜间 N5：OAuth 鉴权错误链（2026-12-16，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 63 | OAuth 四处错误改用 `%w` | `oauth.go` 的 discovery 拉取、JWKS 拉取、token endpoint 请求、id_token 签名校验；错误文案不变，底层原因可 `errors.Is/As` | `spec-check` ERR-WRAP 279→275；`go test ./...` 全绿 |
+| 64 | 新增错误链回归 | `oauth_error_chain_test.go`：4 个用例，自定义 `RoundTripper` 返回 `context.Canceled`，不联网 | discovery / JWKS / token 三处均 `errors.Is(err, context.Canceled)`；签名用例保留“RS256 签名不匹配”原始原因 |

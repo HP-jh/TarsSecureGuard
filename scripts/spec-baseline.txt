@@ -3,7 +3,7 @@
 # 修完一批债务后，手动把对应阈值下调，防止回涨。
 FILE-800=4
 HTTP-ERROR=60
-ERR-WRAP=279
+ERR-WRAP=275
 ENV-OS=0
 FMT-PRINT=94
 CTX-BG=37

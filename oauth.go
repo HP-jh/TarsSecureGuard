@@ -195,7 +195,7 @@ func oidcFetchDiscovery() (*oidcDiscovery, error) {
 	oidcMu.Unlock()
 	var d oidcDiscovery
 	if err := httpGetJSON(strings.TrimRight(c.IssuerURL, "/")+"/.well-known/openid-configuration", &d); err != nil {
-		return nil, fmt.Errorf("discovery 拉取失败: %v", err)
+		return nil, fmt.Errorf("discovery 拉取失败: %w", err)
 	}
 	if d.Issuer == "" || d.AuthorizationEndpoint == "" || d.TokenEndpoint == "" || d.JWKSURI == "" {
 		return nil, fmt.Errorf("discovery 文档字段不全")
@@ -223,7 +223,7 @@ func oidcFetchJWKS() (map[string]interface{}, error) {
 		Keys []map[string]interface{} `json:"keys"`
 	}
 	if err := httpGetJSON(d.JWKSURI, &keys); err != nil {
-		return nil, fmt.Errorf("JWKS 拉取失败: %v", err)
+		return nil, fmt.Errorf("JWKS 拉取失败: %w", err)
 	}
 	m := map[string]interface{}{}
 	for _, k := range keys.Keys {
@@ -430,7 +430,7 @@ func oauthExchangeVerify(r *http.Request, code, verifier string) (oauthSession, 
 	}
 	resp, err := client.PostForm(d.TokenEndpoint, form)
 	if err != nil {
-		return oauthSession{}, fmt.Errorf("token endpoint 请求失败: %v", err)
+		return oauthSession{}, fmt.Errorf("token endpoint 请求失败: %w", err)
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -475,7 +475,7 @@ func oauthVerifyIDToken(token string, c OAuthCfg, d *oidcDiscovery) (map[string]
 		return nil, fmt.Errorf("JWKS 中无 kid=%s 的密钥", kid)
 	}
 	if err := jwtVerifySig(header, payload, sig, key); err != nil {
-		return nil, fmt.Errorf("签名校验失败: %v", err)
+		return nil, fmt.Errorf("签名校验失败: %w", err)
 	}
 	var claims map[string]interface{}
 	pb, _ := b64urlDecode(payload)
