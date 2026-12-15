@@ -80,33 +80,64 @@ func ctrl(id, layer, name, does, sw, state, detail, sev string) defenseControl {
 // 每一个状态都现场读取：配置走 cfgMu，运行时走各模块自有锁。
 // 单点读取失败不 panic、不编造：读不到就把 detail 写实（"读不到"也是事实）。
 func defenseControls() []defenseControl {
-	cfgMu.RLock()
-	wafOn := cfg.Security.WAFEnabled
-	mode := cfg.Security.Mode
-	profile := cfg.Security.Profile
-	piiOn := cfg.Security.PIIMaskEnabled
-	piiLv := cfg.Security.PIIMaskLevel
-	auditOn := cfg.Security.AuditLogEnabled
-	keyIsDefault := cfg.Security.APIKey == apiKeyDefault
-	defKeyAllowed := cfg.Security.DefaultKeyAllowed != nil && *cfg.Security.DefaultKeyAllowed
-	tenantN := len(cfg.Tenants.Tenants)
-	cspOn := cfg.Security.CSP.Enabled
-	cspRO := cfg.Security.CSP.ReportOnly
-	mtlsOn := cfg.MTLS.Enabled
-	rustShadow := cfg.Security.RustGuardShadow != nil && *cfg.Security.RustGuardShadow
-	cfgMu.RUnlock()
-
+	s := readDefenseSnapshot()
 	out := make([]defenseControl, 0, 34)
+	out = append(out, defenseBoundaryControls(s)...)
+	out = append(out, defenseIdentityControls(s)...)
+	out = append(out, defenseDataControls(s)...)
+	out = append(out, defenseExecutionControls(s)...)
+	out = append(out, defenseAuditControls(s)...)
+	return out
+}
 
-	// ---------- L1 边界 ----------
+// defenseSnapshot 一次性读取配置，五个分层函数共享同一份快照，避免一屏内反复加锁。
+type defenseSnapshot struct {
+	wafOn         bool
+	mode          string
+	profile       string
+	piiOn         bool
+	piiLv         string
+	auditOn       bool
+	keyIsDefault  bool
+	defKeyAllowed bool
+	cspOn         bool
+	cspRO         bool
+	mtlsOn        bool
+	rustShadow    bool
+	mtls          MTLSConfig
+	tenantN       int
+}
+
+func readDefenseSnapshot() defenseSnapshot {
+	cfgMu.RLock()
+	defer cfgMu.RUnlock()
+	return defenseSnapshot{
+		wafOn:         cfg.Security.WAFEnabled,
+		mode:          cfg.Security.Mode,
+		profile:       cfg.Security.Profile,
+		piiOn:         cfg.Security.PIIMaskEnabled,
+		piiLv:         cfg.Security.PIIMaskLevel,
+		auditOn:       cfg.Security.AuditLogEnabled,
+		keyIsDefault:  cfg.Security.APIKey == apiKeyDefault,
+		defKeyAllowed: cfg.Security.DefaultKeyAllowed != nil && *cfg.Security.DefaultKeyAllowed,
+		tenantN:       len(cfg.Tenants.Tenants),
+		cspOn:         cfg.Security.CSP.Enabled,
+		cspRO:         cfg.Security.CSP.ReportOnly,
+		mtlsOn:        cfg.MTLS.Enabled,
+		rustShadow:    cfg.Security.RustGuardShadow != nil && *cfg.Security.RustGuardShadow,
+	}
+}
+
+func defenseBoundaryControls(s defenseSnapshot) []defenseControl {
+	out := make([]defenseControl, 0, 8)
 	wafState, wafSev := "on", "critical"
-	if !wafOn {
+	if !s.wafOn {
 		wafState, wafSev = "off", "critical"
 	}
 	out = append(out, ctrl("waf", "L1", "WAF 规则引擎",
 		"路径穿越、双重编码、TRACE/方法改写、注入特征，命中即拒",
 		"security.wafEnabled / security.mode / security.profile",
-		wafState, fmt.Sprintf("%s · 档 %s", mode, orDefault(profile, "balanced")), wafSev))
+		wafState, fmt.Sprintf("%s · 档 %s", s.mode, orDefault(s.profile, "balanced")), wafSev))
 
 	adminQ, ipQ := classQuota("admin"), perIPTotalQuota()
 	out = append(out, ctrl("ratelimit", "L1", "三维限流",
@@ -172,15 +203,18 @@ func defenseControls() []defenseControl {
 
 	mtlsState, mtlsSev := "off", "info"
 	mtlsDetail := "未启用（可选：需要证书材料）"
-	if mtlsOn && mtlsFilesPresent(cfg.MTLS) {
+	if s.mtlsOn && mtlsFilesPresent(s.mtls) {
 		mtlsState, mtlsDetail = "on", "双向证书已齐备，监听切换 TLS"
 	}
 	out = append(out, ctrl("mtls", "L1", "mTLS",
 		"服务端校验客户端证书，出站同步带客户端证书",
 		"mtls.enabled",
 		mtlsState, mtlsDetail, mtlsSev))
+	return out
+}
 
-	// ---------- L2 身份 ----------
+func defenseIdentityControls(s defenseSnapshot) []defenseControl {
+	out := make([]defenseControl, 0, 6)
 	out = append(out, ctrl("auth", "L2", "入站鉴权",
 		"除 health/metrics 白名单外，/api/* 与事件流一律校验密钥",
 		"代码：gatewayMiddleware（无开关）",
@@ -188,9 +222,9 @@ func defenseControls() []defenseControl {
 
 	dkState, dkSev := "on", "critical"
 	dkDetail := "默认密钥通道已关闭：必须显式换 key"
-	if keyIsDefault {
+	if s.keyIsDefault {
 		dkDetail = "仍在使用默认密钥 tars-gateway-key"
-		if defKeyAllowed {
+		if s.defKeyAllowed {
 			dkState, dkDetail = "off", "默认密钥被显式放行（security.defaultKeyAllowed=true）"
 		} else {
 			dkState = "off"
@@ -209,8 +243,8 @@ func defenseControls() []defenseControl {
 
 	tenantState, tenantSev := "off", "info"
 	tenantDetail := "未配置租户：单租户模式，按全局管理员隔离"
-	if tenantN > 0 {
-		tenantState, tenantDetail = "on", fmt.Sprintf("%d 个租户，配额与审计按租户切分", tenantN)
+	if s.tenantN > 0 {
+		tenantState, tenantDetail = "on", fmt.Sprintf("%d 个租户，配额与审计按租户切分", s.tenantN)
 	}
 	out = append(out, ctrl("tenant", "L2", "租户隔离",
 		"多租户配额、审计视图、共享记忆按租户切分",
@@ -235,16 +269,19 @@ func defenseControls() []defenseControl {
 		"所有 HTTP 判定收敛成 Decision{layer,code,reason}，审计可聚合",
 		"代码：policy.Decide（无开关）",
 		"always", "拒绝原因带层号与码，便于按 code 统计", ""))
+	return out
+}
 
-	// ---------- L3 数据 ----------
+func defenseDataControls(s defenseSnapshot) []defenseControl {
+	out := make([]defenseControl, 0, 6)
 	piiState, piiSev := "on", "warn"
-	if !piiOn {
+	if !s.piiOn {
 		piiState = "off"
 	}
 	out = append(out, ctrl("pii", "L3", "出站 PII 脱敏",
 		"响应流出的证件/手机/邮箱/卡号就地打码",
 		"security.piimaskEnabled / piimaskLevel",
-		piiState, orDefault(piiLv, "full"), piiSev))
+		piiState, orDefault(s.piiLv, "full"), piiSev))
 
 	dlpState, dlpSev := "on", "warn"
 	if !dlpEnabled() {
@@ -274,8 +311,11 @@ func defenseControls() []defenseControl {
 		"超过上限直接 400，防大包拖内存",
 		"代码常量 maxBodyBytes",
 		"always", fmt.Sprintf("%d MB", maxBodyBytes>>20), ""))
+	return out
+}
 
-	// ---------- L4 执行 ----------
+func defenseExecutionControls(s defenseSnapshot) []defenseControl {
+	out := make([]defenseControl, 0, 7)
 	allowN := len(toolAllowRegistry())
 	out = append(out, ctrl("toolsallow", "L4", "工具白名单",
 		"客户端请求的 tools 先对注册表与指纹，未登记的丢掉",
@@ -348,17 +388,20 @@ func defenseControls() []defenseControl {
 
 	rgState, rgSev := "observe", "info"
 	rgDetail := "影子对拍未开：Go 与 Rust 守卫各自跑"
-	if rustShadow {
+	if s.rustShadow {
 		rgState, rgDetail = "on", "影子对拍中：差异计入 guard_rust 对比指标"
 	}
 	out = append(out, ctrl("rustguard", "L4", "Rust 守卫影子",
 		"用 Rust 实现同一套判定并影子对拍，为渐进替换攒证据",
 		"security.rustGuardShadow",
 		rgState, rgDetail, rgSev))
+	return out
+}
 
-	// ---------- L5 审计 ----------
+func defenseAuditControls(s defenseSnapshot) []defenseControl {
+	out := make([]defenseControl, 0, 6)
 	auditState, auditSev := "on", "critical"
-	if !auditOn {
+	if !s.auditOn {
 		auditState = "off"
 	}
 	out = append(out, ctrl("audit", "L5", "审计哈希链",
@@ -405,17 +448,16 @@ func defenseControls() []defenseControl {
 
 	cspState, cspSev := "on", "info"
 	cspDetail := "CSP + X-Frame-Options + nosniff + HSTS"
-	if !cspOn {
+	if !s.cspOn {
 		cspState = "off"
 	}
-	if cspOn && cspRO {
+	if s.cspOn && s.cspRO {
 		cspState, cspDetail = "observe", "report-only：只报告不阻断"
 	}
 	out = append(out, ctrl("csp", "L5", "浏览器侧策略",
 		"CSP 限制脚本源，禁 iframe 嵌套与 MIME 嗅探",
 		"security.csp.enabled / cspReportOnly",
 		cspState, cspDetail, cspSev))
-
 	return out
 }
 

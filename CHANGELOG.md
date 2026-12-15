@@ -8,6 +8,20 @@
 
 ## [Unreleased]
 
+## [v5.5.90] - 2026-12-15
+
+代码质量轮：不改行为，只把两个最长的注册/登记函数拆开，并用测试守住拆分后的不变量。
+
+### Changed
+- **工具注册表拆组**：`tools.go` 从 799 行降到 192 行，`initTools` 从 398 行降到 10 行，`registerV322Tools` 从 239 行降到 8 行；工具声明按基础/模型/文件/网络/智能体/治理分组到 `tools_registry.go`。
+- **单一名称来源**：删除 34 处与 map 键重复的 `Name: "tars_..."`，由 `mergeTools` 在合并时把键写回 `Tool.Name`；`emptyObjectSchema()` 收敛 11 处重复的空参数 schema。
+- **防护面板拆层**：`defense_ladder.go` 的 `defenseControls`（339 行）拆成快照读取 + L1–L5 五个分层函数，单函数最长 85 行；控制点、顺序与文案保持不变。
+
+### Added
+- `tools_registry_test.go`：守住“键等于 Name、描述非空、Handler 非空、数量不异常”四条不变量，防止以后新增工具时再次出现两处维护。
+
+### Verification
+- `go build ./...`、`go vet ./...`、`go test ./...`（含根包）通过；`bash scripts/check.sh --attacks` 全绿、攻击集 45/45。
 
 ## [v5.5.89] - 2026-12-14
 

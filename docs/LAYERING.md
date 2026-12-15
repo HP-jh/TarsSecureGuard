@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 155 · 顶层 var 394 · init 6 · 行数 40089（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 156 · 顶层 var 394 · init 6 · 行数 40192（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -94,10 +94,10 @@
 | `cfg` | `runtime_globals.go` | 66 |
 | `cfgMu` | `runtime_globals.go` | 53 |
 | `version` | `runtime_globals.go` | 38 |
-| `tools` | `tools.go` | 26 |
+| `tools` | `tools.go` | 27 |
 | `mu` | `runtime_globals.go` | 25 |
 | `logs` | `runtime_globals.go` | 13 |
-| `memory` | `runtime_globals.go` | 12 |
+| `memory` | `runtime_globals.go` | 13 |
 | `kb` | `knowledge_base.go` | 11 |
 | `configPath` | `runtime_globals.go` | 8 |
 | `httpClientShort` | `runtime_globals.go` | 6 |
@@ -142,7 +142,6 @@
 | `tenant.go` | 1030 | 10 | 0 | 22 |
 | `adapters.go` | 938 | 6 | 1 | 6 |
 | `sidecar_hub.go` | 927 | 7 | 0 | 8 |
-| `tools.go` | 800 | 2 | 0 | 9 |
 | `model_lib.go` | 761 | 7 | 0 | 6 |
 | `chat.go` | 757 | 0 | 0 | 21 |
 | `security_360.go` | 749 | 5 | 0 | 9 |
@@ -150,10 +149,11 @@
 | `mesh_task.go` | 705 | 4 | 0 | 7 |
 | `models.go` | 693 | 6 | 0 | 22 |
 | `observability.go` | 690 | 24 | 0 | 17 |
+| `defense_ladder.go` | 684 | 1 | 0 | 4 |
 | `handlers.go` | 682 | 4 | 0 | 22 |
+| `tools_registry.go` | 668 | 0 | 0 | 9 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
 | `knowledge_base.go` | 643 | 3 | 0 | 15 |
-| `defense_ladder.go` | 642 | 1 | 0 | 4 |
 | `adapt.go` | 622 | 3 | 0 | 4 |
 | `config.go` | 608 | 3 | 0 | 14 |
 | `oauth.go` | 601 | 8 | 0 | 11 |
@@ -212,6 +212,7 @@
 | `chat_route.go` | 207 | 1 | 0 | 7 |
 | `scoreboard.go` | 204 | 3 | 0 | 5 |
 | `clientlauncher.go` | 199 | 2 | 0 | 5 |
+| `tools.go` | 193 | 2 | 0 | 12 |
 | `custom_tools.go` | 187 | 1 | 0 | 5 |
 | `mesh_discover_http.go` | 187 | 0 | 0 | 3 |
 | `guard_events.go` | 185 | 4 | 0 | 3 |

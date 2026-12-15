@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-14（v5.5.89 派工单闭环；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-15（v5.5.90 代码质量：注册表拆组、防护面板拆层；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -94,6 +94,14 @@
 | 44 | 回执与验收 | `/api/mesh/tasks/receipt`、`/api/mesh/tasks/verdict`，一张单一个目标 | 回执推进、退回后可再交 |
 | 45 | 只提醒要拍板的 | 团队页“N 张待验收”，数量增加才弹通知 | 前端事件门禁；浏览器实测 |
 | 46 | 工单准入 | 验签 + 已信任卡 + `toFingerprint` 本机 + 老板钉扎 + ±10 分钟 | 伪造/过期/越权 6 条测试 |
+
+### v5.5.90 代码质量：长函数拆分（云端 linux-amd64，Go 1.27.0，行为不变）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 47 | 工具注册表拆组 | `tools.go` 799→192 行；`initTools` 398→10 行、`registerV322Tools` 239→8 行；声明按基础/模型/文件/网络/智能体/治理分到 `tools_registry.go` | `go build ./...`、`go test .` 通过；工具列表数量与名称不变 |
+| 48 | 消除重复声明 | 删除 34 处与 map 键重复的 `Name: "tars_..."`，`mergeTools` 单点写回；`emptyObjectSchema()` 收敛 11 处空 schema | 新增 `TestToolRegistryInvariants`：键=Name、描述/Handler 非空、数量下限 |
+| 49 | 防护面板拆层 | `defense_ladder.go` 的 `defenseControls` 339 行拆成快照 + L1–L5 五个函数，单函数最长 85 行；33 个控制点顺序/文案不变 | `TestDefenseLadder*` 全过；`/api/admin/defense/ladder` 返回不变 |
 
 ---
 
