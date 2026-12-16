@@ -1,0 +1,31 @@
+name: apply-v593
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-v593.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply v5.5.93 patch
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://aka.doubaocdn.com/s/8VcOEkI1Xg" -o /tmp/v593.tar.gz
+          echo "94d8d70d97328bea31a302062f2c1dec4056a699b0a6a51158e218cdb928a3e9  /tmp/v593.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/v593.tar.gz -C /tmp
+          echo "7774807b874d016e9d0630efec77f83a61ef0a0122adbb3959280c1e866a006b  /tmp/v593.patch" | sha256sum -c -
+          git apply --check /tmp/v593.patch
+          git apply /tmp/v593.patch
+          git rm -q .github/workflows/apply-v593.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "v5.5.93: 聊天入口安全收口与稳定性加固"
+          git push origin HEAD:main
