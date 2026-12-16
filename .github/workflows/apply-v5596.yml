@@ -20,3 +20,4 @@ jobs:
           git add -A
           git commit -m "feat(v5.5.96): Tars ecosystem contract, expanded MCP registry, sidecar hardening"
           git push origin HEAD:main
+# retrigger 1
