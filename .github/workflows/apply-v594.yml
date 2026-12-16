@@ -1,0 +1,31 @@
+name: apply-v594
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-v594.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply v5.5.94 patch
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://aka.doubaocdn.com/s/yyb8aG5bRh" -o /tmp/v594.tar.gz
+          echo "c4c2354f04979cde80f428d35d2ad6b97986fb581f0b36918ec17d3300366b74  /tmp/v594.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/v594.tar.gz -C /tmp
+          echo "a0a680334255a9199d3e764c66f37dca672735f47f5958ab219745f87dd93462  /tmp/v594.patch" | sha256sum -c -
+          git apply --check /tmp/v594.patch
+          git apply /tmp/v594.patch
+          git rm -q .github/workflows/apply-v594.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "v5.5.94: 统一模型库、模型驱动网关策略与三协议真实 SSE 流式"
+          git push origin HEAD:main
