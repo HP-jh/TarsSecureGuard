@@ -138,9 +138,30 @@ type Config struct {
 	Tripwire *TripwireCfg `json:"tripwire"`
 	MTLS     MTLSConfig   `json:"mtls"`
 	V4101Config
+	// v5.5.94 模型库自动同步与网关模型策略（用户可在面板选择速度/均衡/稳定）
+	ModelLibrary  ModelLibraryCfg  `json:"modelLibrary"`
+	GatewayPolicy GatewayPolicyCfg `json:"gatewayPolicy"`
 	// v4.15.1 unified install path + persistent data
 	InstallRoot string `json:"installRoot"` // empty = platform default
 	DataRoot    string `json:"dataRoot"`    // empty = platform default
+}
+
+// ModelLibraryCfg 模型库自动更新设置。零值表示默认：开启、每 24 小时、最多 300 条 HF 索引。
+type ModelLibraryCfg struct {
+	AutoUpdate  *bool  `json:"autoUpdate,omitempty"`
+	UpdateHours int    `json:"updateHours,omitempty"`
+	MaxModels   int    `json:"maxModels,omitempty"`
+	Query       string `json:"query,omitempty"`
+}
+
+// GatewayPolicyCfg 基于模型的网关执行策略。Mode 为空等价 balanced；
+// TimeoutMs/MaxRetries 为零值/空表示跟随模式自动推导。
+type GatewayPolicyCfg struct {
+	Mode          string `json:"mode,omitempty"`          // speed | balanced | stability
+	TimeoutMs     int    `json:"timeoutMs,omitempty"`     // 0 = 自动
+	MaxRetries    *int   `json:"maxRetries,omitempty"`    // nil = 自动
+	FallbackModel string `json:"fallbackModel,omitempty"` // 失败时可选兜底模型
+	CacheMode     string `json:"cacheMode,omitempty"`     // auto | prefer | bypass
 }
 
 type TripwireCfg struct {

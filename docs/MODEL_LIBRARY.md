@@ -87,8 +87,18 @@
 - 为什么不无超时探 localhost：端口被防火墙 DROP（而不是 RST）时，`http.Get` 会一直等，把管理面接口一起拖住；缓存则是为了避免一次 catalog 构建把每个本地 provider 各探一遍、每次请求再探一遍。
 - 排序分数只用于相对排序，不对模型做绝对优劣承诺。
 
+## v5.5.94 统一模型库与网关策略
+
+在 `modellib.go`（职业编排用的 ModelCard）之上，v5.5.94 新增面向管理端与执行层的统一模型库与策略层：
+
+- **统一模型库**（`model_library.go`）：合并内置主流模型种子（OpenAI、Anthropic、Gemini、DeepSeek、Qwen、Kimi、GLM、Llama、Mistral 等）、已启用 provider 声明的模型、本地 GGUF 模型与 Hugging Face 在线索引，按模型 ID 去重并补齐上下文、能力标签、开源/许可/下载量等元数据。
+- **Hugging Face 自动更新**：在线拉取 HF 文本生成模型索引并缓存到 `state/model-library-hf.json`；`check` 只计算待新增/待更新/待移除数量，不覆盖当前库；`refresh` 才真正应用并原子落盘。后台 worker 默认每 24 小时检查一次，发现新增/更新后自动刷新（配置项 `modelLibrary.autoUpdate` / `updateHours` / `maxModels` / `query`）。
+- **管理接口**：列表/状态/刷新/检查与网关策略读写见 `docs/api-reference.md` 第 16 节；前端“模型与路由”页提供搜索、检查更新、刷新、自动更新开关与策略编辑卡片。
+- **模型驱动运行策略**（`model_policy.go`）：三档预设 `speed`（速度优先，45s/0 重试/缓存优先）、`balanced`（均衡，90s/1 重试/缓存自动）、`stability`（稳定优先，180s/2 重试/缓存自动），可手动覆盖超时、重试次数、缓存模式与兜底模型。执行前按模型画像微调：reasoning 类超时 ×1.6、fast 类 ×0.8、本地/HF ×1.3、上下文占用过半 ×1.4、稳定优先时本地/HF 重试 +1；超时钳制在 5s–280s。
+- **执行层接入**：统一策略覆盖 `/api/chat`、`/v1/chat/completions`、`/v1/messages` 与 Gemini 生成路径（含流式），回退链按“主模型候选 → 兜底模型候选”展开，受 `1+maxRetries` 次尝试上限约束；缓存模式 `bypass` 跳过响应缓存。
+
 ## 下一轮候选
 
 - 组合里的"复核模型"目前只是推荐，是否在 `dev.code` 的合并前真正触发一次交叉审阅（会多一次出站调用，要算成本与超时）。
 - `modelHops` 与能力改道（`capabilities.go`）尚未合并：目前是两套改道逻辑，需要定优先级。
-- 模型库热更新：目前编译进二进制，若要按版本快速更新侧重表，考虑放 `providers/*.json` 同级的 `models/*.json` 并 `go:embed`。
+- Hugging Face 索引目前只按文本生成 pipeline 拉取，后续可按用户选择扩展到 embedding / vision 专用条目。

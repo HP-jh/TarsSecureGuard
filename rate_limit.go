@@ -54,23 +54,48 @@ var (
 	rlBuckets  = map[bucketKey]*tokenBucket{}
 )
 
-func init() {
-	// 独立定时清理：每 5 分钟清理 30 分钟未活跃的桶，防 map 无限增长
-	go func() {
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-		for range ticker.C {
-			now := time.Now()
-			cutoff := now.Add(-30 * time.Minute)
-			rlBucketMu.Lock()
-			for k, b := range rlBuckets {
-				if b.lastRef.Before(cutoff) {
-					delete(rlBuckets, k)
+var (
+	rlCleanupStop chan struct{}
+	rlCleanupOnce sync.Once
+)
+
+// startRateLimitCleanup 启动令牌桶定期清理（boot 调用；退出时由 stopRateLimitCleanup 停止）。
+func startRateLimitCleanup() {
+	rlCleanupOnce.Do(func() {
+		rlCleanupStop = make(chan struct{})
+		go func(stop <-chan struct{}) {
+			ticker := time.NewTicker(5 * time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ticker.C:
+					now := time.Now()
+					cutoff := now.Add(-30 * time.Minute)
+					rlBucketMu.Lock()
+					for k, b := range rlBuckets {
+						if b.lastRef.Before(cutoff) {
+							delete(rlBuckets, k)
+						}
+					}
+					rlBucketMu.Unlock()
+				case <-stop:
+					return
 				}
 			}
-			rlBucketMu.Unlock()
+		}(rlCleanupStop)
+	})
+}
+
+// stopRateLimitCleanup 关闭清理协程（幂等）。
+func stopRateLimitCleanup() {
+	rlCleanupOnce.Do(func() {}) // 未启动也标记，防止后续再启
+	if rlCleanupStop != nil {
+		select {
+		case <-rlCleanupStop:
+		default:
+			close(rlCleanupStop)
 		}
-	}()
+	}
 }
 
 // classQuota 端点类的每分钟额度（0 表示不限）

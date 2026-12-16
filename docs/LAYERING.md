@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 172 · 顶层 var 399 · init 6 · 行数 40786（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 179 · 顶层 var 433 · init 5 · 行数 44402（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -55,19 +55,6 @@
  mcpFetchToolsFn = mcpFetchTools
 ```
 
-**`rate_limit.go`**
-
-```go
-	// 独立定时清理：每 5 分钟清理 30 分钟未活跃的桶，防 map 无限增长
-	go func() {
-		ticker := time.NewTicker(5 * time.Minute)
-		defer ticker.Stop()
-		for range ticker.C {
-			now := time.Now()
-			cutoff := now.Add(-30 * time.Minute)
-			rlBucketMu.Lock()
-```
-
 **`secret_mask.go`**
 
 ```go
@@ -91,32 +78,34 @@
 
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
-| `cfg` | `runtime_globals.go` | 68 |
-| `cfgMu` | `runtime_globals.go` | 55 |
-| `version` | `runtime_globals.go` | 39 |
-| `tools` | `tools.go` | 28 |
-| `mu` | `runtime_globals.go` | 25 |
+| `_` | `protocol_exec.go` | 136 |
+| `cfg` | `runtime_globals.go` | 71 |
+| `cfgMu` | `runtime_globals.go` | 58 |
+| `version` | `runtime_globals.go` | 41 |
+| `tools` | `tools.go` | 31 |
 | `logs` | `runtime_globals.go` | 13 |
 | `memory` | `runtime_globals.go` | 13 |
 | `kb` | `knowledge_base.go` | 11 |
 | `configPath` | `runtime_globals.go` | 9 |
-| `httpClientShort` | `runtime_globals.go` | 6 |
+| `httpClientShort` | `runtime_globals.go` | 7 |
 | `preg` | `provider_registry.go` | 6 |
 | `allowedRoots` | `runtime_globals.go` | 5 |
 | `dyna` | `dynamic_def.go` | 5 |
+| `errStreamBlocked` | `llm_stream.go` | 5 |
 | `guardMu` | `resource_guardian.go` | 5 |
+| `httpClientLong` | `runtime_globals.go` | 5 |
 | `modStates` | `modules.go` | 5 |
 | `modelDir` | `runtime_globals.go` | 5 |
 | `startTime` | `runtime_globals.go` | 5 |
 | `starting` | `runtime_globals.go` | 5 |
 | `agentShell` | `agent_shell_http.go` | 4 |
 | `guardTier` | `resource_guardian.go` | 4 |
-| `httpClientLong` | `runtime_globals.go` | 4 |
 | `llamaDir` | `runtime_globals.go` | 4 |
 | `modMu` | `modules.go` | 4 |
 | `moduleRegistry` | `modules.go` | 4 |
 | `sharedInfo` | `shared_info.go` | 4 |
 | `wafBlocks` | `runtime_globals.go` | 4 |
+| `wafLogMu` | `runtime_globals.go` | 4 |
 | `agentKnownChecks` | `agent_plan_plan.go` | 3 |
 | `anomaly` | `anomaly_score.go` | 3 |
 | `currentModel` | `runtime_globals.go` | 3 |
@@ -126,27 +115,28 @@
 | `installRoot` | `update_cli.go` | 3 |
 | `modelLoadFuse` | `resource_guardian.go` | 3 |
 | `sgStats` | `semantic_guard.go` | 3 |
+| `statsMu` | `runtime_globals.go` | 3 |
 | `wafLogs` | `runtime_globals.go` | 3 |
 | `chainSensitiveReads` | `chain_risk.go` | 2 |
-| `downloadClient` | `runtime_globals.go` | 2 |
-| `failReq` | `runtime_globals.go` | 2 |
-| `fetchClient` | `runtime_globals.go` | 2 |
 
-（共 69 个跨文件共享的顶层 var，此处只列前 40 个）
+（共 74 个跨文件共享的顶层 var，此处只列前 40 个）
 
 ## 四、逐文件画像
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
-| `chat.go` | 770 | 0 | 0 | 24 |
-| `model_lib.go` | 761 | 7 | 0 | 6 |
+| `model_library.go` | 959 | 12 | 0 | 12 |
+| `chat.go` | 824 | 0 | 0 | 24 |
+| `llm_stream.go` | 784 | 7 | 0 | 20 |
+| `model_lib.go` | 761 | 7 | 0 | 11 |
+| `protocol_exec.go` | 750 | 1 | 0 | 5 |
 | `security_360.go` | 749 | 5 | 0 | 9 |
 | `persona.go` | 733 | 1 | 0 | 10 |
+| `handlers.go` | 712 | 4 | 0 | 22 |
 | `mesh_task.go` | 705 | 4 | 0 | 7 |
-| `observability.go` | 696 | 24 | 0 | 17 |
-| `models.go` | 693 | 6 | 0 | 22 |
+| `observability.go` | 700 | 26 | 0 | 18 |
+| `models.go` | 699 | 6 | 0 | 22 |
 | `defense_ladder.go` | 684 | 1 | 0 | 4 |
-| `handlers.go` | 682 | 4 | 0 | 22 |
 | `tools_registry.go` | 668 | 0 | 0 | 9 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
 | `knowledge_base.go` | 643 | 3 | 0 | 15 |
@@ -156,14 +146,13 @@
 | `doctor.go` | 580 | 0 | 0 | 3 |
 | `audit_v3.go` | 576 | 15 | 0 | 17 |
 | `lang_probe.go` | 550 | 4 | 0 | 2 |
+| `i18n_engine.go` | 541 | 3 | 0 | 9 |
 | `csp.go` | 536 | 5 | 0 | 5 |
-| `i18n_engine.go` | 535 | 3 | 0 | 9 |
 | `gatekeeper.go` | 526 | 4 | 0 | 14 |
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
 | `collab_http.go` | 482 | 4 | 0 | 1 |
-| `protocol_translator.go` | 451 | 0 | 0 | 2 |
+| `agent_loop_http.go` | 466 | 1 | 0 | 10 |
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
-| `agent_loop_http.go` | 447 | 1 | 0 | 10 |
 | `waf_scan.go` | 440 | 4 | 0 | 6 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
 | `firewall_driver.go` | 420 | 6 | 1 | 9 |
@@ -173,50 +162,55 @@
 | `waf_rules.go` | 399 | 7 | 0 | 9 |
 | `token_meter.go` | 393 | 7 | 0 | 8 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
-| `modules.go` | 382 | 7 | 0 | 17 |
+| `modules.go` | 384 | 7 | 0 | 17 |
 | `extender.go` | 362 | 0 | 0 | 1 |
+| `router.go` | 350 | 4 | 0 | 13 |
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
 | `sidecar_hub.go` | 347 | 6 | 0 | 10 |
 | `shared_memory.go` | 346 | 3 | 0 | 12 |
 | `provider_registry.go` | 339 | 2 | 0 | 14 |
+| `protocol_translator.go` | 338 | 0 | 0 | 5 |
 | `shared_info.go` | 335 | 4 | 0 | 11 |
+| `routes.go` | 328 | 0 | 0 | 1 |
 | `agent_shell_http.go` | 327 | 1 | 0 | 8 |
 | `mcp_stdio.go` | 326 | 0 | 0 | 2 |
 | `middleware_http.go` | 326 | 0 | 0 | 2 |
-| `routes.go` | 322 | 0 | 0 | 1 |
 | `knowledge_merge.go` | 317 | 0 | 0 | 7 |
 | `connectors.go` | 315 | 1 | 0 | 4 |
 | `audit_v2.go` | 311 | 3 | 0 | 7 |
 | `mesh_http.go` | 310 | 6 | 0 | 12 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
+| `chat_policy_exec.go` | 293 | 5 | 0 | 10 |
 | `hardware.go` | 292 | 0 | 0 | 3 |
 | `pii_response.go` | 289 | 3 | 0 | 8 |
 | `mcp.go` | 288 | 0 | 0 | 4 |
 | `circuit.go` | 284 | 2 | 0 | 6 |
 | `resource_guardian.go` | 284 | 8 | 0 | 11 |
 | `sidecar_lifecycle.go` | 283 | 0 | 0 | 1 |
-| `router.go` | 282 | 3 | 0 | 12 |
+| `web.go` | 282 | 2 | 0 | 4 |
 | `waf.go` | 280 | 12 | 0 | 10 |
-| `web.go` | 280 | 2 | 0 | 4 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
 | `adapters_cache.go` | 272 | 6 | 1 | 9 |
 | `anomaly_score.go` | 269 | 1 | 0 | 6 |
 | `update_cli.go` | 267 | 2 | 0 | 9 |
+| `model_policy.go` | 258 | 0 | 0 | 9 |
 | `mtls.go` | 254 | 0 | 0 | 4 |
 | `ip_rep.go` | 253 | 2 | 0 | 10 |
+| `pool.go` | 249 | 9 | 0 | 10 |
 | `adapters_provider.go` | 248 | 0 | 0 | 3 |
-| `pool.go` | 239 | 8 | 0 | 9 |
+| `rate_limit.go` | 241 | 4 | 0 | 6 |
 | `i18n_bundles.go` | 237 | 1 | 0 | 1 |
-| `adapters_request.go` | 235 | 0 | 0 | 2 |
+| `adapters_request.go` | 235 | 0 | 0 | 4 |
 | `stability.go` | 232 | 4 | 0 | 8 |
 | `context_mcp.go` | 229 | 2 | 0 | 7 |
 | `tools_allowlist.go` | 225 | 3 | 0 | 3 |
+| `model_library_http.go` | 223 | 0 | 0 | 5 |
 | `sidecar_http.go` | 220 | 1 | 0 | 5 |
-| `rate_limit.go` | 216 | 2 | 1 | 4 |
 | `mesh_profile_http.go` | 211 | 0 | 0 | 4 |
 | `chat_route.go` | 207 | 1 | 0 | 7 |
 | `scoreboard.go` | 204 | 3 | 0 | 5 |
+| `chat_stream_exec.go` | 199 | 0 | 0 | 1 |
 | `clientlauncher.go` | 199 | 2 | 0 | 5 |
 | `tenant_audit_view.go` | 199 | 0 | 0 | 5 |
 | `tenant_identity.go` | 198 | 2 | 0 | 7 |
@@ -234,8 +228,8 @@
 | `agents.go` | 172 | 0 | 0 | 6 |
 | `runtime_ops.go` | 172 | 0 | 0 | 5 |
 | `ws_events.go` | 167 | 4 | 0 | 3 |
+| `boot.go` | 166 | 0 | 0 | 1 |
 | `guardsupport.go` | 166 | 4 | 0 | 15 |
-| `boot.go` | 162 | 0 | 0 | 1 |
 | `challenge.go` | 159 | 2 | 0 | 6 |
 | `semantic_guard_chain.go` | 149 | 1 | 0 | 2 |
 | `tripwire_bridge.go` | 149 | 0 | 0 | 6 |
@@ -249,13 +243,13 @@
 | `self_protect_windows.go` | 118 | 8 | 0 | 2 |
 | `chain_risk.go` | 116 | 3 | 0 | 5 |
 | `config_effective.go` | 115 | 0 | 0 | 1 |
+| `graceful.go` | 115 | 1 | 0 | 1 |
 | `sidecar_transport.go` | 113 | 0 | 0 | 5 |
-| `graceful.go` | 112 | 1 | 0 | 1 |
+| `config_view.go` | 107 | 1 | 0 | 2 |
 | `i18n_ws.go` | 105 | 1 | 0 | 4 |
+| `admin_scope.go` | 103 | 0 | 0 | 2 |
 | `intent_drift.go` | 103 | 2 | 0 | 1 |
-| `config_view.go` | 101 | 1 | 0 | 2 |
 | `policy_bridge.go` | 101 | 0 | 0 | 3 |
-| `admin_scope.go` | 100 | 0 | 0 | 2 |
 | `chat_playground.go` | 100 | 2 | 0 | 2 |
 | `agent_plan_run.go` | 99 | 0 | 0 | 2 |
 | `semantic_guard_degrade.go` | 98 | 1 | 0 | 1 |
@@ -264,7 +258,7 @@
 | `mesh_api.go` | 94 | 0 | 0 | 2 |
 | `sec_headers.go` | 94 | 2 | 0 | 2 |
 | `authz_decide.go` | 92 | 1 | 0 | 3 |
-| `runtime_globals.go` | 88 | 32 | 0 | 32 |
+| `runtime_globals.go` | 92 | 35 | 0 | 35 |
 | `direct.go` | 86 | 0 | 0 | 2 |
 | `model_alias.go` | 86 | 1 | 0 | 2 |
 | `av_compat_windows.go` | 85 | 1 | 0 | 1 |
@@ -273,18 +267,18 @@
 | `host_guard.go` | 76 | 0 | 0 | 1 |
 | `device.go` | 75 | 0 | 0 | 3 |
 | `tenant_http.go` | 73 | 0 | 0 | 3 |
+| `chat_guard.go` | 72 | 0 | 0 | 4 |
 | `build_profile.go` | 70 | 1 | 0 | 4 |
 | `syslog.go` | 70 | 0 | 0 | 7 |
 | `server.go` | 65 | 0 | 0 | 3 |
-| `chat_guard.go` | 63 | 0 | 0 | 3 |
 | `sidecar_hub_unix.go` | 60 | 0 | 0 | 2 |
 | `secret_mask.go` | 59 | 0 | 1 | 7 |
 | `guard_rust.go` | 55 | 1 | 0 | 2 |
 | `llm_io.go` | 54 | 3 | 0 | 2 |
 | `rate_limit_global.go` | 54 | 0 | 0 | 2 |
 | `agent_plan_llm.go` | 50 | 0 | 0 | 3 |
+| `config_alias.go` | 49 | 0 | 0 | 39 |
 | `mcp_pin_http.go` | 49 | 0 | 0 | 2 |
-| `config_alias.go` | 47 | 0 | 0 | 38 |
 | `stages.go` | 47 | 1 | 0 | 1 |
 | `config_store.go` | 43 | 1 | 0 | 2 |
 | `ssrf_guard.go` | 42 | 0 | 0 | 3 |

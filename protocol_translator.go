@@ -11,15 +11,12 @@ package main
 // - 透传设计：body 原样转发，只改 auth header 和 model 字段
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 )
 
 // ===================== Anthropic Protocol =====================
@@ -63,6 +60,10 @@ func handleV1AnthropicMessages(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 		return
 	}
+	if shouldThrottle() {
+		writeOpenAIError(w, http.StatusTooManyRequests, "当前失败率触发降载（chainopt），请稍后重试", "")
+		return
+	}
 	var req AnthropicMessageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "Invalid request"}})
@@ -72,42 +73,41 @@ func handleV1AnthropicMessages(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "model required"}})
 		return
 	}
-	// v5.5.93：SSE 尚未实现。此前把 stream:true 原样发给上游再按 JSON 解析，
-	// 会把 SSE 流解析失败后返回 null；先显式拒绝，避免静默错误响应。
-	if req.Stream {
-		writeOpenAIError(w, http.StatusNotImplemented, "streaming is not supported yet（网关暂未实现 Anthropic SSE 透传）", "")
-		return
-	}
 	if !prepareAnthropicSecurity(w, r, &req) {
 		return
 	}
+	id, _ := identityFromRequest(r)
 
 	// 别名展开
 	model, forcedPID, _ := expandModelAlias(req.Model)
 	req.Model = model
 
-	// 路由到 anthropic provider（或强制 provider）
-	var spec ProviderSpec
-	var ok bool
-	if forcedPID != "" {
-		spec, ok = providerSpec(forcedPID)
-	} else {
-		spec, ok = providerSpec("anthropic")
-		if !ok {
-			spec, ok = findProviderByProtocol("anthropic")
+	if req.Stream {
+		out, err := executeAnthropicStream(r.Context(), w, r, req, forcedPID, id.Tenant, traceFromReq(r))
+		if err != nil {
+			recordOptFail()
+			if out.wrote || errors.Is(err, errStreamBlocked) {
+				return
+			}
+			writeOpenAIError(w, http.StatusServiceUnavailable, err.Error(), "")
+			return
 		}
-	}
-	if !ok {
-		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": "Anthropic provider not configured"}})
+		recordOptSuccess()
 		return
 	}
-
-	result, err := callAnthropicPassthrough(spec, req, r)
+	result, content, _, err := executeAnthropicProtocol(r.Context(), req, forcedPID, id.Tenant, traceFromReq(r))
 	if err != nil {
+		recordOptFail()
 		writeOpenAIError(w, http.StatusServiceUnavailable, err.Error(), "")
 		return
 	}
-	if content, ok := result["content"].(string); ok && content != "" {
+	recordOptSuccess()
+	if content == "" {
+		if s, ok := result["content"].(string); ok {
+			content = s
+		}
+	}
+	if content != "" {
 		if !guardChatOutbound(w, r, content) {
 			return
 		}
@@ -148,74 +148,6 @@ func prepareAnthropicSecurity(w http.ResponseWriter, r *http.Request, req *Anthr
 	return true
 }
 
-// callAnthropicPassthrough 向 Anthropic 兼容端点透传 Messages 请求
-func callAnthropicPassthrough(spec ProviderSpec, req AnthropicMessageRequest, r *http.Request) (map[string]interface{}, error) {
-	base, _ := providerEffectiveURL(spec)
-	base = strings.TrimSuffix(base, "/")
-	if !strings.HasSuffix(base, "/v1") {
-		base += "/v1"
-	}
-	endpoint := base + "/messages"
-
-	body, _ := json.Marshal(req)
-	hreq, _ := http.NewRequestWithContext(r.Context(), "POST", endpoint, bytes.NewReader(body))
-	hreq.Header.Set("Content-Type", "application/json")
-	hreq.Header.Set("anthropic-version", "2023-06-01")
-
-	apiKey, _ := providerAPIKey(spec)
-	if apiKey != "" {
-		hreq.Header.Set("x-api-key", apiKey)
-	}
-	traceHeaderForward(hreq, traceFromReq(r))
-
-	obsStart := time.Now()
-	resp, err := httpClientLong.Do(hreq)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, readErr := readLLMResponse(resp.Body)
-	statusOK := resp.StatusCode == 200 && readErr == nil
-	obsRecordBackend(traceFromReq(r), backendNameFromURL(endpoint), statusOK, time.Since(obsStart).Milliseconds(), resp.StatusCode)
-	if readErr != nil {
-		return nil, readErr
-	}
-
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("upstream %d: %s", resp.StatusCode, upstreamErrorDetail(data))
-	}
-
-	var anthResp AnthropicMessageResponse
-	if err := json.Unmarshal(data, &anthResp); err != nil {
-		// 非标准结构：原样回传
-		var raw map[string]interface{}
-		json.Unmarshal(data, &raw)
-		return raw, nil
-	}
-
-	// 构造 OpenAI 兼容形态回传（便于客户端统一消费）
-	content := ""
-	for _, c := range anthResp.Content {
-		if c.Type == "text" {
-			content += c.Text
-		}
-	}
-	return map[string]interface{}{
-		"id":      "msg_" + strconv.FormatInt(time.Now().Unix(), 10),
-		"type":    "message",
-		"role":    "assistant",
-		"model":   req.Model,
-		"content": content,
-		"usage": map[string]interface{}{
-			"input_tokens":                anthResp.Usage.InputTokens,
-			"output_tokens":               anthResp.Usage.OutputTokens,
-			"cache_read_input_tokens":     anthResp.Usage.CacheReadInputTokens,
-			"cache_creation_input_tokens": anthResp.Usage.CacheCreationInputTokens,
-		},
-		"stop_reason": anthResp.StopReason,
-	}, nil
-}
-
 // ===================== Gemini Protocol =====================
 
 // GeminiGenerateRequest Gemini generateContent 请求体
@@ -240,13 +172,13 @@ func handleV1BetaGeminiGenerate(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": map[string]string{"message": "Method not allowed"}})
 		return
 	}
-	// 从路径提取模型名：/v1beta/models/{model}:generateContent
-	path := r.URL.Path
-	// v5.5.93：流式端点显式拒绝，不能静默改成非流式 generateContent。
-	if strings.HasSuffix(path, ":streamGenerateContent") {
-		writeOpenAIError(w, http.StatusNotImplemented, "streaming is not supported yet（网关暂未实现 Gemini SSE 透传）", "")
+	if shouldThrottle() {
+		writeOpenAIError(w, http.StatusTooManyRequests, "当前失败率触发降载（chainopt），请稍后重试", "")
 		return
 	}
+	// 从路径提取模型名：/v1beta/models/{model}:generateContent
+	path := r.URL.Path
+	isStream := strings.HasSuffix(strings.TrimSuffix(path, "/"), ":streamGenerateContent")
 	model := extractGeminiModelFromPath(path)
 	if model == "" {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "model not found in path"}})
@@ -263,31 +195,32 @@ func handleV1BetaGeminiGenerate(w http.ResponseWriter, r *http.Request) {
 	if !okGuard {
 		return
 	}
+	id, _ := identityFromRequest(r)
 
 	// 别名展开
 	model, forcedPID, _ := expandModelAlias(model)
-
-	var spec ProviderSpec
-	var ok bool
-	if forcedPID != "" {
-		spec, ok = providerSpec(forcedPID)
-	} else {
-		spec, ok = providerSpec("google-gemini")
-		if !ok {
-			spec, ok = findProviderByProtocol("gemini")
+	if isStream {
+		out, serr := executeGeminiStream(r.Context(), w, r, model, forcedPID, bodyBytes, id.Tenant, traceFromReq(r))
+		if serr != nil {
+			recordOptFail()
+			if out.wrote || errors.Is(serr, errStreamBlocked) {
+				return
+			}
+			writeOpenAIError(w, http.StatusServiceUnavailable, serr.Error(), "")
+			return
 		}
-	}
-	if !ok {
-		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": "Gemini provider not configured"}})
+		recordOptSuccess()
 		return
 	}
 
-	result, err := callGeminiPassthrough(spec, model, bodyBytes, r)
+	result, replyText, _, err := executeGeminiProtocol(r.Context(), model, forcedPID, bodyBytes, id.Tenant, traceFromReq(r))
 	if err != nil {
+		recordOptFail()
 		writeOpenAIError(w, http.StatusServiceUnavailable, err.Error(), "")
 		return
 	}
-	if replyText := geminiResponseText(result); replyText != "" {
+	recordOptSuccess()
+	if replyText != "" {
 		if !guardChatOutbound(w, r, replyText) {
 			return
 		}
@@ -369,52 +302,6 @@ func geminiResponseText(m map[string]interface{}) string {
 		}
 	}
 	return b.String()
-}
-
-// callGeminiPassthrough 向 Gemini 端点透传 generateContent
-func callGeminiPassthrough(spec ProviderSpec, model string, body []byte, r *http.Request) (map[string]interface{}, error) {
-	base, _ := providerEffectiveURL(spec)
-	base = strings.TrimSuffix(base, "/")
-	endpoint := base + "/v1beta/models/" + model + ":generateContent"
-
-	hreq, _ := http.NewRequestWithContext(r.Context(), "POST", endpoint, bytes.NewReader(body))
-	hreq.Header.Set("Content-Type", "application/json")
-
-	apiKey, _ := providerAPIKey(spec)
-	if apiKey != "" {
-		// Gemini 官方用 query param key=；自定义代理可能用 Bearer
-		if strings.Contains(base, "generativelanguage.googleapis.com") {
-			q := hreq.URL.Query()
-			q.Set("key", apiKey)
-			hreq.URL.RawQuery = q.Encode()
-		} else {
-			hreq.Header.Set("Authorization", "Bearer "+apiKey)
-		}
-	}
-	traceHeaderForward(hreq, traceFromReq(r))
-
-	obsStart := time.Now()
-	resp, err := httpClientLong.Do(hreq)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, readErr := readLLMResponse(resp.Body)
-	statusOK := resp.StatusCode == 200 && readErr == nil
-	obsRecordBackend(traceFromReq(r), backendNameFromURL(endpoint), statusOK, time.Since(obsStart).Milliseconds(), resp.StatusCode)
-	if readErr != nil {
-		return nil, readErr
-	}
-
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("upstream %d: %s", resp.StatusCode, upstreamErrorDetail(data))
-	}
-
-	var raw map[string]interface{}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return map[string]interface{}{"raw": string(data)}, nil
-	}
-	return raw, nil
 }
 
 // ===================== Helpers =====================

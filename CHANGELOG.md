@@ -8,6 +8,34 @@
 
 ## [Unreleased]
 
+## [v5.5.94] - 2026-12-16
+
+模型库与流式整合轮：补齐调研发现的遗留缺口，把协议透传接入统一执行层并支持真实 SSE 流式，新增统一模型库与用户可选的模型驱动网关运行策略；同时拆分全局互斥锁、补齐安全链与后台任务生命周期收口。
+
+### Added
+- **统一模型库**：新增 `model_library.go`，合并内置主流模型种子（约 60 条，覆盖 OpenAI / Anthropic / Google / DeepSeek / Qwen / Kimi / GLM / Llama / Mistral 等）、已启用 provider 声明的模型、本地 GGUF 模型与 Hugging Face 在线索引，按 ID 去重并补充上下文、能力标签、开源/许可/下载量等元数据；HF 索引缓存到 `state/model-library-hf.json`，支持检查待更新、刷新落盘与后台定时自动更新（`modelLibrary.autoUpdate` / `updateHours` / `maxModels` / `query`）。
+- **模型驱动运行策略**：新增 `model_policy.go`，内置 `speed`（速度优先，45s/0 重试/缓存优先）、`balanced`（均衡，90s/1 重试/缓存自动）、`stability`（稳定优先，180s/2 重试/缓存自动）三档预设，支持自定义超时/重试/缓存模式/兜底模型；按模型画像微调（reasoning ×1.6、fast ×0.8、本地/HF ×1.3、上下文过半 ×1.4、稳定优先时本地/HF 重试 +1），超时钳制 5s–280s。
+- **模型库与策略管理接口**：新增 `model_library_http.go` 与 5 条路由：`/api/admin/model-library`、`/api/admin/model-library/status`、`/api/admin/model-library/refresh`、`/api/admin/model-library/check`、`/api/admin/gateway-policy`；前端“模型与路由”页新增策略编辑与模型库搜索/检查/刷新/自动更新卡片。
+- **真实 SSE 流式**：新增 `llm_stream.go`、`chat_stream_exec.go`、`protocol_exec.go`，`/v1/chat/completions`、`/v1/messages` 与 Gemini `:streamGenerateContent` 支持 `text/event-stream` 原生流式输出；首个分片写出前失败可按候选回退，写出后不重试；流式出站 tripwire 累积扫描超过 1MB 保留尾部。
+- **协议统一执行层**：Anthropic/Gemini 透传接入 provider 熔断（`cbAllow`/`cbRecord`）、模型策略超时/重试/兜底模型、非流式响应缓存（受 `cacheMode` 控制）、观测与同协议多 provider 回退。
+- **新增测试**：`feature_v594_test.go` 10 个用例，覆盖模型库合并/过滤、HF 检查与刷新/自动到期、模型库 HTTP 接口、策略三档预设与模型微调、策略保存校验、OpenAI 流式回退、流式出站阻断、Anthropic 缓存/兜底/流式/熔断、Gemini 缓存/流式。
+
+### Changed
+- **协议执行统一**：`/api/chat`、`/v1/chat/completions` 与协议入口统一走 `routeChatExecWithPolicy`/协议执行层，支持兜底模型候选、按策略超时与 `1+maxRetries` 尝试上限；路由智能选路 `routeChatSmartRich` 支持候选回退并把云端 provider 纳入候选，路由状态 `state/router.json` 防抖持久化。
+- **全局锁拆分**：`runtime_globals.go` 移除单把全局 `mu`，拆为 `logMu`、`wafLogMu`、`statsMu`、`modelMu` 四把职责锁，相关读写点全部迁移；观测环 `obsRing` 改为固定长度环 + head 索引，O(1) 写入。
+- **安全链补齐**：`handleUrgent`、`handleAgent`、`agent_loop_http.go` 接入统一入站安全链与出站扫描（含工具调用参数），聊天循环出站增加 `checkLoopOutbound`。
+- **生命周期与错误处理**：`rate_limit.go`、`pool.go` 后台协程改由启动/停止钩子管理并在退出时停止；修复 `i18n_engine.go`、`models.go`、`web.go` 中若干忽略响应读取/请求构造错误的点。
+- **前端脚本拆分**：把网关策略与模型库 UI 拆出到 `frontend/app.3b.models-policy.js`（207 行），`app.3.chat-models.js` 保持 635 行，`index.html` 与分包测试同步脚本清单。
+
+### Fixed
+- 修复 `gemini-*` / `models/gemini-*` 前缀回落返回不存在的 provider ID `gemini`，导致 Gemini 透传 503 的问题（改为 `google-gemini`）。
+- 修复 `routeChatSmartRich` 把后端名当作模型传入 `routeChatEx` 的问题。
+- 修复新增错误路径缺少 `%w` 包装的问题，`spec-check` ERR-WRAP 基线 275→271。
+
+### Verification
+- `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`CGO_ENABLED=1 go test -race -count=1 . ./internal/mesh`、`bash scripts/check.sh --attacks` 全绿（攻击集 45/45）。
+- 事实表与结构账本重生成：主树 515 文件 / 91,599 行 / 1031 测试函数；根包 179 文件 / 44,402 行；`docs/LAYERING.md` 指纹 `784d92385b7f`。
+
 ## [v5.5.93] - 2026-12-16
 
 聊天入口安全收口与稳定性加固轮：不新增功能、不改变默认策略，把 /v1 系列协议入口拉到与主聊天入口一致的安全链，并修掉本轮调研发现的稳态问题。

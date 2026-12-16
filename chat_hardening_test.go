@@ -1,6 +1,6 @@
 package main
 
-// v5.5.93 聊天入口收口与稳定性修复测试。
+// v5.5.94 聊天入口收口与稳定性修复测试。
 
 import (
 	"encoding/json"
@@ -89,33 +89,41 @@ func TestChatV1SecurityParityBlocksPromptInjection(t *testing.T) {
 	}
 }
 
+// v5.5.94：stream:true 不再是 501 占位；未配置可用 provider 时应给出标准 503，
+// 真实 SSE 成功路径由 v594_features_test.go 的端到端测试覆盖。
 func TestChatV1StreamRejectedExplicitly(t *testing.T) {
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"帮我测试"}],"stream":true}`
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
+	r.RemoteAddr = "127.0.0.1:43211"
 	w := httptest.NewRecorder()
 	handleV1(w, r)
-	if w.Code != http.StatusNotImplemented {
-		t.Fatalf("/v1 stream:true 应返回 501，实际 %d：%s", w.Code, w.Body.String())
+	if w.Code == http.StatusNotImplemented {
+		t.Fatalf("/v1 stream:true 不应再返回 501，实际 %d：%s", w.Code, w.Body.String())
 	}
-	if !strings.Contains(w.Body.String(), "streaming is not supported") {
-		t.Errorf("错误体应明确说明暂不支持流式: %s", w.Body.String())
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("未配置 provider 的流式请求应返回 503，实际 %d：%s", w.Code, w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), "streaming is not supported") {
+		t.Errorf("错误体不应再声称不支持流式: %s", w.Body.String())
 	}
 }
 
 func TestProtocolStreamRequestsRejectedExplicitly(t *testing.T) {
 	body := `{"model":"claude-sonnet-4-5","messages":[{"role":"user","content":"hi"}],"stream":true}`
 	r := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(body))
+	r.RemoteAddr = "127.0.0.1:43212"
 	w := httptest.NewRecorder()
 	handleV1AnthropicMessages(w, r)
-	if w.Code != http.StatusNotImplemented {
-		t.Fatalf("Anthropic stream:true 应返回 501，实际 %d：%s", w.Code, w.Body.String())
+	if w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("Anthropic stream:true 无可用 provider 应 503，实际 %d：%s", w.Code, w.Body.String())
 	}
 
 	r2 := httptest.NewRequest(http.MethodPost, "/v1beta/models/gemini-1.5-pro:streamGenerateContent", strings.NewReader(`{}`))
+	r2.RemoteAddr = "127.0.0.1:43213"
 	w2 := httptest.NewRecorder()
 	handleV1BetaGeminiGenerate(w2, r2)
-	if w2.Code != http.StatusNotImplemented {
-		t.Fatalf("Gemini streamGenerateContent 应返回 501，实际 %d：%s", w2.Code, w2.Body.String())
+	if w2.Code != http.StatusServiceUnavailable {
+		t.Fatalf("Gemini streamGenerateContent 无可用 provider 应 503，实际 %d：%s", w2.Code, w2.Body.String())
 	}
 }
 
@@ -202,9 +210,9 @@ func TestRouteChatTenantIsolationThroughChatOpts(t *testing.T) {
 }
 
 func TestChatV1BackendErrorReturns503AndNoSuccessBump(t *testing.T) {
-	mu.Lock()
+	statsMu.Lock()
 	before := successReq
-	mu.Unlock()
+	statsMu.Unlock()
 
 	body := `{"model":"definitely-no-such-model-v593","messages":[{"role":"user","content":"帮我测试"}]}`
 	r := httptest.NewRequest(http.MethodPost, "/v1/chat/completions", strings.NewReader(body))
@@ -220,9 +228,9 @@ func TestChatV1BackendErrorReturns503AndNoSuccessBump(t *testing.T) {
 	if _, ok := resp["error"].(map[string]interface{}); !ok {
 		t.Errorf("OpenAI 兼容错误体应含 error 对象: %s", w.Body.String())
 	}
-	mu.Lock()
+	statsMu.Lock()
 	after := successReq
-	mu.Unlock()
+	statsMu.Unlock()
 	if after != before {
 		t.Errorf("失败请求不应增加 successReq（before=%d after=%d）", before, after)
 	}

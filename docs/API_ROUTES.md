@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
 > 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
 
-共 184 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+共 189 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
 本索引不做方法推断——宁可少写，也不写错。
 
 ## registerFrontendRoutes
@@ -64,6 +64,11 @@
 | `/api/admin/model/download/status` | `moduleRoute("modelDownload", handleModelDownloadStatus)` |
 | `/api/admin/models/open` | `moduleRoute("localModels", handleOpenModels)` |
 | `/api/admin/fallback/status` | `handleFallback` |
+| `/api/admin/model-library` | `moduleRoute("modelLibrary", handleModelLibrary)` |
+| `/api/admin/model-library/status` | `moduleRoute("modelLibrary", handleModelLibraryStatus)` |
+| `/api/admin/model-library/refresh` | `moduleRoute("modelLibrary", handleModelLibraryRefresh)` |
+| `/api/admin/model-library/check` | `moduleRoute("modelLibrary", handleModelLibraryCheck)` |
+| `/api/admin/gateway-policy` | `handleGatewayPolicy` |
 
 ## registerSecurityRoutes
 

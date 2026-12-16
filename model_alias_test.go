@@ -57,8 +57,8 @@ func TestResolveModelByPrefix(t *testing.T) {
 		wantProto string
 	}{
 		{"claude-3-sonnet", "anthropic", "anthropic"},
-		{"gemini-1.5-pro", "gemini", "gemini"},
-		{"models/gemini-1.5-flash", "gemini", "gemini"},
+		{"gemini-1.5-pro", "google-gemini", "gemini"},
+		{"models/gemini-1.5-flash", "google-gemini", "gemini"},
 		{"gpt-4o", "", "openai-compat"},
 		{"deepseek-chat", "", "openai-compat"},
 	}
@@ -91,7 +91,7 @@ func TestExpandModelAlias(t *testing.T) {
 	}{
 		{"c37", "claude-3-7-sonnet-20250219", "anthropic", ""},
 		{"anthropic/claude-3", "anthropic/claude-3", "", ""},
-		{"gemini-1.5-pro", "gemini-1.5-pro", "gemini", "gemini"},
+		{"gemini-1.5-pro", "gemini-1.5-pro", "google-gemini", "gemini"},
 		{"gpt-4o", "gpt-4o", "", "openai-compat"},
 	}
 	for _, c := range cases {

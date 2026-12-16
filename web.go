@@ -87,7 +87,9 @@ func serperSearch(query string, count int) (map[string]interface{}, error) {
 	}
 	defer resp.Body.Close()
 	var result map[string]interface{}
-	json.NewDecoder(resp.Body).Decode(&result)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&result); err != nil {
+		return nil, err
+	}
 	return result, nil
 }
 

@@ -139,13 +139,19 @@ func (a *loopChatAdapter) Chat(ctx context.Context, msgs []agent.Message, tools 
 		}
 		rawTools = raw
 	}
-	opts := ChatOpts{Tools: rawTools}
+	opts := ChatOpts{Tools: rawTools, Tenant: a.id.Tenant, Ctx: ctx}
 	res, _, err := routeChatSmartRich(a.model, mainMsgs, a.id.Role, tenantPreferredBackends(a.id.Tenant, a.id.Groups), opts, "")
 	if err != nil {
 		return agent.ChatReply{}, err
 	}
+	if err := checkLoopOutbound(res.Content); err != nil {
+		return agent.ChatReply{}, err
+	}
 	reply := agent.ChatReply{Content: res.Content, PromptTokens: res.Usage.PromptTokens, CompletionTokens: res.Usage.CompletionTokens}
 	for _, tc := range res.ToolCalls {
+		if err := checkLoopOutbound(tc.Function.Arguments); err != nil {
+			return agent.ChatReply{}, err
+		}
 		reply.ToolCalls = append(reply.ToolCalls, agent.ToolCall{ID: tc.ID, Name: tc.Function.Name, Arguments: tc.Function.Arguments})
 	}
 	return reply, nil
@@ -305,6 +311,19 @@ func handleAgentLoop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// v5.5.94：目标文本进入智能体循环前走统一入站安全链（tripwire/PII/语义护栏）。
+	{
+		cr := ChatRequest{Model: req.Model, Messages: []Message{{Role: "user", Content: req.Goal}}}
+		if _, ok := prepareChatSecurity(w, r, &cr); !ok {
+			return
+		}
+		for i := len(cr.Messages) - 1; i >= 0; i-- {
+			if cr.Messages[i].Role == "user" {
+				req.Goal = cr.Messages[i].Content
+				break
+			}
+		}
+	}
 	allowed := resolveLoopTools(req.Tools)
 	toolAdapter := &loopToolAdapter{id: id, allowed: allowed.names, names: allowed.order}
 	chatAdapter := &loopChatAdapter{id: id, model: req.Model, defs: toolAdapter.Defs()}

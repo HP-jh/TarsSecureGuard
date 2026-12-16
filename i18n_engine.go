@@ -309,7 +309,10 @@ func (e *I18nEngine) tryRemoteUpdate() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, e.remoteURL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, e.remoteURL, nil)
+	if err != nil {
+		return
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return
@@ -318,7 +321,10 @@ func (e *I18nEngine) tryRemoteUpdate() {
 	if resp.StatusCode != http.StatusOK {
 		return
 	}
-	body, _ := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	if err != nil {
+		return
+	}
 	// 解析远程翻译包列表
 	var remote struct {
 		Version string            `json:"version"`

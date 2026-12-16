@@ -53,9 +53,9 @@ func baseTools() map[string]Tool {
 				wafOn := cfg.Security.WAFEnabled
 				mode := cfg.Security.Mode
 				cfgMu.RUnlock()
-				mu.Lock()
+				wafLogMu.Lock()
 				blocks := wafBlocks
-				mu.Unlock()
+				wafLogMu.Unlock()
 				return map[string]interface{}{
 					"wafEnabled":            wafOn,
 					"mode":                  mode,

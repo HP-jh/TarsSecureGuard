@@ -257,9 +257,9 @@ func runSecurityScan() *SecurityScanResult {
 // ========== 各子扫描器 ==========
 
 func scanWAF() (int, []ThreatItem) {
-	mu.Lock()
+	wafLogMu.Lock()
 	blocks := wafBlocks
-	mu.Unlock()
+	wafLogMu.Unlock()
 
 	score := 100
 	var threats []ThreatItem
@@ -682,9 +682,9 @@ func handleSecurity360Summary(w http.ResponseWriter, r *http.Request) {
 	result := lastScanResult
 	sec360Mu.RUnlock()
 
-	mu.Lock()
+	wafLogMu.Lock()
 	blocks := wafBlocks
-	mu.Unlock()
+	wafLogMu.Unlock()
 
 	cfgMu.RLock()
 	mode := cfg.Security.Mode

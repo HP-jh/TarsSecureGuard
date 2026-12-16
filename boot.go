@@ -56,6 +56,7 @@ func runGateway() {
 	// v3.2.0 连接池：共享 http.Transport（连接复用 + HTTP/2 + 复用率指标），
 	// 替换 v3.0.5 的默认 Transport；初始化后 httpClientShort/Long 共用同一池。
 	initPooledClients(cfg.V32Config.Pool.MaxIdleConnsPerHost)
+	startRateLimitCleanup()
 	// eco 档：异步硬件评估，D 档设备自动套用省资源默认值
 	go func() {
 		if a := assessHardware(); a.Grade == "D" {
@@ -144,6 +145,9 @@ func runGateway() {
 	moduleWorkerFns["cloudModels"] = func(ctx context.Context) {
 		providerHealthWorker(ctx.Done())
 	}
+	moduleWorkerFns["modelLibrary"] = modelLibraryWorker
+	// v5.5.94：模型库缓存读取在 worker 首次启动时同步完成，并在到期时自动检查更新
+	modelLibraryInit()
 	reconcileModuleWorkers()
 	// v4.15.0: auto-update startup check (non-blocking) + 24h daemon
 	startAutoUpdateCheck()

@@ -62,7 +62,7 @@ func TestFrontendBundleIsSplit(t *testing.T) {
 		t.Error("入口没有引用 /app.css")
 	}
 	// 脚本必须按序号顺序引用：作用域共享，顺序错了就是 TDZ 报错
-	want := []string{"app.1.core.js", "app.2.dashboard.js", "app.3.chat-models.js",
+	want := []string{"app.1.core.js", "app.2.dashboard.js", "app.3.chat-models.js", "app.3b.models-policy.js",
 		"app.4.security.js", "app.5.settings-hub.js", "app.6.chrome.js",
 		"app.7.defense-ops.js", "app.8.data-init.js", "app.9.network.js"}
 	last := -1

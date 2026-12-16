@@ -90,6 +90,12 @@ func registerLocalModelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/model/download/status", moduleRoute("modelDownload", handleModelDownloadStatus))
 	mux.HandleFunc("/api/admin/models/open", moduleRoute("localModels", handleOpenModels))
 	mux.HandleFunc("/api/admin/fallback/status", handleFallback)
+	// v5.5.94：统一模型库与模型驱动网关策略
+	mux.HandleFunc("/api/admin/model-library", moduleRoute("modelLibrary", handleModelLibrary))
+	mux.HandleFunc("/api/admin/model-library/status", moduleRoute("modelLibrary", handleModelLibraryStatus))
+	mux.HandleFunc("/api/admin/model-library/refresh", moduleRoute("modelLibrary", handleModelLibraryRefresh))
+	mux.HandleFunc("/api/admin/model-library/check", moduleRoute("modelLibrary", handleModelLibraryCheck))
+	mux.HandleFunc("/api/admin/gateway-policy", handleGatewayPolicy)
 }
 
 // registerSecurityRoutes：security360 扫描 / WAF 日志 / CSP / 隔离区

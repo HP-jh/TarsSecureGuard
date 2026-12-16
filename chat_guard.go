@@ -60,3 +60,12 @@ func writeOpenAIError(w http.ResponseWriter, status int, message, backend string
 	}
 	kernel.WriteJSONStatus(w, status, map[string]interface{}{"error": errObj})
 }
+
+// checkLoopOutbound 供智能体循环等非 HTTP 直接响应路径复用的出站渗漏校验。
+func checkLoopOutbound(text string) error {
+	if blocked, findings := scanOutbound(text, tripwire.SourceModelOutput); blocked {
+		auditLog("TRIPIWIRE_OUTBOUND_BLOCK", "system", fmt.Sprintf("findings=%d", len(findings)))
+		return errStreamBlocked
+	}
+	return nil
+}

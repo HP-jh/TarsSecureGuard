@@ -86,7 +86,7 @@ func getModels() []ModelInfo {
 		}
 		sizeStr := fmt.Sprintf("%.2fGB", float64(info.Size())/1024/1024/1024)
 		status := "offline"
-		if modelRunning && currentModel == gm.ID {
+		if running, cur := modelState(); running && cur == gm.ID {
 			status = "online"
 		}
 		ms = append(ms, ModelInfo{ID: gm.ID, Name: gm.ID, Type: "chat", Status: status, Source: "local", Size: sizeStr, Backend: "llama"})
@@ -183,36 +183,36 @@ func findGGUFFile(id string) string {
 }
 
 func startLocalModel(id string) error {
-	mu.Lock()
+	modelMu.Lock()
 	if modelRunning {
-		mu.Unlock()
+		modelMu.Unlock()
 		return nil
 	}
 	if starting {
-		mu.Unlock()
+		modelMu.Unlock()
 		return fmt.Errorf("模型正在启动中，请稍候")
 	}
 	starting = true
-	mu.Unlock()
+	modelMu.Unlock()
 
 	modelPath := findGGUFFile(id)
 	if modelPath == "" {
-		mu.Lock()
+		modelMu.Lock()
 		starting = false
-		mu.Unlock()
+		modelMu.Unlock()
 		return fmt.Errorf("模型不存在: %s（可用: qwen2.5-3b / qwen2.5-7b / qwen2.5-coder-3b）", id)
 	}
 	serverPath := filepath.Join(llamaDir, "llama-server.exe")
 	if _, err := os.Stat(modelPath); os.IsNotExist(err) {
-		mu.Lock()
+		modelMu.Lock()
 		starting = false
-		mu.Unlock()
+		modelMu.Unlock()
 		return fmt.Errorf("模型文件缺失: %s", modelPath)
 	}
 	if _, err := os.Stat(serverPath); os.IsNotExist(err) {
-		mu.Lock()
+		modelMu.Lock()
 		starting = false
-		mu.Unlock()
+		modelMu.Unlock()
 		return fmt.Errorf("推理引擎缺失: %s", serverPath)
 	}
 
@@ -221,17 +221,17 @@ func startLocalModel(id string) error {
 	platform.ApplyHiddenWindow(cmd)
 
 	if err := cmd.Start(); err != nil {
-		mu.Lock()
+		modelMu.Lock()
 		starting = false
-		mu.Unlock()
+		modelMu.Unlock()
 		return fmt.Errorf("启动失败: %v", err)
 	}
-	mu.Lock()
+	modelMu.Lock()
 	modelProcess = cmd.Process
 	modelRunning = true
 	currentModel = id
 	starting = false
-	mu.Unlock()
+	modelMu.Unlock()
 	logMsg(fmt.Sprintf("[MODEL] 本地模型 %s 启动 (PID %d, port %d)", id, cmd.Process.Pid, modelPort))
 
 	// 等待服务就绪
@@ -249,25 +249,25 @@ func startLocalModel(id string) error {
 
 	go func() {
 		cmd.Wait()
-		mu.Lock()
+		modelMu.Lock()
 		modelRunning = false
 		modelProcess = nil
 		currentModel = ""
-		mu.Unlock()
+		modelMu.Unlock()
 		logMsg("[MODEL] 本地模型已停止")
 	}()
 	return nil
 }
 
 func stopLocalModel() {
-	mu.Lock()
+	modelMu.Lock()
 	if modelProcess != nil {
 		modelProcess.Kill()
 		modelProcess = nil
 	}
 	modelRunning = false
 	currentModel = ""
-	mu.Unlock()
+	modelMu.Unlock()
 	logMsg("[MODEL] 本地模型已停止")
 }
 
@@ -305,7 +305,9 @@ func detectLMStudio() []ModelInfo {
 			ID string `json:"id"`
 		} `json:"data"`
 	}
-	json.NewDecoder(resp.Body).Decode(&data)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&data); err != nil {
+		return ms
+	}
 	for _, m := range data.Data {
 		id := m.ID
 		ms = append(ms, ModelInfo{ID: "lmstudio/" + id, Name: id, Type: "chat", Status: "online", Source: "lmstudio", Backend: "lmstudio"})
@@ -330,7 +332,9 @@ func detectOllama() []ModelInfo {
 			ModifiedAt string `json:"modified_at"`
 		} `json:"models"`
 	}
-	json.NewDecoder(resp.Body).Decode(&data)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&data); err != nil {
+		return ms
+	}
 	for _, m := range data.Models {
 		sizeStr := fmt.Sprintf("%.2fGB", float64(m.Size)/1024/1024/1024)
 		ms = append(ms, ModelInfo{ID: "ollama/" + m.Name, Name: m.Name, Type: "chat", Status: "online", Source: "ollama", Size: sizeStr, Backend: "ollama"})
@@ -367,7 +371,9 @@ func detectLLamaCpp() []ModelInfo {
 			ID string `json:"id"`
 		} `json:"data"`
 	}
-	json.NewDecoder(resp.Body).Decode(&data)
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&data); err != nil {
+		return ms
+	}
 	for _, m := range data.Data {
 		ms = append(ms, ModelInfo{ID: "llamacpp/" + m.ID, Name: m.ID, Type: "chat", Status: "online", Source: "llamacpp", Backend: "llama.cpp"})
 	}

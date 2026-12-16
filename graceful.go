@@ -93,11 +93,14 @@ func runGracefulShutdown(srv *http.Server, reason string) {
 
 	// 在途请求全部结束后再停后台 worker（sidecar 等请求依赖仍可用到排空完成）。
 	stopAllModuleWorkers()
+	stopPoolAdaptive()
+	stopRateLimitCleanup()
 	// 本地模型是网关拉起的子进程，退出前显式回收，避免端口/内存残留到下个实例。
 	stopLocalModel()
 	// quotaFlushLoop 每秒异步落盘，退出前强制补一次最后快照（quotaPersist 内部
 	// 与后台 loop 串行化，即使 dirty 已被 swap 走也不会漏掉最后一次写入）。
 	quotaPersist()
+	rtSave()
 
 	// 审计刷盘放在最后：前面的日志都要能落下去
 	flushFileLogs()

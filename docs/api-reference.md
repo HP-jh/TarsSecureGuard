@@ -430,6 +430,27 @@ Anthropic 原生协议透传：收 `AnthropicMessageRequest`，翻译后走同�
 ### POST /v1beta/models/
 路径形如 `/v1beta/models/{model}:generateContent`。Gemini 兼容：模型名从路径里 `extractGeminiModelFromPath` 取，再走适配层。
 同样是"协议翻译端点"，错误体沿 OpenAI 兼容形状。
+v5.5.94 起支持原生流式后缀 `:streamGenerateContent`（含 `?alt=sse`），不再返回 501。
+
+### 统一协议执行与真实 SSE 流式（v5.5.94）
+- `/v1/chat/completions`、`/v1/messages`、Gemini 生成路径在 `"stream":true` / `:streamGenerateContent` 时返回 `text/event-stream`，按各自协议输出原生事件，并在首个分片前回退、写出后不再重试。
+- 三条路径都接入统一执行层：provider 熔断（`cbAllow`/`cbRecord`）、按模型策略的超时/重试/兜底模型、非流式响应缓存（受策略 `cacheMode` 控制）、观测记录与出站 tripwire 扫描。
+- 协议入口尊重用户选择的网关策略，并支持同协议多 provider 与兜底模型回退；流式分片累积超过 1MB 时保留尾部继续扫描，命中即断流并返回 403/协议错误事件。
+- Gemini 前缀模型名（`gemini-*`）现正确落到 `google-gemini` provider，修复此前前缀回落返回不存在 provider ID 导致 503 的问题。
+
+### 模型库与网关策略接口（v5.5.94）
+- `GET /api/admin/model-library`
+  统一模型库列表：返回内置条目、启用 provider 的模型、本地模型与 Hugging Face 索引合并后的 `models` 与 `status`，支持 `q`、`source`、`provider`、`cap`、`sort`、`limit`、`offset` 查询参数。
+- `GET /api/admin/model-library/status`
+  返回模型库统计与待更新状态：内置/提供方/本地/HF 数量、最后检查与刷新时间、待新增/待更新/待移除模型数、自动更新配置与上次报告。
+- `POST /api/admin/model-library/refresh`
+  重新拉取 Hugging Face 模型索引并落盘缓存（`state/model-library-hf.json`），请求可带 `source` / `q` / `limit`。
+- `POST /api/admin/model-library/check`
+  只检查待更新模型，不修改当前库；返回 `added` / `updated` / `removed` 摘要，便于前端提示“有可用更新”。
+- `GET /api/admin/gateway-policy`
+  读取网关运行策略（模式 `speed`/`balanced`/`stability`、超时、重试、缓存模式、兜底模型）；带 `?model=` 时额外返回该模型的生效参数 `effective`。
+- `POST /api/admin/gateway-policy`
+  保存网关运行策略；非法模式、越界超时/重试、非法缓存模式或兜底模型名返回 400，保存成功后立即影响后续聊天与协议请求。
 
 ---
 

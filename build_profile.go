@@ -33,7 +33,7 @@ var profileDenied = map[string][]string{
 		"customTools", "customAgents", "memory", "urgentChat", "smartRouter",
 		"scoreBoard", "capabilityHub", "tokenMeter", "connectors", "adaptive",
 		"extender", "persona", "sidecarHub", "contextGov", "autoDiscovery",
-		"hardwareAdvisor",
+		"hardwareAdvisor", "modelLibrary",
 	},
 }
 

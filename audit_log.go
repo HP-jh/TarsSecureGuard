@@ -83,12 +83,12 @@ func logMsg(s string) {
 	// 日志行不能被请求路径/工具参数里的换行伪造：统一转义再落内存与文件。
 	s = strings.ReplaceAll(strings.ReplaceAll(s, "\r", "\\r"), "\n", "\\n")
 	line := fmt.Sprintf("[%s] %s", time.Now().Format("15:04:05"), s)
-	mu.Lock()
+	logMu.Lock()
 	logs = append(logs, line)
 	if len(logs) > 500 {
 		logs = logs[len(logs)-500:]
 	}
-	mu.Unlock()
+	logMu.Unlock()
 	// 运行日志同步落盘：logs/tars-YYYY-MM-DD.log（新增，内存仍保留最近 500 条）
 	fileLog("tars", line)
 }

@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-16（v5.5.93 聊天入口安全收口与稳定性加固：统一安全链、流式 501、租户缓存隔离、32MB 响应上限、降载自愈、热重载/退出/配额加固；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-16（v5.5.94 模型库与流式整合：统一模型库/HF 自动更新、三档模型驱动策略、协议统一执行与真实 SSE、全局锁拆分、遗留安全与稳定性缺口收口；事实表与门禁按本轮复跑为准）
 
 ---
 
@@ -284,3 +284,16 @@
 | 77 | 热重载/退出/配额稳态 | `loadConfig` 局部解析后一次替换；`graceful.go` 先排空再停 worker/模型并无条件 `quotaPersist`；`quotaPersistMu` 串行化落盘 | 退出顺序相关测试与 `go test -race` 通过 |
 | 78 | 热路径去锁与零分配 | `stageMark` 改 `atomic.Pointer` 无锁读；`obsTraceFinish` 原地移位 obsRing；`setSecurityHeaders` CSP 正常路径 RLock 快路径 | 全量测试通过，无新增分配/锁竞争失败 |
 | 79 | 版本与文档收口 | `set-version.sh 5.5.93` 同步代码/配置/断言；`CHANGELOG.md` 增加 v5.5.93 节；README、事实表与 `docs/LAYERING.md` 同步 | 版本目标测试、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿 |
+
+### 模型库、协议执行与流式整合（v5.5.94，2026-12-16，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 80 | 拆分全局互斥锁 | `runtime_globals.go` 拆为 `logMu`/`wafLogMu`/`statsMu`/`modelMu`，迁移日志、WAF、统计、模型状态读写点；`obsRing` 改固定环 + head 索引 O(1) 写入 | `CGO_ENABLED=1 go test -race -count=1 . ./internal/mesh` 通过 |
+| 81 | 统一模型库与自动更新 | 新增 `model_library.go`（内置主流模型 + provider/本地 + HF 索引，缓存 `state/model-library-hf.json`，check 只算差异、refresh 才落盘，后台到期自动检查/刷新）；新增 `model_library_http.go` 与 5 条管理路由，接线 `modules.go`/`routes.go`/`build_profile.go`/`boot.go`/配置白名单 | `TestLibrarySnapshotAndFilter`、`TestLibraryHFCheckRefreshAndAutoDue`、`TestLibraryHTTPEndpoints` 通过；`docs/API_ROUTES.md` 189 条、接口文档覆盖 184/184 |
+| 82 | 模型驱动运行策略 | 新增 `model_policy.go`：`speed`/`balanced`/`stability` 三档预设、模型画像微调（reasoning ×1.6、fast ×0.8、本地/HF ×1.3、上下文过半 ×1.4、稳定优先本地/HF 重试 +1）、超时钳制 5s–280s；`GatewayPolicyCfg` 接入配置与保存接口 | `TestGatewayPolicyEffectiveProfiles`、`TestGatewayPolicyHTTPValidationAndSave` 通过；非法参数 400 |
+| 83 | 协议统一执行与真实 SSE 流式 | 新增 `chat_policy_exec.go`、`llm_stream.go`、`chat_stream_exec.go`、`protocol_exec.go`；`/v1/chat/completions`、`/v1/messages`、Gemini `:streamGenerateContent` 输出原生 SSE，统一熔断/重试/超时/缓存/兜底/观测/出站 tripwire；`protocol_translator.go` 移除 501 占位；修复 `gemini-*` 前缀回落 provider ID 与 smart route 传参问题 | `TestOpenAIStreamPolicyFallbackAndSSE`、`TestOpenAIStreamOutboundTripwireBlocks`、`TestAnthropicProtocolCacheFallbackAndStream`、`TestAnthropicCircuitBreakerOpens`、`TestGeminiProtocolCacheAndStream` 通过；旧流式 501 测试改为 503 无 provider 断言 |
+| 84 | 安全链与生命周期遗留项 | `handleUrgent`/`handleAgent`/`agent_loop_http.go` 接入入站安全链与出站扫描（含 tool_calls 参数）；新增 `checkLoopOutbound`；`rate_limit.go`/`pool.go` 后台协程停止钩子接入 `graceful.go`；修复 `i18n_engine.go`/`models.go`/`web.go` 忽略错误读取；`routeChatSmartRich` 候选回退与 `state/router.json` 防抖持久化 | 全量 `go test ./...`、`go test -race` 通过；`spec-check` CTX-BG 37/37、ERR-WRAP 271/275 无回归 |
+| 85 | 前端模型库与策略卡片 | `frontend/app.3.chat-models.js` 新增“网关运行策略（模型驱动）”与“统一模型库”卡片，模型库/策略逻辑拆到 `frontend/app.3b.models-policy.js`（207 行）使 app.3 保持 635 行；列表改用 DOM API 渲染保持 innerHTML 计数下降（107→106）；`app.1.core.js` 注册 5 个动作/变更事件；`index.html` 与 `frontend_bundle_test.go` 同步脚本清单 | `node --check` 三文件通过；`TestFrontendBundleIsSplit` 通过；`check-html-events.py` 通过（动作 60/60，innerHTML 106≤107） |
+| 86 | 版本、文档与收口 | `set-version.sh 5.5.94` 同步代码/配置/断言；`CHANGELOG.md` v5.5.94 节；README 更新表/版本历史/规模口径；`docs/api-reference.md`、`docs/MODEL_LIBRARY.md` 更新；`docs/API_ROUTES.md` 重生成（189 条）、覆盖表 184/184；事实表 515 文件 / 91,599 行 / 1031 测试；`docs/LAYERING.md` 指纹 `784d92385b7f` | `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`go test -race`、`bash scripts/check.sh --attacks` 全绿（攻击集 45/45） |
+| 87 | 待办：超长新文件拆分 | `model_library.go` 958 行、`chat.go` 823 行超过 800 行（门禁 FILE-800 2/4 未超限，README 已如实注明）；下一轮按纯移动重构候选拆出 `model_library_hf.go` 与聊天流式子模块 | 待办；拆分前后用 AST/顶层声明对比与全量测试证明行为一致 |

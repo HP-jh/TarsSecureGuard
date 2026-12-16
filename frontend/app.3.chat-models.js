@@ -134,10 +134,69 @@ function renderModels() {
       </div>
       <div id="models-list">${skeletonTable(6, 3)}</div>
     </div>
+
+    <div class="card" id="gateway-policy-card">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>网关运行策略（模型驱动）</div>
+        <div class="card-actions"><button class="btn btn-success btn-sm" data-tsg-click="saveGatewayPolicy">保存策略</button></div>
+      </div>
+      <div class="card-body">
+        <p class="text-sm text-muted">选择速度优先 / 均衡 / 稳定优先后，网关会按模型画像自动调整超时、重试、缓存与候选回退；也可手动覆盖。</p>
+        <div class="form-row">
+          <label>运行模式
+            <select class="input" id="gw-policy-mode" data-tsg-change="gatewayPolicyMode">
+              <option value="speed">速度优先</option>
+              <option value="balanced">均衡</option>
+              <option value="stability">稳定优先</option>
+            </select>
+          </label>
+          <label>单次超时（ms，0=自动）
+            <input class="input" id="gw-policy-timeout" type="number" min="0" max="280000" step="1000" placeholder="自动">
+          </label>
+          <label>最大重试次数（0-4）
+            <input class="input" id="gw-policy-retries" type="number" min="0" max="4" step="1" placeholder="按模式">
+          </label>
+          <label>缓存模式
+            <select class="input" id="gw-policy-cache">
+              <option value="auto">自动</option>
+              <option value="prefer">优先命中缓存</option>
+              <option value="bypass">跳过缓存</option>
+            </select>
+          </label>
+          <label>兜底模型（可选）
+            <input class="input" id="gw-policy-fallback" type="text" maxlength="128" placeholder="例如 openai/gpt-4o-mini 或 qwen2.5-3b">
+          </label>
+        </div>
+        <div id="gw-policy-preset-desc" class="text-sm text-muted"></div>
+        <div id="gw-policy-effective" class="text-sm text-muted"></div>
+      </div>
+    </div>
+
+    <div class="card" id="model-library-card">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>统一模型库（主流模型 + Hugging Face）</div>
+        <div class="card-actions">
+          <button class="btn btn-ghost btn-sm" data-tsg-click="modelLibraryCheck">检查更新</button>
+          <button class="btn btn-success btn-sm" data-tsg-click="modelLibraryRefresh">刷新模型库</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="model-library-status" class="text-sm text-muted">加载中…</div>
+        <div class="form-row">
+          <input class="input" id="model-library-q" type="search" placeholder="搜索模型 / 家族 / 能力（如 qwen、vision、reasoning）">
+          <label class="flex items-center gap-2 text-sm text-muted" style="cursor:pointer">
+            <input type="checkbox" id="model-library-auto" data-tsg-change="modelLibraryAutoUpdate"> 自动检查并更新 Hugging Face 索引
+          </label>
+        </div>
+        <div id="model-library-list">${skeletonTable(5, 3)}</div>
+      </div>
+    </div>
   `;
 }
 
-async function initModels() { await window._loadModels(); }
+async function initModels() {
+  await Promise.all([window._loadModels(), window._loadGatewayPolicy(), window._loadModelLibrary()]);
+}
 window._loadModels = async function() {
   try {
     // v5.1：模型目录单列分页接口，每页 15 条；小批量拉取可避免单响应过大被本机安全软件卡住

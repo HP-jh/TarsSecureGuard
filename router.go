@@ -18,7 +18,9 @@ import (
 	"math/rand"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -104,6 +106,17 @@ func rtCandidates() []string {
 	if ollamaReachable() {
 		out = append(out, "ollama")
 	}
+	// v5.5.94：已就绪的云端 provider 也纳入 bandit 候选（修复“云端只看静态路由”）。
+	ensureProviderRegistry()
+	for _, pid := range registryOrder() {
+		spec, ok := providerSpec(pid)
+		if !ok || spec.Kind != "cloud" || !providerEnabled(spec) || len(providerEffectiveModels(spec)) == 0 {
+			continue
+		}
+		if ready, _ := providerReady(spec); ready {
+			out = append(out, pid)
+		}
+	}
 	return out
 }
 
@@ -178,6 +191,37 @@ func rtRecordOutcome(backend string, ok bool, latency time.Duration, role string
 	}
 	arm.RewSum += rew * weight
 	rtMu.Unlock()
+	rtPersistSoon()
+}
+
+var rtPersistPending atomic.Bool
+
+func rtPersistSoon() {
+	if !rtPersistPending.CompareAndSwap(false, true) {
+		return
+	}
+	time.AfterFunc(1500*time.Millisecond, func() {
+		rtPersistPending.Store(false)
+		rtSave()
+	})
+}
+
+// rtSave 原子写回 state/router.json（先释放锁再落盘，避免阻塞路由热路径）。
+func rtSave() {
+	rtMu.Lock()
+	b, err := json.MarshalIndent(rtSt, "", "  ")
+	rtMu.Unlock()
+	if err != nil {
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(rtStateFile), 0o755); err != nil {
+		return
+	}
+	tmp := rtStateFile + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, rtStateFile)
 }
 
 // ===================== chat 链路集成 =====================
@@ -228,25 +272,49 @@ func routeChatSmartRich(model string, msgs []Message, role string, pref []string
 		return r, false, rerr
 	}
 	cands := filterCandidatesByPref(rtCandidates(), pref)
-	if len(cands) <= 1 {
-		start := time.Now()
+	if len(cands) == 0 {
 		r, rerr := routeChatEx(model, msgs, opts, trace...)
-		rtRecordOutcome(r.Backend, rerr == nil, time.Since(start), role)
+		rtRecordOutcome(r.Backend, rerr == nil, time.Since(obsStart), role)
 		return r, false, rerr
 	}
-	pick, exp := rtPick(cands)
+	pick, exp := cands[0], false
+	if len(cands) > 1 {
+		pick, exp = rtPick(cands)
+	}
 	if pick == "" {
 		r, rerr := routeChatEx(model, msgs, opts, trace...)
 		return r, false, rerr
 	}
+	pol := effectiveModelPolicy(model, msgs)
+	obsStageByTrace(obsTr, "policy", pol.Mode+"/"+pol.LatencyClass)
+	var attempts []chatAttempt
+	policyModel := model
+	primary := pick
+	var routeErr error
+	if spec, ok := providerSpec(pick); ok && spec.Kind == "cloud" {
+		attempts, policyModel, routeErr = providerAutoAttempts(pick, model, msgs, obsTr)
+	} else {
+		attempts = append(attempts, localBackendAttempt(pick, model, msgs, obsTr))
+		for _, c := range cands {
+			if c == pick || c == "cloud" {
+				continue
+			}
+			if _, isProvider := providerSpec(c); isProvider {
+				continue
+			}
+			if chatBackendByName(c) != nil {
+				attempts = append(attempts, localBackendAttempt(c, model, msgs, obsTr))
+			}
+		}
+	}
 	start := time.Now()
-	r, rerr := routeChatEx(pick, msgs, opts, trace...)
-	rtRecordOutcome(r.Backend, rerr == nil, time.Since(start), role)
+	res, err = routeChatExecWithPolicy(policyModel, msgs, opts, obsTr, pol, attempts, primary, routeErr)
+	rtRecordOutcome(res.Backend, err == nil, time.Since(start), role)
 	if exp {
 		obsRecordExplore()
-		auditLog("ROUTER_EXPLORE", "system", fmt.Sprintf("ε-greedy 探索：%s（ε=%.3f）", r.Backend, rtCurrentEpsilon()))
+		auditLog("ROUTER_EXPLORE", "system", fmt.Sprintf("ε-greedy 探索：%s（ε=%.3f）", res.Backend, rtCurrentEpsilon()))
 	}
-	return r, exp, rerr
+	return res, exp, err
 }
 
 func rtCurrentEpsilon() float64 {

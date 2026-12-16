@@ -97,7 +97,7 @@ func TestBenchOutboundV32(t *testing.T) {
 	mean, p50, p99 := v32BenchStats(seq)
 	t.Logf("RESULT seq n=300 mean_us=%.0f p50_us=%.0f p99_us=%.0f", mean, p50, p99)
 
-	var mu sync.Mutex
+	var concMu sync.Mutex
 	conc := make([]float64, 0, 800)
 	var wg sync.WaitGroup
 	for w := 0; w < 16; w++ {
@@ -113,9 +113,9 @@ func TestBenchOutboundV32(t *testing.T) {
 				}
 				local = append(local, float64(time.Since(st).Microseconds()))
 			}
-			mu.Lock()
+			concMu.Lock()
 			conc = append(conc, local...)
-			mu.Unlock()
+			concMu.Unlock()
 		}(w)
 	}
 	wg.Wait()

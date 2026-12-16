@@ -62,7 +62,7 @@ func resolveModelByPrefix(model string) (providerID string, protocol string) {
 	case strings.HasPrefix(m, "claude-"):
 		return "anthropic", "anthropic"
 	case strings.HasPrefix(m, "gemini-") || strings.HasPrefix(m, "models/gemini-"):
-		return "gemini", "gemini"
+		return "google-gemini", "gemini"
 	default:
 		return "", "openai-compat"
 	}

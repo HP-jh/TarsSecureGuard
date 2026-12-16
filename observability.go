@@ -100,7 +100,9 @@ type obsTrace struct {
 var (
 	obsTraceMu    sync.Mutex
 	obsActive     = map[string]*obsTrace{} // 在途请求
-	obsRing       []*obsTrace              // 已完成（最近优先）
+	obsRing       []*obsTrace              // 已完成（固定容量环，最近写入 head-1）
+	obsRingHead   int                      // 下一个写入槽位
+	obsRingCount  int                      // 已填充条目数（≤容量）
 	obsTraceTotal int64                    // 累计 trace 数（自身也是指标）
 )
 
@@ -123,16 +125,16 @@ func obsTraceFinish(t *obsTrace, code int, totalMs int64) {
 	t.mu.Unlock()
 	obsTraceMu.Lock()
 	delete(obsActive, t.ID)
-	if cap(obsRing) < obsTraceRingCap {
-		obsRing = make([]*obsTrace, 0, obsTraceRingCap)
-	}
 	if len(obsRing) < obsTraceRingCap {
-		obsRing = append(obsRing, nil)
+		obsRing = make([]*obsTrace, obsTraceRingCap)
+		obsRingHead, obsRingCount = 0, 0
 	}
-	// 原实现 append([]*obsTrace{t}, obsRing...) 每请求分配一整块新切片；
-	// 预分配后原地后移一格，保留"最近优先"顺序，零分配。
-	copy(obsRing[1:], obsRing[:len(obsRing)-1])
-	obsRing[0] = t
+	// v5.5.94：固定槽位环形索引，O(1) 写入；读取时按 head 逆序还原“最近优先”。
+	obsRing[obsRingHead] = t
+	obsRingHead = (obsRingHead + 1) % obsTraceRingCap
+	if obsRingCount < obsTraceRingCap {
+		obsRingCount++
+	}
 	obsTraceMu.Unlock()
 }
 
@@ -171,10 +173,12 @@ func obsRecentTraces(n int) []map[string]interface{} {
 	if n <= 0 || n > obsTraceRingCap {
 		n = 100
 	}
-	out := make([]map[string]interface{}, 0, len(obsRing))
-	for i, t := range obsRing {
-		if i >= n {
-			break
+	out := make([]map[string]interface{}, 0, n)
+	for i := 0; i < obsRingCount && i < n; i++ {
+		idx := (obsRingHead - 1 - i + obsTraceRingCap) % obsTraceRingCap
+		t := obsRing[idx]
+		if t == nil {
+			continue
 		}
 		t.mu.Lock()
 		spans := make([]obsSpan, len(t.Spans))

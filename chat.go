@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
@@ -63,6 +64,8 @@ type ChatOpts struct {
 	// Ctx 是本次请求的上下文。HTTP 入口传 r.Context()，客户端断开即取消
 	// 上游调用；后台任务（巡检、预热）留 nil，退回 Background 并自行管生命周期。
 	Ctx context.Context
+	// Policy 本次请求解析出的模型驱动执行策略（超时/重试/缓存/兜底）。
+	Policy GatewayPolicySnapshot
 }
 
 // reqCtx 出站请求统一从这里取上下文，避免每个调用点各写一遍 nil 判断。
@@ -254,9 +257,9 @@ func recordChatQuota(id Identity, msgs []Message, reply string) {
 
 // bumpSuccessReq 成功请求计数（独立小锁，避免与日志锁互相争用）
 func bumpSuccessReq() {
-	mu.Lock()
+	statsMu.Lock()
 	successReq++
-	mu.Unlock()
+	statsMu.Unlock()
 }
 
 func handleChat(w http.ResponseWriter, r *http.Request) {
@@ -282,12 +285,6 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
-	if req.Stream {
-		kernel.WriteJSONStatus(w, http.StatusNotImplemented, map[string]string{
-			"error": "streaming is not supported yet（网关暂未实现 SSE 流式输出）",
-		})
-		return
-	}
 	if len(req.Messages) == 0 {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "No messages"})
 		return
@@ -307,6 +304,31 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 		logMsg("[V33] " + rerouteNote)
 	}
 	opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice, Tenant: id.Tenant, Ctx: r.Context()}
+	if req.Stream {
+		outcome, serr := routeChatStreamOpenAI(w, r, routeModel, req.Messages, opts, traceFromReq(r))
+		if serr != nil {
+			recordOptFail()
+			if outcome.wrote || errors.Is(serr, errStreamBlocked) {
+				return
+			}
+			kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{
+				"error": "后端不可用: " + serr.Error(),
+			})
+			return
+		}
+		recordOptSuccess()
+		usage := outcome.usage
+		if usage.TotalTokens == 0 {
+			for _, m := range req.Messages {
+				usage.PromptTokens += estimateTokens(m.Content)
+			}
+			usage.CompletionTokens = estimateTokens(outcome.content)
+			usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+		}
+		recordChatQuota(id, req.Messages, outcome.content)
+		bumpSuccessReq()
+		return
+	}
 	content, backend, _, err := routeChatSmartEx(routeModel, req.Messages, id.Role, pref, opts, traceFromReq(r))
 	if err != nil {
 		recordOptFail() // v5.0：失败进入 chainopt 滑动窗口，连续失败触发降载
@@ -340,21 +362,43 @@ func handleUrgent(w http.ResponseWriter, r *http.Request) {
 	if !requirePOST(w, r) {
 		return
 	}
+	if shouldThrottle() {
+		kernel.WriteJSONStatus(w, http.StatusTooManyRequests, map[string]string{"error": "当前失败率触发降载（chainopt），请稍后重试"})
+		return
+	}
 	var body map[string]string
 	if !decodeJSONBody(w, r, &body) {
 		return
 	}
-	prompt := body["prompt"]
-	msgs := []Message{{Role: "user", Content: prompt}}
-	content, backend, err := routeChat("qwen2.5-3b", msgs)
-	if err != nil {
-		content = "Urgent: " + err.Error()
+	req := ChatRequest{Model: "qwen2.5-3b", Messages: []Message{{Role: "user", Content: body["prompt"]}}}
+	id, ok := prepareChatSecurity(w, r, &req)
+	if !ok {
+		return
 	}
-	kernel.WriteJSON(w, map[string]interface{}{"success": true, "response": content, "agent": "urgent-responder", "backend": backend})
+	opts := ChatOpts{Tenant: id.Tenant, Ctx: r.Context()}
+	res, err := routeChatEx(req.Model, req.Messages, opts, traceFromReq(r))
+	if err != nil {
+		recordOptFail()
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{
+			"success": false, "error": err.Error(), "agent": "urgent-responder", "backend": res.Backend,
+		})
+		return
+	}
+	recordOptSuccess()
+	if !guardChatOutbound(w, r, res.Content) {
+		return
+	}
+	recordChatQuota(id, req.Messages, res.Content)
+	bumpSuccessReq()
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "response": res.Content, "agent": "urgent-responder", "backend": res.Backend})
 }
 
 func handleAgent(w http.ResponseWriter, r *http.Request) {
 	if !requirePOST(w, r) {
+		return
+	}
+	if shouldThrottle() {
+		kernel.WriteJSONStatus(w, http.StatusTooManyRequests, map[string]string{"error": "当前失败率触发降载（chainopt），请稍后重试"})
 		return
 	}
 	// 路径形如 /api/agents/{id}，取第 5 段为 agentID
@@ -368,12 +412,27 @@ func handleAgent(w http.ResponseWriter, r *http.Request) {
 	}
 	prompt := body["prompt"]
 	sysPrompt := getAgentPrompt(agentID)
-	msgs := []Message{{Role: "system", Content: sysPrompt}, {Role: "user", Content: prompt}}
-	content, backend, err := routeChat("", msgs)
-	if err != nil {
-		content = fmt.Sprintf("Agent [%s]: %s", agentID, err.Error())
+	cr := ChatRequest{Messages: []Message{{Role: "system", Content: sysPrompt}, {Role: "user", Content: prompt}}}
+	id, ok := prepareChatSecurity(w, r, &cr)
+	if !ok {
+		return
 	}
-	kernel.WriteJSON(w, map[string]interface{}{"success": true, "agent": agentID, "backend": backend, "response": content})
+	opts := ChatOpts{Tenant: id.Tenant, Ctx: r.Context()}
+	res, err := routeChatEx("", cr.Messages, opts, traceFromReq(r))
+	if err != nil {
+		recordOptFail()
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{
+			"success": false, "error": fmt.Sprintf("Agent [%s]: %s", agentID, err.Error()), "agent": agentID, "backend": res.Backend,
+		})
+		return
+	}
+	recordOptSuccess()
+	if !guardChatOutbound(w, r, res.Content) {
+		return
+	}
+	recordChatQuota(id, cr.Messages, res.Content)
+	bumpSuccessReq()
+	kernel.WriteJSON(w, map[string]interface{}{"success": true, "agent": agentID, "backend": res.Backend, "response": res.Content})
 }
 
 func getAgentPrompt(id string) string {
@@ -430,42 +489,14 @@ func routeChatEx(model string, msgs []Message, opts ChatOpts, trace ...string) (
 	if len(trace) > 0 {
 		obsTr = trace[0]
 	}
-	fail := func(backend string, e error) (ChatResult, error) {
-		res.Backend = backend
-		return res, e
+	pol := effectiveModelPolicy(model, msgs)
+	attempts, primaryBackend, routeErr := buildChatAttempts(model, msgs, opts, obsTr)
+	if routeErr != nil && len(attempts) == 0 && pol.FallbackModel == "" {
+		return ChatResult{Backend: primaryBackend}, routeErr
 	}
-	// 决策层：纯逻辑 + 探测接口（改造前内联在此处，逐分支无法测试）
-	rt := decideChatRoute(model, liveProbe{})
-	if rt.err != nil {
-		return fail(rt.backend, rt.err)
-	}
-	// provider 注册表显式路由：直连 provider，不进 backend 表
-	if rt.provider {
-		spec, _ := providerSpec(rt.backend)
-		if !moduleEnabledByID("cloudModels") && spec.Kind == "cloud" {
-			return fail(rt.backend, errCloudModelsOff())
-		}
-		content, usage, toolCalls, err := callProviderChatFull(spec, rt.target, msgs, opts.Tenant, obsTr, opts)
-		res = ChatResult{Content: content, Backend: rt.backend, Usage: usage, ToolCalls: toolCalls}
-		return res, err
-	}
-	// 执行层：后端注册表。新增后端口只需实现 ChatBackend + 注册一行
-	if b := chatBackendByName(rt.backend); b != nil {
-		res, err = b.Chat(rt.target, msgs, opts, obsTr)
-		if err != nil && res.Backend == "" {
-			res.Backend = b.Name()
-		}
-		return res, err
-	}
-	// 未注册的 backend：兜底遍历 legacy cloud 配置（原 default 分支）
-	for _, cc := range allCloudCfgs() {
-		for _, mdl := range cc.Models {
-			if mdl == rt.target {
-				return callOpenAICompatibleEx(strings.TrimSuffix(cc.BaseURL, "/")+"/chat/completions", cc.APIKey, mdl, msgs, opts, obsTr)
-			}
-		}
-	}
-	return fail(rt.backend, fmt.Errorf("无可用云端后端"))
+	// 诊断：让 /api/obs 能看到本次实际生效的模型策略（低基数枚举）。
+	obsStageByTrace(obsTr, "policy", pol.Mode+"/"+pol.LatencyClass)
+	return routeChatExecWithPolicy(model, msgs, opts, obsTr, pol, attempts, primaryBackend, routeErr)
 }
 
 // backendNameFromURL 从出站 URL 提取低基数后端标签（仅用于观测指标/span，
@@ -674,11 +705,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "No messages"}})
 			return
 		}
-		if req.Stream {
-			writeOpenAIError(w, http.StatusNotImplemented, "streaming is not supported yet（网关暂未实现 SSE 流式输出）", "")
-			return
-		}
-		// v5.5.93：与 /api/chat 共用同一条入站安全链，修正此前 /v1 绕过
+		// v5.5.94：与 /api/chat 共用同一条入站安全链，修正此前 /v1 绕过
 		// tripwire/语义护栏/入站 PII 脱敏的入口分叉问题。
 		id, ok := prepareChatSecurity(w, r, &req)
 		if !ok {
@@ -690,11 +717,38 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 			logMsg("[V33] " + rerouteNote)
 		}
 		opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice, Tenant: id.Tenant, Ctx: r.Context()}
+		if req.Stream {
+			outcome, serr := routeChatStreamOpenAI(w, r, routeModel, req.Messages, opts, traceFromReq(r))
+			if serr != nil {
+				recordOptFail()
+				if outcome.wrote || errors.Is(serr, errStreamBlocked) {
+					return
+				}
+				writeOpenAIError(w, http.StatusServiceUnavailable, serr.Error(), "")
+				return
+			}
+			recordOptSuccess()
+			usage := outcome.usage
+			if usage.TotalTokens == 0 {
+				for _, m := range req.Messages {
+					usage.PromptTokens += estimateTokens(m.Content)
+				}
+				usage.CompletionTokens = estimateTokens(outcome.content)
+				usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
+			}
+			quotaRecord(id.Tenant, id.Name, id.Groups, usage.TotalTokens)
+			statsMu.Lock()
+			successReq++
+			statsMu.Unlock()
+			return
+		}
 		res, err := routeChatEx(routeModel, req.Messages, opts, traceFromReq(r))
 		if err != nil {
+			recordOptFail()
 			writeOpenAIError(w, http.StatusServiceUnavailable, err.Error(), res.Backend)
 			return
 		}
+		recordOptSuccess()
 		// v4.3.1 出站渗漏检测同样覆盖 OpenAI 兼容入口
 		if !guardChatOutbound(w, r, res.Content) {
 			return
@@ -710,9 +764,9 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 		}
 		// v3.0.4 [MT_QUOTA]：OpenAI 兼容端点成功请求同样记入日配额
 		quotaRecord(id.Tenant, id.Name, id.Groups, usage.TotalTokens)
-		mu.Lock()
+		statsMu.Lock()
 		successReq++
-		mu.Unlock()
+		statsMu.Unlock()
 		msgOut := map[string]interface{}{"role": "assistant", "content": res.Content}
 		if len(res.ToolCalls) > 0 {
 			// v3.3.0 函数调用透传：后端要求调用工具时原样回传 tool_calls，

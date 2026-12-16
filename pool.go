@@ -37,9 +37,10 @@ var (
 	poolRequests   atomic.Int64
 
 	// v4.25.0 自适应连接池状态
-	poolAdaptiveEnabled atomic.Bool   // 默认 true，可经 config 关闭
-	poolCurrentMaxIdle  atomic.Int32  // 当前生效的 MaxIdleConnsPerHost
-	poolAdaptiveStop    chan struct{} // 停止自适应 goroutine
+	poolAdaptiveEnabled  atomic.Bool   // 默认 true，可经 config 关闭
+	poolCurrentMaxIdle   atomic.Int32  // 当前生效的 MaxIdleConnsPerHost
+	poolAdaptiveStop     chan struct{} // 停止自适应 goroutine
+	poolAdaptiveStopOnce sync.Once
 )
 
 // initPooledClients 幂等初始化：构建共享 Transport 并把 httpClientShort/Long
@@ -135,6 +136,15 @@ func poolAdaptiveLoop() {
 			return
 		}
 	}
+}
+
+// stopPoolAdaptive 关闭连接池自适应协程（优雅退出时调用，幂等）。
+func stopPoolAdaptive() {
+	poolAdaptiveStopOnce.Do(func() {
+		if poolAdaptiveStop != nil {
+			close(poolAdaptiveStop)
+		}
+	})
 }
 
 // poolTargetConns 根据 QPS 计算目标连接数：每个连接约服务 2~4 QPS，

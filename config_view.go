@@ -59,6 +59,12 @@ var configPathAllowSet = map[string]bool{
 	"cloud.deepseek.apiKey": true, "cloud.deepseek.baseUrl": true, "cloud.deepseek.name": true,
 	"search.apiKey": true, "search.engine": true,
 	"security.mode": true, "security.auditLogEnabled": true,
+	// v5.5.94：模型库自动更新与模型驱动网关策略
+	"modelLibrary.autoUpdate": true, "modelLibrary.updateHours": true,
+	"modelLibrary.maxModels": true, "modelLibrary.query": true,
+	"gatewayPolicy.mode": true, "gatewayPolicy.timeoutMs": true,
+	"gatewayPolicy.maxRetries": true, "gatewayPolicy.fallbackModel": true,
+	"gatewayPolicy.cacheMode":  true,
 	"security.firewall.policy": true, "security.firewall.banDuration": true,
 	"direct.transport": true, "direct.grpcSidecar.address": true,
 	// v3.0.1：Tier 1 开关与缓存 TTL（[TIER1_TOGGLE]；关闭仅降级硬件评估精度）

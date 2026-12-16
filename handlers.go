@@ -65,9 +65,12 @@ func handleFrontend(w http.ResponseWriter, r *http.Request) {
 func statusPayload() map[string]interface{} {
 	uptime := time.Since(startTime).Milliseconds()
 	ms := getModels()
-	mu.Lock()
-	total, succ, fail, blocks := totalReq, successReq, failReq, wafBlocks
-	mu.Unlock()
+	statsMu.Lock()
+	total, succ, fail := totalReq, successReq, failReq
+	statsMu.Unlock()
+	wafLogMu.Lock()
+	blocks := wafBlocks
+	wafLogMu.Unlock()
 	cfgMu.RLock()
 	mode := cfg.Security.Mode
 	cfgMu.RUnlock()
@@ -286,15 +289,15 @@ func handleFallback(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func handleWAFLogs(w http.ResponseWriter, r *http.Request) {
-	mu.Lock()
+	wafLogMu.Lock()
 	l := append([]string(nil), wafLogs...)
-	mu.Unlock()
+	wafLogMu.Unlock()
 	kernel.WriteJSON(w, map[string]interface{}{"logs": l})
 }
 func handleLogs(w http.ResponseWriter, r *http.Request) {
-	mu.Lock()
+	logMu.Lock()
 	l := append([]string(nil), logs...)
-	mu.Unlock()
+	logMu.Unlock()
 	kernel.WriteJSON(w, map[string]interface{}{"logs": l})
 }
 func handleAuditLogs(w http.ResponseWriter, r *http.Request) {
@@ -386,6 +389,30 @@ func validateConfigValue(path string, val interface{}) bool {
 	case "tier1.cacheTtlSeconds":
 		f, ok := val.(float64)
 		return ok && f >= 0 && f <= 86400
+	case "gatewayPolicy.mode":
+		s, ok := val.(string)
+		return ok && validGatewayPolicyMode(strings.ToLower(s))
+	case "gatewayPolicy.cacheMode":
+		s, ok := val.(string)
+		return ok && validGatewayCacheMode(strings.ToLower(s))
+	case "gatewayPolicy.timeoutMs":
+		f, ok := val.(float64)
+		return ok && f >= 0 && f <= 280000 && f == float64(int(f))
+	case "gatewayPolicy.maxRetries":
+		f, ok := val.(float64)
+		return ok && f >= 0 && f <= 4 && f == float64(int(f))
+	case "gatewayPolicy.fallbackModel", "modelLibrary.query":
+		s, ok := val.(string)
+		return ok && len(s) <= 128 && !strings.ContainsAny(s, "\r\n")
+	case "modelLibrary.autoUpdate":
+		_, ok := val.(bool)
+		return ok
+	case "modelLibrary.updateHours":
+		f, ok := val.(float64)
+		return ok && f >= 1 && f <= 168 && f == float64(int(f))
+	case "modelLibrary.maxModels":
+		f, ok := val.(float64)
+		return ok && f >= 20 && f <= 1000 && f == float64(int(f))
 	}
 	if strings.HasPrefix(path, "providers.") {
 		switch {
@@ -601,10 +628,13 @@ func recordHourlyRequest() {
 // handleStats GET /api/stats —— 统计面板数据：
 // 总请求数 / 成功率 / WAF 拦截数 / 平均响应时间 / 运行时长 / 当前模型 / 内存占用
 func handleStats(w http.ResponseWriter, r *http.Request) {
-	mu.Lock()
-	total, succ, blocks := totalReq, successReq, wafBlocks
+	statsMu.Lock()
+	total, succ := totalReq, successReq
 	totalMs, samples := respTotalMs, respSamples
-	mu.Unlock()
+	statsMu.Unlock()
+	wafLogMu.Lock()
+	blocks := wafBlocks
+	wafLogMu.Unlock()
 	// 成功率：成功请求 / 总请求（百分比，保留两位小数；无请求时为 0）
 	successRate := 0.0
 	if total > 0 {

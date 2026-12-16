@@ -40,6 +40,9 @@ func routeSubClass(path string) adminScope {
 		return adminScope{Sub: "admin.export", Tier: policy.TierAdmin}
 	case strings.HasPrefix(path, "/api/obsidian"), strings.HasPrefix(path, "/api/v1/interop"):
 		return adminScope{Sub: "admin.host", Tier: policy.TierAdmin}
+	case strings.HasPrefix(path, "/api/admin/model-library"),
+		strings.HasPrefix(path, "/api/admin/gateway-policy"):
+		return adminScope{Sub: "admin.models", Tier: policy.TierOperate}
 	case strings.HasPrefix(path, "/api/admin/models/start"),
 		strings.HasPrefix(path, "/api/admin/models/stop"),
 		strings.HasPrefix(path, "/api/admin/model/download"),

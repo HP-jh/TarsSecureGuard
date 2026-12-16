@@ -162,9 +162,9 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		stageMark("L2.public")
 		// 3) 入站鉴权（静态前端页面放行，API 一律校验）
 		if isPublicRoute(r.URL.Path) {
-			mu.Lock()
+			statsMu.Lock()
 			totalReq++
-			mu.Unlock()
+			statsMu.Unlock()
 			recordResponseTime(time.Now(), func() { next.ServeHTTP(w, r) })
 			return
 		}
@@ -172,9 +172,9 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		id, ok := identityFromRequest(r)
 		if !ok {
 			obsStage(r.Context(), "auth", "401 未授权")
-			mu.Lock()
+			statsMu.Lock()
 			failReq++
-			mu.Unlock()
+			statsMu.Unlock()
 			w.Header().Set("WWW-Authenticate", `Bearer realm="TarsSecureGuard"`)
 			// v4.7.4 小白化：401 走 i18n + hint 字段，告诉用户怎么填密钥
 			i18nErrorJSONWithHint(w, r, http.StatusUnauthorized, "err.unauthorized", "err.unauthorized.hint")
@@ -210,9 +210,9 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 		if !rateLimitMiddleware(w, r, name, id.Tenant) {
 			return
 		}
-		mu.Lock()
+		statsMu.Lock()
 		totalReq++
-		mu.Unlock()
+		statsMu.Unlock()
 		stageMark("L3.pii")
 		recordResponseTime(time.Now(), func() {
 			// v4.31.0：响应流出自动脱敏——用 piiResponseWriter 替代 statusWriter
@@ -231,10 +231,10 @@ func gatewayMiddleware(next http.Handler) http.Handler {
 
 func recordResponseTime(start time.Time, serve func()) {
 	serve()
-	mu.Lock()
+	statsMu.Lock()
 	respTotalMs += time.Since(start).Milliseconds()
 	respSamples++
-	mu.Unlock()
+	statsMu.Unlock()
 }
 
 // redactedQuery 保留参数名、丢掉参数值，用于日志/观测标签。

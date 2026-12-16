@@ -264,13 +264,13 @@ func blockRequest(w http.ResponseWriter, r *http.Request, reason string) {
 	// v3.0.5 观测埋点（纯观测）：WAF 命中计数 + trace span；日志行追加 TRACE=<id> 便于审计关联
 	obsRecordWAF(r, reason)
 	line := fmt.Sprintf("[%s] %s %s %s → BLOCKED (%s)%s", now, kernel.ClientIP(r), r.Method, r.URL.Path, reason, obsTraceSuffix(r))
-	mu.Lock()
+	wafLogMu.Lock()
 	wafBlocks++
 	if len(wafLogs) >= wafLogLimit {
 		wafLogs = wafLogs[len(wafLogs)-wafLogLimit+1:]
 	}
 	wafLogs = append(wafLogs, line)
-	mu.Unlock()
+	wafLogMu.Unlock()
 	auditWAFBlock(r, reason)
 	// WAF 日志同步落盘：logs/waf-YYYY-MM-DD.log（含时间、IP、原因、请求路径）
 	fileLog("waf", line)

@@ -47,7 +47,7 @@ func callProviderChatFull(spec ProviderSpec, model string, msgs []Message, tenan
 	if len(opts.Tools) > 0 {
 		ck += ":tools"
 	}
-	cacheable := v32RespCacheEnabled() && len(opts.Tools) == 0
+	cacheable := v32RespCacheEnabled() && len(opts.Tools) == 0 && policyCacheEnabled(opts.Policy)
 	if cacheable {
 		if v, ok := respCacheGet(ck); ok {
 			return v, usage, nil, nil
