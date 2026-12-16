@@ -23,7 +23,7 @@
 
 ## 二、参考（读懂系统用，不强制同步）
 
-`architecture.md`、`COMPONENTS.md`、`data-persistence.md`、`deployment.md`、`enterprise-interop.md`、`AGENT_COLLAB.md`、`AUTO_LOOP.md`、`COMPATIBILITY.md`、`AV_COMPAT.md`（杀软误报：成因、排除项路径、误报申诉、残余风险）、`auto-update.md`、`BARRIER_PLAN.md`、`environment-issue.md`、`MESH_DESIGN.md`（组网：能力卡/信封/Hub/DRF 与 Rust sidecar 的边界）。
+`architecture.md`、`COMPONENTS.md`、`data-persistence.md`、`deployment.md`、`enterprise-interop.md`、`AGENT_COLLAB.md`、`AUTO_LOOP.md`、`COMPATIBILITY.md`、`AV_COMPAT.md`（杀软误报：成因、排除项路径、误报申诉、残余风险）、`auto-update.md`、`BARRIER_PLAN.md`、`environment-issue.md`、`MESH_DESIGN.md`（组网：能力卡/信封/Hub/DRF 与 Rust sidecar 的边界）、`plugin-research-2026-12-16.md`（插件功能候选池 60 项 + 优化方向 36 项）。
 
 这些是"当时的说明"，代码演进后可能落后半步。发现与代码不符时，以代码 + 权威文档为准，并顺手修文档。
 

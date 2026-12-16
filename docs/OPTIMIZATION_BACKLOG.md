@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-16（v5.5.94 模型库与流式整合：统一模型库/HF 自动更新、三档模型驱动策略、协议统一执行与真实 SSE、全局锁拆分、遗留安全与稳定性缺口收口；事实表与门禁按本轮复跑为准）
+最后更新：2026-12-16（v5.5.95 模块插件化与知识库 Markdown；新增插件调研候选池 60 项功能 + 36 项优化方向，见 `docs/plugin-research-2026-12-16.md`）
 
 ---
 
@@ -307,3 +307,8 @@
 | 90 | 知识库 Markdown / Obsidian / Notion | `knowledge_base.go` 条目字段 + `knowledge_markdown.go` 解析与 zip 导出；`POST /api/kb/markdown/import`、`POST /api/kb/markdown/export`；内置条目覆盖保护 409 | `TestKBMarkdownImportAndExport`、`TestKBIngestRejectsBuiltinEdit` 通过；Obsidian 含 `.obsidian/app.json` 与 frontmatter/wikilink，Notion 转换元数据与链接 |
 | 91 | 前端设置页插件管理与知识库 UI | 新增 `frontend/app.10.extensions.js`（454 行，DOM API，无新增 innerHTML）；设置页“模块与插件”卡片自动渲染 schema 表单；知识库导入/导出/预览/编辑；`app.1.core.js`/`index.html`/`frontend_bundle_test.go` 同步 | `node --check`、`TestFrontendBundleIsSplit`、`check-html-events.py` 通过（innerHTML 106≤107） |
 | 92 | 版本、文档与门禁收口 | `set-version.sh 5.5.95`；`CHANGELOG.md`/`docs/api-reference.md`/`docs/PLUGIN_MODULES.md` 更新；`gen-route-index.py`（192 条）、`check-api-docs.py --write`（187/187）、事实表与 `docs/LAYERING.md` 重生成 | `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿 |
+
+### 插件调研候选池（2026-12-16，文档调研）
+
+- 新增 `docs/plugin-research-2026-12-16.md`：基于 v5.5.95 插件机制整理 60 项插件功能候选（安全合规、对话治理、Provider/模型库、知识库/RAG、工具连接器、运维与界面）和 36 项平台优化方向（插件运行时、性能并发、稳定性可观测、知识库/模型库、工程测试发布），含接入钩子规划、现状依据与建议落地顺序。
+- 本项仅为调研文档，未改动运行时代码；后续按 P0 清单逐项落实并单独补测试、事实表和门禁记录。
