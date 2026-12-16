@@ -1,6 +1,6 @@
 package main
 
-// v5.5.94 聊天入口收口与稳定性修复测试。
+// v5.5.95 聊天入口收口与稳定性修复测试。
 
 import (
 	"encoding/json"
@@ -89,7 +89,7 @@ func TestChatV1SecurityParityBlocksPromptInjection(t *testing.T) {
 	}
 }
 
-// v5.5.94：stream:true 不再是 501 占位；未配置可用 provider 时应给出标准 503，
+// v5.5.95：stream:true 不再是 501 占位；未配置可用 provider 时应给出标准 503，
 // 真实 SSE 成功路径由 v594_features_test.go 的端到端测试覆盖。
 func TestChatV1StreamRejectedExplicitly(t *testing.T) {
 	body := `{"model":"openai/gpt-4o","messages":[{"role":"user","content":"帮我测试"}],"stream":true}`

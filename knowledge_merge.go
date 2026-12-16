@@ -89,6 +89,22 @@ type kbIngestRequest struct {
 	Level    *int     `json:"level"`
 	Tags     []string `json:"tags"`
 	Source   string   `json:"source"` // v2 兼容字段：作为 tag 记下来，不再单独存
+	Format   string   `json:"format"` // v5.5.95：markdown | text（留空自动识别）
+}
+
+// looksLikeMarkdown 轻量判断正文是否含 Markdown 结构（标题/强调/代码/链接/清单）。
+func looksLikeMarkdown(content string) bool {
+	for _, line := range strings.Split(content, "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "# ") || strings.HasPrefix(t, "## ") ||
+			strings.HasPrefix(t, "- ") || strings.HasPrefix(t, "* ") ||
+			strings.HasPrefix(t, "> ") || strings.HasPrefix(t, "```") ||
+			strings.Contains(t, "**") || strings.Contains(t, "[[") ||
+			strings.Contains(t, "](") {
+			return true
+		}
+	}
+	return false
 }
 
 func handleKBUnifiedIngest(w http.ResponseWriter, r *http.Request) {
@@ -142,14 +158,29 @@ func handleKBUnifiedIngest(w http.ResponseWriter, r *http.Request) {
 		Level:    level,
 		Content:  req.Content,
 		Tags:     tags,
+		Format:   "text",
 		Meta:     map[string]interface{}{"ingestedVia": "api/kb/ingest"},
+	}
+	if e.ID != "" {
+		if existing, err := kb.Get(e.ID); err == nil {
+			if existing.Builtin {
+				kernel.WriteJSONStatus(w, http.StatusConflict, map[string]string{"error": "内置常识只读，不可覆盖"})
+				return
+			}
+			e.CreatedAt = existing.CreatedAt
+			e.Meta["createdAtPreserved"] = true
+		}
+	}
+	fmtWanted := strings.ToLower(strings.TrimSpace(req.Format))
+	if fmtWanted == "markdown" || (fmtWanted == "" && looksLikeMarkdown(req.Content)) {
+		applyMarkdownFields(e, req.Content)
 	}
 	if err := kb.Put(e); err != nil {
 		kernel.WriteJSONStatus(w, http.StatusInternalServerError, map[string]string{"error": "写入知识库失败: " + err.Error()})
 		return
 	}
 	kbIndexEntry(e)
-	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "id": e.ID, "level": e.Level.String(), "store": "knowledge"})
+	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "id": e.ID, "entryId": e.ID, "level": e.Level.String(), "format": e.Format, "store": "knowledge"})
 }
 
 func handleKBUnifiedQuery(w http.ResponseWriter, r *http.Request) {
@@ -229,6 +260,8 @@ func handleKBUnifiedDocs(w http.ResponseWriter, r *http.Request) {
 			"tags":      e.Tags,
 			"builtin":   e.Builtin,
 			"preview":   kbPreview(e.Content, 140),
+			"format":    e.Format,
+			"links":     e.Links,
 			"checksum":  e.Checksum,
 			"version":   e.Version,
 			"updatedAt": e.UpdatedAt,

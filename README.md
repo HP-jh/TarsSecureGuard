@@ -17,7 +17,7 @@
 中间是一条绕不过去的防护链；全部塞进一个 <b>12.3 MB、零依赖</b>的单文件里。
 </p>
 
-<img alt="Version" src="https://img.shields.io/badge/version-5.5.94-success">
+<img alt="Version" src="https://img.shields.io/badge/version-5.5.95-success">
 <img alt="Go" src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
@@ -85,7 +85,7 @@ TarsSecureGuard 是那台配电箱。
                               ↑ 防护链在这里，绕不过去
 ```
 
-## 🆕 最近更新（v5.5.9 → v5.5.94，2026-11-30 起）
+## 🆕 最近更新（v5.5.9 → v5.5.95，2026-11-30 起）
 
 **先把"说得到"变成"验得到"，再把功能接回来。** v5.5.9–82 的每一条改动都带反向验证：先把漏洞打出来，再修，再证明打不出来了；v5.5.83–89 开始加功能，但每个新功能同样带门禁。
 
@@ -105,10 +105,11 @@ TarsSecureGuard 是那台配电箱。
 | **热路径压缩** | v5.5.92 | gzip Writer/Buffer 池化复用；PII 脱敏加数字/`@` 快筛，JSON 字符串直接切片；WAF 归一化与窗口扫描去掉每请求临时分配 |
 | **入口收口与稳态** | v5.5.93 | `/v1/chat/completions` 与 Anthropic/Gemini 透传接入统一入站安全链与出站扫描；流式请求显式 501；租户缓存键贯通；上游响应 32MB 上限与读错误检查；降载自愈；配置热重载一次替换、退出先排空、配额落盘串行化；阶段埋点原子读与安全头 CSP 快路径 |
 | **模型库与流式整合** | v5.5.94 | 统一模型库（内置主流模型 + provider/本地模型 + Hugging Face 索引，自动检查/更新/缓存）；三档网关运行策略（速度/均衡/稳定）与按模型画像微调；三协议统一执行层（熔断/重试/超时/缓存/兜底）与真实 SSE 流式；拆分 `runtime_globals.go` 全局互斥锁；urgent/agent/agent-loop 接入统一安全链；修复 Gemini 前缀回落与路由状态持久化等遗留缺口 |
+| **模块插件化与知识库 Markdown** | v5.5.95 | 设置页“模块与插件”仿 Obsidian：安全/核心模块锁定、其余模块可开关、外部插件按 manifest `settings` schema 自动生成设置表单并热下发；知识库支持 Markdown/YAML frontmatter/`[[wikilink]]`/`#tag`，可导入 `.md` 并导出 Obsidian Vault 或 Notion 导入包 |
 
 另外：攻击回归 45 条接进了夜间 CI，每天兜底跑一次——发版前跑是纪律，每天跑才是保险。
 
-> 📌 **版本口径**：代码版本以 `tsg version` 的输出为准（当前 v5.5.94）。Releases 页的 tag 更新滞后于代码（最新 tag 停在 v5.5.9），逐版记录见 [VERSIONING.md](VERSIONING.md)。
+> 📌 **版本口径**：代码版本以 `tsg version` 的输出为准（当前 v5.5.95）。Releases 页的 tag 更新滞后于代码（最新 tag 停在 v5.5.9），逐版记录见 [VERSIONING.md](VERSIONING.md)。
 
 ## ✨ 六个核心卖点
 
@@ -159,7 +160,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 ### 6. 工程密度：能数的才算
 
-- 主树 **515 个 Go 文件、91,599 行、209 条注册路由、1031 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
+- 主树 **518 个 Go 文件、93,236 行、212 条注册路由、1035 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
 - `check.sh` 一条命令跑 **19 项**：gofmt、vet、零依赖、代码标准、配置发布、路由索引、接口文档、前端事件、杀软误报面、结构账本、全量测试、测试顺序无关、六目标交叉编译、事实表、规范回归、攻击回归、模块独立编译、WAF 扫描基准；
 - **攻击回归 45 条**，发版前必跑；全仓 `go test -race ./...` 当前全绿（根包 31.9s）；
 - 零引用代码不留：v5.0 删掉了 `kingdom/phylum`（1,517 行）、`internal/errors`、`internal/pipeline` 和 20 个从未被调用的函数。
@@ -186,8 +187,9 @@ GET /api/admin/audit/verify?date=2026-12-12
 | v5.5.92 | 热路径压缩：响应 gzip 池化、PII 脱敏快筛与 JSON 切片扫描、WAF 归一化零分配快路径 | 性能 |
 | v5.5.93 | 入口收口与稳态：统一安全链、流式显式 501、租户缓存隔离、32MB 响应上限、降载自愈、热重载/退出/配额加固、热路径去锁 | 安全 + 稳定 |
 | v5.5.94 | 模型库与流式整合：统一模型库与 HF 索引自动更新、三档模型驱动网关策略、协议统一执行与真实 SSE 流式、全局锁拆分、安全链与稳定性遗留项收口 | 功能 + 稳定 |
+| v5.5.95 | 模块与插件化：不可变安全/核心模块锁定、设置页模块开关与外部插件 schema 自动表单、知识库 Markdown 与 Obsidian/Notion 导出 | 扩展 + 体验 |
 
-根包现在 179 个文件、44,402 行（v5.5.94 事实表）；超过 800 行的文件 2 个（`model_library.go` 958 行、`chat.go` 823 行，门禁上限 4），已记入优化账本作为下一轮纯移动拆分候选；分层目标仍是把 HTTP 面、核心逻辑、适配器分开，剩余的知识库族与侧车族在后续版本搬完。
+根包现在 181 个文件、45,696 行（v5.5.95 事实表）；超过 800 行的文件 2 个（`model_library.go` 958 行、`chat.go` 823 行，门禁上限 4），已记入优化账本作为下一轮纯移动拆分候选；分层目标仍是把 HTTP 面、核心逻辑、适配器分开，剩余的知识库族与侧车族在后续版本搬完。
 
 ## 🧪 能力边界对账表
 

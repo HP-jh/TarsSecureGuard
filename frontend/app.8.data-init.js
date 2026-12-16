@@ -126,9 +126,11 @@ async function initFallback() {
 // ---------------- 功能开关 ----------------
 function renderModulesPage() {
   return pageHeadCard('功能开关', '按分类的功能清单',
-    '这里列出网关实际加载的模块与运行状态。locked 的模块强制加载、不可关闭——动了等于拆网关的安全底座。') +
-    '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>模块清单</div>' +
-    '<span class="text-xs text-muted" id="modules-tag">读取中…</span></div><div id="modules-body"></div></div>';
+    '这里列出网关实际加载的模块与运行状态。安全底座与核心入口锁定、不可关闭；其余模块可直接开关，外部插件按 manifest 自动生成设置表单。') +
+    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>模块清单</div>' +
+    '<span class="text-xs text-muted" id="modules-tag">读取中…</span></div><div id="modules-body"></div></div>' +
+    '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>外部插件模块</div>' +
+    '<span class="text-xs text-muted">modules.d · SHA-256 钉扎</span></div><div id="modules-extra"></div></div>';
 }
 async function initModules() {
   const box = document.getElementById('modules-body');
@@ -137,23 +139,29 @@ async function initModules() {
   try { d = await API.get('/api/admin/modules'); }
   catch (e) { box.innerHTML = emptyRow('🧩', '读取失败：' + (e && e.message ? e.message : e)); return; }
   const mods = d.modules || [];
+  const builtin = mods.filter(function(m) { return m.source !== 'plugin'; });
   const groups = {};
-  mods.forEach(function(m) { (groups[m.category || 'other'] = groups[m.category || 'other'] || []).push(m); });
-  const catName = { core: '核心', security: '安全', models: '模型', tools: '工具', other: '其他', agent: '智能体', net: '网络' };
+  builtin.forEach(function(m) { (groups[m.category || 'other'] = groups[m.category || 'other'] || []).push(m); });
+  const catName = { core: '核心', security: '安全', models: '模型', tools: '工具', other: '其他', agent: '智能体', net: '网络', network: '网络', ops: '运维' };
   document.getElementById('modules-tag').textContent = mods.length + ' 个 · ' +
     mods.filter(function(m) { return m.running; }).length + ' 个运行中';
-  box.innerHTML = mods.length ? Object.keys(groups).map(function(k) {
+  box.innerHTML = builtin.length ? Object.keys(groups).map(function(k) {
     return '<div style="margin:6px 0 2px" class="text-xs text-muted">' + escHtml(catName[k] || k) + '</div>' +
       groups[k].map(function(m) {
         const tags = (m.running ? '<span class="tag tag-green">运行中</span>' : '<span class="tag tag-yellow">未运行</span>') +
           (m.locked ? '<span class="tag tag-red" style="margin-left:6px">强制加载</span>' : '') +
           (m.enabled ? '' : '<span class="tag" style="margin-left:6px">已禁用</span>');
+        const toggle = '<label class="switch" title="' + escHtml(m.locked ? (m.lockReason || '强制加载，不可关闭') : '开关模块') + '">' +
+          '<input type="checkbox" data-module-toggle="' + escHtml(m.id) + '"' + (m.enabled ? ' checked' : '') + (m.locked ? ' disabled' : '') + '>' +
+          '<span class="switch-slider"></span></label>';
         return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--c-border)">' +
           '<div><div class="text-sm" style="font-weight:600">' + escHtml(m.name || m.id) + '</div>' +
           '<div class="text-xs text-muted" style="margin-top:2px">' + escHtml(m.description || '') + '</div></div>' +
-          '<div style="white-space:nowrap">' + tags + '</div></div>';
+          '<div style="white-space:nowrap;display:flex;gap:8px;align-items:center">' + tags + toggle + '</div></div>';
       }).join('');
   }).join('') : emptyRow('🧩', '没有模块信息', '后端返回为空');
+  if (window._bindModuleToggles) window._bindModuleToggles(box);
+  if (window._renderModulesExtra) window._renderModulesExtra(d);
 }
 
 // ---------------- 连接器 ----------------
@@ -368,9 +376,19 @@ window._govTab = govTabSwitch;
 // 检索走同一个索引（索引可由存储重建，见 /api/kb/reindex）。
 function renderKB() {
   return pageHeadCard('知识库', '一套存储 + 一个索引',
-    '知识条目只有一份（内置常识随版本提供、只读；自建的随时增删）。检索索引是它的投影，怀疑不一致时可一键从存储重建。') +
+    '知识条目只有一份（内置常识只读；自建的随时增删）。正文支持 Markdown / YAML frontmatter / [[双向链接]] / #标签，可导入 .md 并导出到 Obsidian 或 Notion。') +
     '<div class="grid grid-3" id="kb-metrics" style="margin-bottom:14px">' +
     '<div class="card"><div class="skeleton" style="height:52px"></div></div>'.repeat(3) + '</div>' +
+    '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>Markdown 与导出</div>' +
+    '<span class="text-xs text-muted">Obsidian Vault / Notion 导入包</span></div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
+    '<input type="file" id="kb-md-file" accept=".md,.markdown,text/markdown" multiple hidden>' +
+    '<button class="btn btn-ghost btn-sm" id="kb-md-import-btn">导入 Markdown 文件</button>' +
+    '<button class="btn btn-ghost btn-sm" data-tsg-click="kbExportMd" data-tsg-arg="obsidian">导出 Obsidian Vault</button>' +
+    '<button class="btn btn-ghost btn-sm" data-tsg-click="kbExportMd" data-tsg-arg="notion">导出 Notion Markdown</button>' +
+    '<button class="btn btn-ghost btn-sm" id="kb-md-preview-btn">预览 Markdown</button></div>' +
+    '<div id="kb-md-preview" style="margin-top:10px"></div>' +
+    '<p class="text-xs text-muted" id="kb-md-msg" style="margin-top:6px"></p></div>' +
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>检索</div>' +
     '<span class="text-xs text-muted" id="kb-q-tag">—</span></div>' +
     '<div style="display:flex;gap:8px"><input class="input" id="kb-q" placeholder="例如 ReDoS / 审计保留" style="flex:1">' +
@@ -379,12 +397,13 @@ function renderKB() {
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>知识条目</div>' +
     '<span class="text-xs text-muted" id="kb-idx-tag">读取中…</span></div><div id="kb-idx-list"></div>' +
     '<div style="margin-top:10px"><button class="btn btn-ghost btn-sm" data-tsg-click="kbReindex">从存储重建索引</button></div></div>' +
-    '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>新增条目</div>' +
-    '<span class="text-xs text-muted">POST /api/kb/ingest</span></div>' +
+    '<div class="card"><div class="card-header"><div class="card-title"><span class="dot"></span>新增 / 编辑条目</div>' +
+    '<span class="text-xs text-muted">POST /api/kb/ingest · Markdown</span></div>' +
+    '<input type="hidden" id="kb-edit-id" value="">' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">' +
     '<input class="input" id="kb-name" placeholder="标题" style="flex:1;min-width:180px">' +
     '<input class="input" id="kb-cat" placeholder="分类（如 policy）" style="width:180px"></div>' +
-    '<textarea class="input" id="kb-content" rows="4" placeholder="正文" style="width:100%;resize:vertical"></textarea>' +
+    '<textarea class="input" id="kb-content" rows="5" placeholder="正文（支持 Markdown：YAML frontmatter、[[双向链接]]、#标签、列表、代码块）" style="width:100%;resize:vertical"></textarea>' +
     '<div style="display:flex;gap:8px;margin-top:8px"><input class="input" id="kb-tags" placeholder="标签，逗号分隔" style="flex:1">' +
     '<button class="btn btn-primary" data-tsg-click="kbIngest">入库</button></div>' +
     '<p class="text-xs text-muted" id="kb-ingest-msg" style="margin-top:8px"></p></div>';
@@ -405,13 +424,17 @@ async function initKB() {
   idxTag.textContent = idx.length + ' 条';
   document.getElementById('kb-idx-list').innerHTML = idx.length ? idx.map(function(d) {
     const badge = d.builtin ? ' <span class="tag tag-blue" style="margin-left:6px">内置·只读</span>' : '';
-    const del = d.builtin ? '' : '<button class="btn btn-ghost btn-sm" data-tsg-click="kbDel" data-tsg-arg="' + escHtml(d.id) + '">删除</button>';
+    const mdTag = d.format === 'markdown' ? '<span class="tag" style="margin-left:4px">Markdown</span>' : '';
+    const acts = d.builtin ? '' : '<div style="white-space:nowrap;display:flex;gap:6px">' +
+      '<button class="btn btn-ghost btn-sm" data-tsg-click="kbEdit" data-tsg-arg="' + escHtml(d.id) + '">编辑</button>' +
+      '<button class="btn btn-ghost btn-sm" data-tsg-click="kbDel" data-tsg-arg="' + escHtml(d.id) + '">删除</button></div>';
     return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--c-border)">' +
       '<div style="min-width:0"><div class="text-sm" style="font-weight:600">' + escHtml(d.title || d.id) + badge +
       ' <span class="tag" style="margin-left:6px">' + escHtml(d.category || '') + '</span>' +
-      '<span class="tag" style="margin-left:4px">L' + fmtInt(d.level) + '</span></div>' +
-      '<div class="text-xs text-muted">' + escHtml((d.preview || '').slice(0, 120)) + '</div></div>' + del + '</div>';
+      '<span class="tag" style="margin-left:4px">L' + fmtInt(d.level) + '</span>' + mdTag + '</div>' +
+      '<div class="text-xs text-muted">' + escHtml((d.preview || '').slice(0, 120)) + '</div></div>' + acts + '</div>';
   }).join('') : emptyRow('🧾', '还没有知识条目', '在下面新增一份，或调 POST /api/kb/ingest 导入');
+  if (window._initKBMDExtra) window._initKBMDExtra();
 }
 async function kbQuery() {
   const q = (document.getElementById('kb-q') || {}).value || '';
@@ -439,11 +462,15 @@ async function kbIngest() {
   const msg = document.getElementById('kb-ingest-msg');
   if (!name.trim() || !content.trim()) { msg.textContent = '标题和正文都要填'; return; }
   try {
-    const d = await API.post('/api/kb/ingest', { title: name.trim(), category: cat.trim(), content: content.trim(), tags: tags, level: 1 });
-    msg.textContent = '已入库 ' + (d.entryId || d.id || '');
+    const editId = ((document.getElementById('kb-edit-id') || {}).value || '').trim();
+    const payload = { title: name.trim(), category: cat.trim(), content: content.trim(), tags: tags, level: 1, format: 'markdown' };
+    if (editId) payload.id = editId;
+    const d = await API.post('/api/kb/ingest', payload);
+    msg.textContent = (editId ? '已更新 ' : '已入库 ') + (d.entryId || d.id || '');
     document.getElementById('kb-name').value = '';
     document.getElementById('kb-content').value = '';
     document.getElementById('kb-tags').value = '';
+    const eid = document.getElementById('kb-edit-id'); if (eid) eid.value = '';
     await initKB();
   } catch (e) { msg.textContent = '入库失败：' + (e && e.message ? e.message : e); }
 }

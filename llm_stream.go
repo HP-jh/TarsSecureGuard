@@ -1,6 +1,6 @@
 package main
 
-// llm_stream.go —— v5.5.94 真实 SSE 流式基础层。
+// llm_stream.go —— v5.5.95 真实 SSE 流式基础层。
 //
 // 负责：SSE 编码/刷新、出站 tripwire 增量守卫、上游 OpenAI/Anthropic/Gemini/Ollama
 // 四类流式响应到 OpenAI chunk 的归一，以及 provider 流式请求构造。

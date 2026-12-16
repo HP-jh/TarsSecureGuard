@@ -57,13 +57,17 @@ var sidecarIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // sidecarManifest modules.d/{id}.json
 type sidecarManifest struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Version  string   `json:"version"`
-	Enabled  *bool    `json:"enabled"`  // 默认 true
-	Artifact string   `json:"artifact"` // 相对 modules.d/<id>/ 的入口文件
-	Command  []string `json:"command"`  // argv 数组（禁 shell；至少一项引用 artifact）
-	User     string   `json:"user"`     // 可选（Unix 降权目标用户）
+	ID             string                `json:"id"`
+	Name           string                `json:"name"`
+	Version        string                `json:"version"`
+	Enabled        *bool                 `json:"enabled"` // 默认 true
+	Description    string                `json:"description,omitempty"`
+	Category       string                `json:"category,omitempty"`
+	Artifact       string                `json:"artifact"` // 相对 modules.d/<id>/ 的入口文件
+	Command        []string              `json:"command"`  // argv 数组（禁 shell；至少一项引用 artifact）
+	User           string                `json:"user"`     // 可选（Unix 降权目标用户）
+	Settings       []moduleSettingSchema `json:"settings,omitempty"`
+	SettingsSchema []moduleSettingSchema `json:"settingsSchema,omitempty"`
 }
 
 // sidecarModule 运行态（字段经 hubMu 保护；ExitCh/cmd 由所属 supervisor goroutine 独占）
@@ -168,6 +172,12 @@ func sidecarHotRescan() {
 func sidecarScan() {
 	dir := sidecarHubDir()
 	pins := v3Config().Sidecar.Modules
+	cfgMu.RLock()
+	cfgMods := map[string]bool{}
+	for k, v := range cfg.Modules {
+		cfgMods[k] = v
+	}
+	cfgMu.RUnlock()
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return // 无 modules.d 目录 = 无模块，正常
@@ -189,8 +199,9 @@ func sidecarScan() {
 		id := man.ID
 		seen[id] = true
 		pin := pins[id]
-		// 变更指纹 = manifest 原文 + 钉扎摘要 + 下发配置
-		changeKey := fmt.Sprintf("%x", sha256Raw(append(append([]byte{}, raw...), []byte(pin.SHA256+string(pin.Config))...)))
+		enabled := pluginModuleEnabled(cfgMods, id, man)
+		// 变更指纹 = manifest 原文 + 钉扎摘要 + 下发配置 + 管理员启停开关
+		changeKey := fmt.Sprintf("%x", sha256Raw(append(append([]byte{}, raw...), []byte(pin.SHA256+string(pin.Config)+fmt.Sprintf("|enabled=%v", enabled))...)))
 		hubMu.Lock()
 		if old, ok := hubMods[id]; ok && old.ChangeKey == changeKey {
 			hubMu.Unlock()
@@ -199,13 +210,18 @@ func sidecarScan() {
 		_, wasLoaded := hubMods[id]
 		hubMu.Unlock()
 		if wasLoaded {
-			logMsg("[SIDECAR] manifest/钉扎变更，重载模块 " + id)
+			logMsg("[SIDECAR] manifest/钉扎/开关变更，重载模块 " + id)
 			sidecarUnload(id)
 		}
-		// manifest.enabled=false：登记拒绝原因但不审计噪声
-		if man.Enabled != nil && !*man.Enabled {
+		// 管理员停用（config modules.plugin:<id>=false）或 manifest.enabled=false：
+		// 不拉起进程，但保留条目并在状态面板可见。
+		if !enabled {
+			reason := "manifest enabled=false（管理员停用）"
+			if _, override := cfgMods[pluginModuleConfigKey(id)]; override {
+				reason = "管理员停用（config modules." + pluginModuleConfigKey(id) + "=false）"
+			}
 			hubMu.Lock()
-			hubRejected[id] = sidecarRejected{Reason: "manifest enabled=false（管理员停用）", At: nowStamp()}
+			hubRejected[id] = sidecarRejected{Reason: reason, At: nowStamp()}
 			hubMu.Unlock()
 			continue
 		}

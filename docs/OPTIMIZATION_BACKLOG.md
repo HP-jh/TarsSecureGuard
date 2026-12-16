@@ -297,3 +297,13 @@
 | 85 | 前端模型库与策略卡片 | `frontend/app.3.chat-models.js` 新增“网关运行策略（模型驱动）”与“统一模型库”卡片，模型库/策略逻辑拆到 `frontend/app.3b.models-policy.js`（207 行）使 app.3 保持 635 行；列表改用 DOM API 渲染保持 innerHTML 计数下降（107→106）；`app.1.core.js` 注册 5 个动作/变更事件；`index.html` 与 `frontend_bundle_test.go` 同步脚本清单 | `node --check` 三文件通过；`TestFrontendBundleIsSplit` 通过；`check-html-events.py` 通过（动作 60/60，innerHTML 106≤107） |
 | 86 | 版本、文档与收口 | `set-version.sh 5.5.94` 同步代码/配置/断言；`CHANGELOG.md` v5.5.94 节；README 更新表/版本历史/规模口径；`docs/api-reference.md`、`docs/MODEL_LIBRARY.md` 更新；`docs/API_ROUTES.md` 重生成（189 条）、覆盖表 184/184；事实表 515 文件 / 91,599 行 / 1031 测试；`docs/LAYERING.md` 指纹 `784d92385b7f` | `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`go test -race`、`bash scripts/check.sh --attacks` 全绿（攻击集 45/45） |
 | 87 | 待办：超长新文件拆分 | `model_library.go` 958 行、`chat.go` 823 行超过 800 行（门禁 FILE-800 2/4 未超限，README 已如实注明）；下一轮按纯移动重构候选拆出 `model_library_hf.go` 与聊天流式子模块 | 待办；拆分前后用 AST/顶层声明对比与全量测试证明行为一致 |
+
+### 模块插件化与知识库 Markdown（v5.5.95，2026-12-16，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 88 | 模块锁定与插件开关 | `modules.go` 锁定 `security-core`/`semanticGuard`/`chatApi`/`localModels`，拓扑回写保留 `plugin:<id>`；新增 `module_plugins.go` 插件清单/开关/设置校验与脱敏，接口 `POST /api/admin/modules/settings` | `TestImmutableModuleLockReason`、`TestPluginModuleListToggleAndSettings` 通过；设置越界/未知项 400 |
+| 89 | 外部插件 schema 与热下发 | `sidecarManifest` 扩展 description/category/settings；`sidecarScan` 应用管理员开关并纳入变更指纹；`docs/PLUGIN_MODULES.md` 文档 | 插件设置写入 `sidecar.modules.<id>.config`，敏感项留空保持原值；`go test` 覆盖 |
+| 90 | 知识库 Markdown / Obsidian / Notion | `knowledge_base.go` 条目字段 + `knowledge_markdown.go` 解析与 zip 导出；`POST /api/kb/markdown/import`、`POST /api/kb/markdown/export`；内置条目覆盖保护 409 | `TestKBMarkdownImportAndExport`、`TestKBIngestRejectsBuiltinEdit` 通过；Obsidian 含 `.obsidian/app.json` 与 frontmatter/wikilink，Notion 转换元数据与链接 |
+| 91 | 前端设置页插件管理与知识库 UI | 新增 `frontend/app.10.extensions.js`（454 行，DOM API，无新增 innerHTML）；设置页“模块与插件”卡片自动渲染 schema 表单；知识库导入/导出/预览/编辑；`app.1.core.js`/`index.html`/`frontend_bundle_test.go` 同步 | `node --check`、`TestFrontendBundleIsSplit`、`check-html-events.py` 通过（innerHTML 106≤107） |
+| 92 | 版本、文档与门禁收口 | `set-version.sh 5.5.95`；`CHANGELOG.md`/`docs/api-reference.md`/`docs/PLUGIN_MODULES.md` 更新；`gen-route-index.py`（192 条）、`check-api-docs.py --write`（187/187）、事实表与 `docs/LAYERING.md` 重生成 | `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿 |

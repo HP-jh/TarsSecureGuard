@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 179 · 顶层 var 433 · init 5 · 行数 44402（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 181 · 顶层 var 438 · init 5 · 行数 45696（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -78,14 +78,14 @@
 
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
-| `_` | `protocol_exec.go` | 136 |
-| `cfg` | `runtime_globals.go` | 71 |
-| `cfgMu` | `runtime_globals.go` | 58 |
-| `version` | `runtime_globals.go` | 41 |
-| `tools` | `tools.go` | 31 |
+| `_` | `protocol_exec.go` | 138 |
+| `cfg` | `runtime_globals.go` | 73 |
+| `cfgMu` | `runtime_globals.go` | 60 |
+| `version` | `runtime_globals.go` | 42 |
+| `tools` | `tools.go` | 32 |
 | `logs` | `runtime_globals.go` | 13 |
 | `memory` | `runtime_globals.go` | 13 |
-| `kb` | `knowledge_base.go` | 11 |
+| `kb` | `knowledge_base.go` | 12 |
 | `configPath` | `runtime_globals.go` | 9 |
 | `httpClientShort` | `runtime_globals.go` | 7 |
 | `preg` | `provider_registry.go` | 6 |
@@ -100,6 +100,7 @@
 | `starting` | `runtime_globals.go` | 5 |
 | `agentShell` | `agent_shell_http.go` | 4 |
 | `guardTier` | `resource_guardian.go` | 4 |
+| `hubMu` | `sidecar_hub.go` | 4 |
 | `llamaDir` | `runtime_globals.go` | 4 |
 | `modMu` | `modules.go` | 4 |
 | `moduleRegistry` | `modules.go` | 4 |
@@ -111,15 +112,14 @@
 | `currentModel` | `runtime_globals.go` | 3 |
 | `dataRoot` | `update_cli.go` | 3 |
 | `frontendFS` | `embed.go` | 3 |
-| `hubMu` | `sidecar_hub.go` | 3 |
 | `installRoot` | `update_cli.go` | 3 |
 | `modelLoadFuse` | `resource_guardian.go` | 3 |
 | `sgStats` | `semantic_guard.go` | 3 |
 | `statsMu` | `runtime_globals.go` | 3 |
+| `v3cfg` | `guardsupport.go` | 3 |
 | `wafLogs` | `runtime_globals.go` | 3 |
-| `chainSensitiveReads` | `chain_risk.go` | 2 |
 
-（共 74 个跨文件共享的顶层 var，此处只列前 40 个）
+（共 77 个跨文件共享的顶层 var，此处只列前 40 个）
 
 ## 四、逐文件画像
 
@@ -136,10 +136,11 @@
 | `mesh_task.go` | 705 | 4 | 0 | 7 |
 | `observability.go` | 700 | 26 | 0 | 18 |
 | `models.go` | 699 | 6 | 0 | 22 |
+| `knowledge_markdown.go` | 689 | 0 | 0 | 3 |
 | `defense_ladder.go` | 684 | 1 | 0 | 4 |
 | `tools_registry.go` | 668 | 0 | 0 | 9 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
-| `knowledge_base.go` | 643 | 3 | 0 | 15 |
+| `knowledge_base.go` | 652 | 3 | 0 | 15 |
 | `adapt.go` | 622 | 3 | 0 | 4 |
 | `config.go` | 617 | 3 | 0 | 14 |
 | `oauth.go` | 601 | 8 | 0 | 11 |
@@ -149,12 +150,14 @@
 | `i18n_engine.go` | 541 | 3 | 0 | 9 |
 | `csp.go` | 536 | 5 | 0 | 5 |
 | `gatekeeper.go` | 526 | 4 | 0 | 14 |
+| `module_plugins.go` | 505 | 5 | 0 | 10 |
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
 | `collab_http.go` | 482 | 4 | 0 | 1 |
 | `agent_loop_http.go` | 466 | 1 | 0 | 10 |
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
 | `waf_scan.go` | 440 | 4 | 0 | 6 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
+| `modules.go` | 422 | 7 | 0 | 17 |
 | `firewall_driver.go` | 420 | 6 | 1 | 9 |
 | `tenant_config.go` | 409 | 4 | 0 | 5 |
 | `mesh_team.go` | 404 | 4 | 0 | 6 |
@@ -162,20 +165,19 @@
 | `waf_rules.go` | 399 | 7 | 0 | 9 |
 | `token_meter.go` | 393 | 7 | 0 | 8 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
-| `modules.go` | 384 | 7 | 0 | 17 |
+| `sidecar_hub.go` | 363 | 6 | 0 | 13 |
 | `extender.go` | 362 | 0 | 0 | 1 |
+| `knowledge_merge.go` | 350 | 0 | 0 | 8 |
 | `router.go` | 350 | 4 | 0 | 13 |
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
-| `sidecar_hub.go` | 347 | 6 | 0 | 10 |
 | `shared_memory.go` | 346 | 3 | 0 | 12 |
 | `provider_registry.go` | 339 | 2 | 0 | 14 |
 | `protocol_translator.go` | 338 | 0 | 0 | 5 |
 | `shared_info.go` | 335 | 4 | 0 | 11 |
-| `routes.go` | 328 | 0 | 0 | 1 |
+| `routes.go` | 332 | 0 | 0 | 1 |
 | `agent_shell_http.go` | 327 | 1 | 0 | 8 |
 | `mcp_stdio.go` | 326 | 0 | 0 | 2 |
 | `middleware_http.go` | 326 | 0 | 0 | 2 |
-| `knowledge_merge.go` | 317 | 0 | 0 | 7 |
 | `connectors.go` | 315 | 1 | 0 | 4 |
 | `audit_v2.go` | 311 | 3 | 0 | 7 |
 | `mesh_http.go` | 310 | 6 | 0 | 12 |
@@ -206,7 +208,7 @@
 | `context_mcp.go` | 229 | 2 | 0 | 7 |
 | `tools_allowlist.go` | 225 | 3 | 0 | 3 |
 | `model_library_http.go` | 223 | 0 | 0 | 5 |
-| `sidecar_http.go` | 220 | 1 | 0 | 5 |
+| `sidecar_http.go` | 220 | 1 | 0 | 6 |
 | `mesh_profile_http.go` | 211 | 0 | 0 | 4 |
 | `chat_route.go` | 207 | 1 | 0 | 7 |
 | `scoreboard.go` | 204 | 3 | 0 | 5 |

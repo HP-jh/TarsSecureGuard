@@ -7,6 +7,7 @@ import (
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -63,7 +64,7 @@ var moduleRegistry = []Module{
 	{ID: "contextGov", Name: "Context Governance", Description: "共享记忆（命名空间 KV + 解析链）/ 共享信息（结构化知识条目）/ 上下文组装（预算化注入）", Category: "core", Default: true, Deps: []string{"builtinTools"}},
 	// v3.3.0：模型能力库与能力感知路由（能力矩阵 / 自动推断 / 智能改道）
 	{ID: "capabilityHub", Name: "Capability Hub", Description: "模型能力库：能力标签自动推断 + 能力矩阵 + 能力感知路由改道（v3.3.0）", Category: "models", Default: true, Deps: []string{"chatApi"}},
-	// v5.5.94：统一模型库（内置主流模型 + provider 注册表 + Hugging Face 索引自动同步 + 模型优化策略）
+	// v5.5.95：统一模型库（内置主流模型 + provider 注册表 + Hugging Face 索引自动同步 + 模型优化策略）
 	{ID: "modelLibrary", Name: "Model Library", Description: "统一模型库：主流模型种子 + provider 目录 + Hugging Face 索引自动更新/更新检查 + 模型驱动网关策略", Category: "models", Default: true, HasWorker: true},
 	// v3.4.0：轻量 Token 测量器（成本实时反馈 / tools 瘦身降耗）
 	{ID: "tokenMeter", Name: "Token Meter", Description: "轻量 Token 测量器：每次调用的 tokens 与成本实时反馈、tools schema 瘦身降耗（v3.4.0）", Category: "ops", Default: true, Deps: []string{"chatApi"}},
@@ -98,7 +99,12 @@ func initModuleDefaults() {
 	defer modMu.Unlock()
 	modStates = map[string]bool{}
 	for _, m := range moduleRegistry {
-		// 编译期档案是上限：档案裁掉的模块即使 Default=true 也不开
+		// 编译期档案是上限：档案裁掉的模块即使 Default=true 也不开；
+		// 不可变模块（安全/核心底座）始终开启，不受配置或档案影响。
+		if moduleLockReason(m.ID) != "" {
+			modStates[m.ID] = true
+			continue
+		}
 		modStates[m.ID] = m.Default && profileAllowsModule(m.ID)
 	}
 }
@@ -112,6 +118,10 @@ func applyModulesFromConfig() {
 	// 1) 以注册表为基准展开配置，并按编译档案裁剪（档案优先于配置文件）
 	states := map[string]bool{}
 	for _, m := range moduleRegistry {
+		if moduleLockReason(m.ID) != "" {
+			states[m.ID] = true
+			continue
+		}
 		v := m.Default
 		if cv, ok := cfg.Modules[m.ID]; ok {
 			v = cv
@@ -149,11 +159,14 @@ func applyModulesFromConfig() {
 		}
 	}
 	// 3) 生效并回写 cfg.Modules（保证 saveConfig 落盘的拓扑是闭合的）
+	// 保留 plugin:<id> 外部插件开关，模块拓扑重算不能把它们抹掉。
 	modStates = states
-	cfg.Modules = map[string]bool{}
+	nextCfg := map[string]bool{}
 	for _, m := range moduleRegistry {
-		cfg.Modules[m.ID] = states[m.ID]
+		nextCfg[m.ID] = states[m.ID]
 	}
+	copyPluginModuleFlags(nextCfg, cfg.Modules)
+	cfg.Modules = nextCfg
 	modMu.Unlock()
 }
 
@@ -176,6 +189,9 @@ func moduleEnabledByID(id string) bool {
 
 // setModuleEnabled API 路径开关模块：拒绝未知/锁定模块，拒绝依赖违例，落盘 + 生效
 func setModuleEnabled(id string, enabled bool) error {
+	if why := moduleLockReason(id); why != "" {
+		return fmt.Errorf("%w: %s（%s）", errModuleImmutable, id, why)
+	}
 	known := false
 	for _, m := range moduleRegistry {
 		if m.ID == id {
@@ -183,7 +199,7 @@ func setModuleEnabled(id string, enabled bool) error {
 		}
 	}
 	if !known {
-		return fmt.Errorf("未知模块: %s", id)
+		return fmt.Errorf("%w: %s", errModuleUnknown, id)
 	}
 	if enabled && !profileAllowsModule(id) {
 		return fmt.Errorf("模块 %s 在当前编译档案（%s）下不可开启", id, profileName())
@@ -216,6 +232,12 @@ func setModuleEnabled(id string, enabled bool) error {
 	modStates = next
 	modMu.Unlock()
 	cfgMu.Lock()
+	// 配置回写保留外部插件开关，避免切内置模块时把 plugin:<id> 丢掉
+	for k, v := range cfg.Modules {
+		if strings.HasPrefix(k, "plugin:") {
+			next[k] = v
+		}
+	}
 	cfg.Modules = next
 	publishCfgLocked()
 	cfgMu.Unlock()
@@ -326,16 +348,19 @@ func handleModules(w http.ResponseWriter, r *http.Request) {
 		list := []map[string]interface{}{
 			{
 				"id": "security-core", "name": securityModuleDesc.Name, "description": securityModuleDesc.Description,
-				"category": "security", "enabled": true, "locked": true, "deps": []string{},
-				"running": true,
+				"category": "security", "enabled": true, "locked": true, "lockReason": "安全底座（WAF/鉴权/审计）强制加载",
+				"source": "builtin", "deps": []string{}, "running": true,
 			},
 		}
 		for _, m := range moduleRegistry {
+			lockWhy := moduleLockReason(m.ID)
 			list = append(list, map[string]interface{}{
 				"id": m.ID, "name": m.Name, "description": m.Description,
 				"category":     m.Category,
 				"enabled":      moduleEnabledByID(m.ID),
-				"locked":       false,
+				"locked":       lockWhy != "",
+				"lockReason":   lockWhy,
+				"source":       "builtin",
 				"buildAllowed": profileAllowsModule(m.ID),
 				"deps":         m.Deps,
 				"default":      m.Default,
@@ -343,8 +368,11 @@ func handleModules(w http.ResponseWriter, r *http.Request) {
 				"running":      moduleEnabledByID(m.ID),
 			})
 		}
+		pluginList := externalModuleList()
+		list = append(list, pluginList...)
 		kernel.WriteJSON(w, map[string]interface{}{
 			"modules": list, "total": len(list),
+			"pluginDir": sidecarHubDir(), "moduleDir": "modules.d",
 			"profile": profileName(), "profileDenied": profileDeniedCount(),
 		})
 		return
@@ -359,6 +387,16 @@ func handleModules(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.ID == "security-core" {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "安全保护模块强制加载，不可关闭"})
+		return
+	}
+	if strings.HasPrefix(body.ID, "plugin:") {
+		if err := setPluginModuleEnabled(strings.TrimPrefix(body.ID, "plugin:"), *body.Enabled); err != nil {
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		uname, _, _ := userFromRequest(r)
+		auditLog("PLUGIN_MODULE_TOGGLE", uname, fmt.Sprintf("插件模块 %s -> %v", body.ID, *body.Enabled))
+		kernel.WriteJSON(w, map[string]interface{}{"success": true, "id": body.ID, "enabled": *body.Enabled})
 		return
 	}
 	if err := setModuleEnabled(body.ID, *body.Enabled); err != nil {

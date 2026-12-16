@@ -71,10 +71,13 @@ type KnowledgeEntry struct {
 	Meta        map[string]interface{} `json:"meta"`
 	CreatedAt   time.Time              `json:"created_at"`
 	UpdatedAt   time.Time              `json:"updated_at"`
-	Version     int                    `json:"version"`      // 条目版本，用于备份去重
-	Checksum    string                 `json:"checksum"`     // SHA-256(content) 用于完整性校验
-	EncryptedBy string                 `json:"encrypted_by"` // "system" / "user" / "dual" / ""
-	Builtin     bool                   `json:"builtin"`      // v5.5.83：随二进制提供的内置常识，不允许删除
+	Version     int                    `json:"version"`                // 条目版本，用于备份去重
+	Checksum    string                 `json:"checksum"`               // SHA-256(content) 用于完整性校验
+	EncryptedBy string                 `json:"encrypted_by"`           // "system" / "user" / "dual" / ""
+	Builtin     bool                   `json:"builtin"`                // v5.5.83：随二进制提供的内置常识，不允许删除
+	Format      string                 `json:"format,omitempty"`       // v5.5.95：markdown | text
+	FrontMatter map[string]interface{} `json:"front_matter,omitempty"` // v5.5.95：Markdown YAML frontmatter
+	Links       []string               `json:"links,omitempty"`        // v5.5.95：Obsidian [[wikilinks]] 目标
 }
 
 // KnowledgeBase 知识库管理器
@@ -290,6 +293,9 @@ type diskEntry struct {
 	Version     int                    `json:"version"`
 	Checksum    string                 `json:"checksum"`
 	EncryptedBy string                 `json:"encrypted_by"`
+	Format      string                 `json:"format,omitempty"`
+	FrontMatter map[string]interface{} `json:"front_matter,omitempty"`
+	Links       []string               `json:"links,omitempty"`
 }
 
 func (k *KnowledgeBase) saveEntry(entry *KnowledgeEntry) error {
@@ -299,6 +305,7 @@ func (k *KnowledgeBase) saveEntry(entry *KnowledgeEntry) error {
 		CreatedAt: entry.CreatedAt, UpdatedAt: entry.UpdatedAt,
 		Version: entry.Version, Checksum: entry.Checksum,
 		EncryptedBy: entry.EncryptedBy,
+		Format:      entry.Format, FrontMatter: entry.FrontMatter, Links: entry.Links,
 	}
 
 	var plaintext []byte
@@ -353,6 +360,7 @@ func (k *KnowledgeBase) loadAll() error {
 			CreatedAt: de.CreatedAt, UpdatedAt: de.UpdatedAt,
 			Version: de.Version, Checksum: de.Checksum,
 			EncryptedBy: de.EncryptedBy,
+			Format:      de.Format, FrontMatter: de.FrontMatter, Links: de.Links,
 		}
 		// 解密
 		if de.Level == LevelPublic {
@@ -561,6 +569,7 @@ func (k *KnowledgeBase) performBackup() []string {
 				Version: e.Version, Checksum: e.Checksum,
 				EncryptedBy: "",        // 备份为解密视图
 				CipherText:  e.Content, // 明文
+				Format:      e.Format, FrontMatter: e.FrontMatter, Links: e.Links,
 			}
 			entries = append(entries, de)
 		}

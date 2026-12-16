@@ -8,6 +8,29 @@
 
 ## [Unreleased]
 
+## [v5.5.95] - 2026-12-16
+
+模块与插件化 / 知识库 Markdown 轮：把「设置 → 模块与插件」做成可开关、可扩展的插件管理面，同时让知识库原生支持 Markdown 并可导出到 Obsidian / Notion。
+
+### Added
+- **模块与插件管理**：新增 `module_plugins.go`，模块清单返回 `locked`/`lockReason`/`source` 与外部插件条目（`plugin:<id>`）；`GET/POST /api/admin/modules` 支持插件开关并保留 `plugin:<id>` 配置键；新增 `POST /api/admin/modules/settings`，按插件 manifest 的 `settings` schema 校验类型/范围/可选项并热写入 `sidecar.modules.<id>.config`；敏感设置脱敏返回、留空保持原值。
+- **外部插件扩展点**：`sidecarManifest` 支持 `description`/`category`/`settings`/`settingsSchema`；`sidecarScan` 尊重管理员插件开关并纳入变更指纹；新增 `docs/PLUGIN_MODULES.md` 说明 manifest、SHA-256 钉扎、子进程协议与设置 schema。
+- **不可变模块**：`security-core`、`semanticGuard`、`chatApi`、`localModels` 强制加载，`setModuleEnabled`/配置热重载/编译档案均不能关闭，并在清单中给出原因。
+- **知识库 Markdown**：`KnowledgeEntry` 增加 `format`/`front_matter`/`links`；新增 `knowledge_markdown.go`，解析 YAML frontmatter、`[[wikilink]]`、`#tag`，新增 `POST /api/kb/markdown/import` 批量导入与 `POST /api/kb/markdown/export` 导出：
+  - `target=obsidian`：标准 Obsidian Vault zip（`.obsidian/app.json`、目录笔记、YAML frontmatter、双向链接与标签，兼容社区插件的通用约定）；
+  - `target=notion`：Notion「Markdown & CSV」导入 zip（去 frontmatter、元数据转引用块、wikilink 转 Markdown 链接）；
+  - `/api/kb/ingest` 支持 Markdown 自动识别/编辑已有自建条目，覆盖内置条目返回 409。
+- **前端**：新增 `frontend/app.10.extensions.js`（454 行，无新增 innerHTML）；设置页新增「模块与插件」卡片（内置模块开关、外部插件列表、按 schema 自动渲染插件设置表单、`modules.d` 添加插件指引）；功能开关页支持内置模块直接开关与外部插件卡片；知识库页新增 Markdown 导入/导出/预览、条目编辑与 Markdown 标记；`app.1.core.js` 注册 `kbEdit`/`kbExportMd` 动作，`index.html` 与 `frontend_bundle_test.go` 同步脚本清单。
+- **测试**：新增 `extensions_v595_test.go`，覆盖不可变模块锁定、插件清单/开关/设置校验与脱敏、Markdown 导入（frontmatter/wikilink/tag）、Obsidian/Notion zip 导出与内置条目覆盖保护。
+
+### Changed
+- `modules.go` 的模块拓扑回写与 `setModuleEnabled` 保留 `plugin:<id>` 配置键；`sidecar_hub.go` 心跳扫描校验插件启停开关。
+- 版本统一为 5.5.95，相关代码/配置/测试断言同步。
+
+### Verification
+- `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿。
+- 事实表与结构账本重生成：主树 518 Go 文件 / 93,236 行（详见 `docs/spec/_facts.md`）；`docs/API_ROUTES.md` 192 条路由、接口文档覆盖 187/187。
+
 ## [v5.5.94] - 2026-12-16
 
 模型库与流式整合轮：补齐调研发现的遗留缺口，把协议透传接入统一执行层并支持真实 SSE 流式，新增统一模型库与用户可选的模型驱动网关运行策略；同时拆分全局互斥锁、补齐安全链与后台任务生命周期收口。

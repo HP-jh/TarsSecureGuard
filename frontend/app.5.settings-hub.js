@@ -5,6 +5,7 @@
 // ===================== Page: Settings =====================
 function renderSettings() {
   return `
+    ${renderModuleSettingsCard()}
     <div class="card" style="margin-bottom:14px">
       <div class="card-header"><div class="card-title"><span class="dot"></span>软件更新</div>
         <span class="tag tag-blue" id="update-tag">读取中…</span></div>
@@ -187,6 +188,7 @@ function startNotifyWatch() {
 async function initSettings() {
   updateNotifyUi();
   initUpdateCard();
+  if (window._initModuleSettingsCard) window._initModuleSettingsCard();
   initHardwareCard(); // 设置页刚渲染出来，先把通知权限的真实状态填进去
   const box = document.getElementById('provider-list');
   if (!box) return;

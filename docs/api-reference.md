@@ -74,10 +74,18 @@ OpenAI 兼容的聊天补全端点。
 更新配置。
 
 ### GET /api/admin/modules
-获取模块状态列表。
+获取模块状态列表（v5.5.95）：内置模块含 `locked`/`lockReason`/`source`，外部插件模块
+（`plugin:<id>`）含 `running`/`state`/`settingsSchema`/`settings`（敏感字段脱敏）及
+`pluginDir` 指引；安全底座与核心入口锁定不可关闭。
 
 ### POST /api/admin/modules
-启用/禁用模块。
+启用/禁用模块（`{"id":"…","enabled":true|false}`）。安全底座与核心入口拒绝关闭；
+`plugin:<id>` 用于开关外部插件模块，写入 `config.json modules.plugin:<id>` 并触发热重载。
+
+### POST /api/admin/modules/settings
+保存外部插件设置（`{"id":"plugin:<id>","settings":{…}}`）。按 manifest 声明的
+`settings` schema 校验类型/范围/可选项，敏感项留空保持不变且响应脱敏；写入
+`sidecar.modules.<id>.config` 后经 `/init` 热下发，变更进审计。
 
 ---
 
@@ -320,6 +328,17 @@ UDP 通道（`TSG-TEAM/1`）发到对端，不对局域网再开 HTTP 端口。
 ### POST /api/kb/reindex
 用存储重建索引，返回重建条数 `entries`、丢弃块数 `dropped` 和重建后的 `index`。
 任何"索引和存储不一致"的怀疑都应该先跑它自愈，而不是改代码或手删数据目录。
+
+### POST /api/kb/markdown/import
+批量导入 Markdown（v5.5.95）：`{"files":[{"name":"笔记.md","content":"---…"}], "category":"notes"}`，
+也支持单条 `{"title":"…","content":"…"}`。解析 YAML frontmatter、`[[wikilink]]` 与 `#tag`
+写入统一知识库与倒排索引；上限 200 个文件 / 4MB。
+
+### POST /api/kb/markdown/export
+导出知识库为 zip（v5.5.95）：`{"target":"obsidian"}` 生成标准 Obsidian Vault
+（`.obsidian/app.json` + YAML frontmatter/双向链接/标签）；`{"target":"notion"}` 生成
+Notion「Markdown & CSV」导入包（去 frontmatter、元数据转引用块、wikilink 转本地链接）。
+返回 JSON 内 `base64` zip、文件名与导入说明；未知 target 返回 400。
 
 ---
 

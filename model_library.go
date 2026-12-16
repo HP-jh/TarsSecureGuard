@@ -1,6 +1,6 @@
 package main
 
-// model_library.go —— v5.5.94 统一模型库（内置主流模型 + provider 注册表 + Hugging Face 索引）。
+// model_library.go —— v5.5.95 统一模型库（内置主流模型 + provider 注册表 + Hugging Face 索引）。
 //
 // 设计约束：
 //   1. 零第三方依赖：Hugging Face 通过标准 net/http 读取公开模型元数据；
