@@ -10,32 +10,34 @@
 package main
 
 import (
-	"sync"
+	"sync/atomic"
 
 	"github.com/HP-jh/TarsSecureGuard/internal/defense"
 )
 
+type stageSinkHolder struct {
+	fn func(id string)
+}
+
 var (
-	stageSinkMu sync.Mutex
-	stageSinkFn func(id string)
+	stageSink atomic.Pointer[stageSinkHolder]
 )
 
-// stageMark 在阶段入口打一个标记。生产环境 sink 为 nil，只有一次互斥读，
-// 成本可忽略；测试里设置 sink 即可拿到真实执行顺序。
+// stageMark 在阶段入口打一个标记。生产环境 sink 为 nil：原子指针读 + nil 判断，
+// 不再每个阶段拿一次全局互斥锁（热路径约 18 次/请求）。
 func stageMark(id string) {
-	stageSinkMu.Lock()
-	f := stageSinkFn
-	stageSinkMu.Unlock()
-	if f != nil {
-		f(id)
+	if s := stageSink.Load(); s != nil && s.fn != nil {
+		s.fn(id)
 	}
 }
 
 // setStageSink 安装/卸载观察口（仅测试使用）。传 nil 关闭。
 func setStageSink(f func(id string)) {
-	stageSinkMu.Lock()
-	stageSinkFn = f
-	stageSinkMu.Unlock()
+	if f == nil {
+		stageSink.Store(nil)
+		return
+	}
+	stageSink.Store(&stageSinkHolder{fn: f})
 }
 
 // stagePlanIDs 暴露权威顺序表，便于 handler 与文档共用同一份事实。

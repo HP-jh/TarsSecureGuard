@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-16（v5.5.92 热路径压缩整合：响应 gzip 池化、PII 快筛与 JSON 切片、WAF 归一化零分配快路径；门禁与事实表按本轮复跑为准）
+最后更新：2026-12-16（v5.5.93 聊天入口安全收口与稳定性加固：统一安全链、流式 501、租户缓存隔离、32MB 响应上限、降载自愈、热重载/退出/配额加固；门禁与事实表按本轮复跑为准）
 
 ---
 
@@ -272,3 +272,15 @@
 | 70 | 响应压缩池化与 PII 脱敏快路径 | `pii_response.go` 的 `gzip.Writer`/`bytes.Buffer` 改用 `sync.Pool` 复用并直接写出；`maskPII` 数字/`@` 快筛；`maskPIIJSON` 无候选零分配返回、按字节切片扫描并用栈缓冲查结构键 | `pii_response_perf_test.go` 往返/并发与等价测试通过；`BenchmarkPIIResponseWriterGzipWithMask` 约 651µs/906,185 B/108 allocs → 30µs/11,281 B/34 allocs；`BenchmarkMaskPIIJSONBenign` 约 310µs/85,116 B/76 allocs → 12.7µs/5,064 B/20 allocs |
 | 71 | WAF 归一化与窗口扫描零分配快路径 | `foldFullWidth`/`stripZeroWidth` 先扫无命中原串返回；URL/字段窗口直接切片循环；无增补头时复用只读全局切片 | 攻击回归 45/45、WAF 5 项基准不退化；JSON/Form/URL 字段扫描 allocs 136→86、36→16、5→3 |
 | 72 | 版本统一到 5.5.92 与门禁复跑 | `set-version.sh 5.5.92` 同步代码/配置/断言；`CHANGELOG.md` 增加 v5.5.92 节；README 与事实表同步；`docs/LAYERING.md` 重生成 | 版本目标测试、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿 |
+
+### 聊天入口安全收口与稳定性加固（v5.5.93，2026-12-16，云端 linux-amd64，Go 1.27.0）
+
+| # | 改动 | 证据 | 验收方式 |
+|---|---|---|---|
+| 73 | 统一聊天入口安全链 | 新增 `chat_guard.go`；`/v1/chat/completions`、`/v1/messages`、`/v1beta` 接入 tripwire 入站、PII 脱敏、语义护栏与出站扫描，拦截按原协议回 403 | `TestChatV1SecurityParityBlocksPromptInjection`、`TestChatV1OutboundTripwireBlocks` 通过；攻击回归 45/45 |
+| 74 | 流式显式拒绝与租户缓存隔离 | `ChatRequest.Stream` 三协议 `stream:true` 返回 501；`ChatOpts.Tenant` 贯通 `cloudBackend` 与 `routeChatEx` 到 `callProviderChatFull` | `TestChatV1StreamRejectedExplicitly`、`TestProtocolStreamRequestsRejectedExplicitly`、`TestRouteChatTenantIsolationThroughChatOpts` 通过 |
+| 75 | 后端失败语义与响应读取上限 | 路由失败回 503 OpenAI 错误对象且不增成功计数；新增 `llm_io.go`，`readLLMResponse` 32MB 上限/读错误 `%w`，错误详情截断 512 字符；provider 读失败记熔断失败 | `TestReadLLMResponseBoundsAndErrors`、`TestChatV1BackendErrorReturns503AndNoSuccessBump` 通过 |
+| 76 | 降载自愈 | `chain_opt.go` 新增 `recordOptSuccess`；失败窗口过期自动清零解除降载，修复永久 429 锁死 | `TestChainOptThrottleRecovers` 通过 |
+| 77 | 热重载/退出/配额稳态 | `loadConfig` 局部解析后一次替换；`graceful.go` 先排空再停 worker/模型并无条件 `quotaPersist`；`quotaPersistMu` 串行化落盘 | 退出顺序相关测试与 `go test -race` 通过 |
+| 78 | 热路径去锁与零分配 | `stageMark` 改 `atomic.Pointer` 无锁读；`obsTraceFinish` 原地移位 obsRing；`setSecurityHeaders` CSP 正常路径 RLock 快路径 | 全量测试通过，无新增分配/锁竞争失败 |
+| 79 | 版本与文档收口 | `set-version.sh 5.5.93` 同步代码/配置/断言；`CHANGELOG.md` 增加 v5.5.93 节；README、事实表与 `docs/LAYERING.md` 同步 | 版本目标测试、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` 全绿 |

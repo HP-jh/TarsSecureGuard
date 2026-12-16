@@ -8,6 +8,29 @@
 
 ## [Unreleased]
 
+## [v5.5.93] - 2026-12-16
+
+聊天入口安全收口与稳定性加固轮：不新增功能、不改变默认策略，把 /v1 系列协议入口拉到与主聊天入口一致的安全链，并修掉本轮调研发现的稳态问题。
+
+### Changed
+- **聊天入口统一安全链**：新增 `chat_guard.go`，抽出 `prepareChatSecurity` / `guardChatOutbound` / `writeOpenAIError`；`/v1/chat/completions`、`/v1/messages`、`/v1beta/models/...` 统一执行上下文注入、tripwire 入站、PII 脱敏、语义护栏与出站扫描，出站拦截按原协议返回 403。
+- **流式请求显式拒绝**：`ChatRequest` 增加 `Stream`；`/v1/chat/completions`、`/v1/messages`、Gemini `:streamGenerateContent` 在 `stream:true` 时返回 501，不再假造流式或静默降级。
+- **租户缓存键贯通**：`ChatOpts.Tenant` 与 `cloudBackend.Chat` 把租户传入 `callProviderChatFull`，跨租户不再共享响应缓存。
+- **后端失败语义**：聊天路由失败改为 503 JSON（OpenAI 错误对象），不再 HTTP 200 嵌错误文本；`bumpSuccessReq` 仅在出站检查通过后记录。
+- **上游响应读取加固**：新增 `llm_io.go`，`readLLMResponse` 统一 32MB 上限并检查读错误（`%w` 包装）；错误详情截断到 512 字符；云端适配器、Ollama 执行与协议透传全部改走该入口，读失败/非 200 时记录熔断失败。
+- **降载自愈**：`chain_opt.go` 增加 `recordOptSuccess` 清零失败计数；失败窗口过期自动清零解除降载，修复失败累积到阈值后永久 429 的锁死。
+- **热重载一致性**：`loadConfig` 在局部 `Config` 上完成默认值与解析再一次性替换全局 `cfg`，消除解析窗口读到零值配置（含 WAF 关闭）的撕裂；校验失败前也写入安全默认值。
+- **退出与配额收尾**：`graceful.go` 先排空在途请求，再停 worker/本地模型，最后无条件 `quotaPersist`；`tenant_quota.go` 增加 `quotaPersistMu` 串行化后台循环与退出落盘。
+- **热路径锁优化**：`stageMark` 改用 `atomic.Pointer` 无锁读；`obsTraceFinish` 原地移位 obsRing 零分配；`setSecurityHeaders` 正常路径改 RLock 快路径并双重检查。
+- **版本统一**：代码版本常量、断言测试、Tauri 配置与 README 同步到 5.5.93。
+
+### Added
+- `chat_hardening_test.go`：8 个回归测试，覆盖响应读取上限与读错误、降载自愈、`/v1` 入站 tripwire、三协议流式 501、出站 tripwire、租户缓存隔离、后端失败 503 不增加成功计数。
+
+### Verification
+- `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`CGO_ENABLED=1 go test -race -count=1 . ./internal/mesh`、`bash scripts/check.sh --attacks` 全绿（攻击集 45/45）。
+- 事实表与结构账本重生成：主树 507 文件 / 87,279 行 / 1021 测试函数；根包 172 文件 / 40,786 行；`docs/LAYERING.md` 指纹 `cf2bb4bf7ad3`。
+
 ## [v5.5.92] - 2026-12-16
 
 热路径压缩整合轮：不改默认安全姿态、不新增功能；只把响应 gzip/PII 脱敏与 WAF 归一化里的每请求重复分配收敛掉，版本号统一到 5.5.92。

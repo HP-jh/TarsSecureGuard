@@ -99,6 +99,7 @@ func quotaRecord(tenant, user string, groups []string, tokens int64) {
 var (
 	quotaDirty     atomic.Bool
 	quotaFlushOnce sync.Once
+	quotaPersistMu sync.Mutex
 )
 
 func quotaFlushLoop() {
@@ -114,6 +115,9 @@ func quotaFlushLoop() {
 // quotaPersist 原子落盘：同目录临时文件 + rename，避免写一半留下坏 JSON。
 // 失败只记日志——配额是限流辅助，不允许因为磁盘问题把聊天请求拖死。
 func quotaPersist() {
+	// 后台 loop 与退出收尾可能并发触发；统一串行化，避免两边同时写同一个 .tmp。
+	quotaPersistMu.Lock()
+	defer quotaPersistMu.Unlock()
 	quotaMu.Lock()
 	day := time.Now().Format("2006-01-02")
 	out := map[string]int64{}

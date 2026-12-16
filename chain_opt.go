@@ -126,19 +126,39 @@ var (
 	optFailMu        sync.Mutex
 )
 
-// recordOptFail 记录调用链失败，用于触发降载
+// recordOptFail 记录调用链失败，用于触发降载。
+// optFailLastReset 是当前失败窗口的起点：窗口过期后清零重新计数。
 func recordOptFail() {
 	optFailMu.Lock()
 	defer optFailMu.Unlock()
-	if time.Since(optFailLastReset) > optFailWindow {
+	now := time.Now()
+	if optFailLastReset.IsZero() || now.Sub(optFailLastReset) > optFailWindow {
 		atomic.StoreInt64(&optFailCount, 0)
-		optFailLastReset = time.Now()
+		optFailLastReset = now
 	}
 	atomic.AddInt64(&optFailCount, 1)
 }
 
-// shouldThrottle 判断当前是否应降载（学生/稳定优先模式下更敏感）
+// recordOptSuccess 成功请求立即清零失败计数，避免历史失败把后续正常请求继续降载。
+func recordOptSuccess() {
+	optFailMu.Lock()
+	if atomic.LoadInt64(&optFailCount) != 0 {
+		atomic.StoreInt64(&optFailCount, 0)
+	}
+	optFailLastReset = time.Time{}
+	optFailMu.Unlock()
+}
+
+// shouldThrottle 判断当前是否应降载（学生/稳定优先模式下更敏感）。
+// v5.5.93：窗口过期自动解除降载。此前只增不减，达到阈值后 handleChat
+// 不再进入 route 调用，recordOptFail 永远没机会把计数清零——会锁死到重启。
 func shouldThrottle() bool {
+	optFailMu.Lock()
+	if !optFailLastReset.IsZero() && time.Since(optFailLastReset) > optFailWindow {
+		atomic.StoreInt64(&optFailCount, 0)
+		optFailLastReset = time.Time{}
+	}
+	optFailMu.Unlock()
 	p := currentPersona()
 	threshold := int64(10)
 	if p.ResourceStrategy.StabilityFirst {

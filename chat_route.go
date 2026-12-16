@@ -186,7 +186,7 @@ func (cloudBackend) Chat(target string, msgs []Message, opts ChatOpts, trace str
 		return ChatResult{Backend: "cloud"}, errCloudModelsOff()
 	}
 	if spec, ok := findCloudProviderByModel(target); ok {
-		content, usage, toolCalls, err := callProviderChatFull(spec, target, msgs, "", trace, opts)
+		content, usage, toolCalls, err := callProviderChatFull(spec, target, msgs, opts.Tenant, trace, opts)
 		return ChatResult{Content: content, Backend: spec.ID, Usage: usage, ToolCalls: toolCalls}, err
 	}
 	return callCloudChatEx(target, msgs, opts, trace)

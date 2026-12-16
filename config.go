@@ -45,18 +45,21 @@ func loadConfig() {
 	// v5.0 接线：别名表随配置加载/热重载重建（此前 initModelAliases 从未被调用，
 	// 导致 modelAliases 配置项完全失效）
 	defer initModelAliases()
-	cfg = Config{}
-	cfg.Security.WAFEnabled = true
-	cfg.Security.Mode = "normal"
-	cfg.Security.APIKey = apiKeyDefault
+	// v5.5.93：先在局部 next 上完成默认值/反序列化，解析完成后再一次性替换
+	// 全局 cfg。旧实现先 cfg = Config{} 再读文件/迁移，期间并发请求会读到零值
+	// 配置（WAF 开关为 false 的撕裂窗口）；现在文件 IO 和 schema 迁移不再影响读者。
+	next := Config{}
+	next.Security.WAFEnabled = true
+	next.Security.Mode = "normal"
+	next.Security.APIKey = apiKeyDefault
 	// v5.4.1 修复：审计与 PII 脱敏的默认开启必须在"无配置文件"路径上同样生效。
 	// 此前默认 true 只在"读到配置且文件里没有该键"的分支里补——全新安装第一次
 	// loadConfig 走不到那个分支，saveConfig 把零值 false 固化进 config.json，
 	// 之后每次启动都当成"用户显式关闭"，审计哈希链默认静默不落盘。
-	cfg.Security.AuditLogEnabled = true
-	cfg.Security.PIIMaskEnabled = true
-	cfg.Search.Engine = "builtin"
-	cfg.MCP.ExternalServers = []ExtServer{}
+	next.Security.AuditLogEnabled = true
+	next.Security.PIIMaskEnabled = true
+	next.Search.Engine = "builtin"
+	next.MCP.ExternalServers = []ExtServer{}
 	parsed := false
 	freshInstall := false
 	meshAutoDiscoverExplicit := false
@@ -70,6 +73,9 @@ func loadConfig() {
 		// 版本化：迁移到当前 schema；失败即记录并拒绝使用这份配置（fail-closed）
 		migratedData, schemaChanged, schemaErr := applyConfigSchema(data, configPath)
 		if schemaErr != nil {
+			cfgMu.Lock()
+			cfg = next // 保留安全默认值，绝不把零值 Config 暴露给并发请求
+			cfgMu.Unlock()
 			configLoadErr = schemaErr
 			logMsg(fmt.Sprintf("[config] schema 校验失败：%v", schemaErr))
 			return
@@ -79,17 +85,17 @@ func loadConfig() {
 		}
 		var c Config
 		if json.Unmarshal(data, &c) == nil {
-			cfg = c
+			next = c
 			parsed = true
 			// v3.0.0：加载 v3 扩展段（resource / rateLimit / ipReputation）
 			loadV3Config(data)
 			// v3.0.1：cfg 侧扩展段布尔指针默认值补齐（nil → true），避免落盘 "enabled": null；
 			// 语义与 v3Config() 读取侧默认（nil = 开启）一致
 			for _, p := range []**bool{
-				&cfg.V3Config.IPReputation.Enabled,
-				&cfg.V3Config.SemanticGuard.Enabled,
-				&cfg.V3Config.Router.Enabled,
-				&cfg.V3Config.Tier1.Enabled,
+				&next.V3Config.IPReputation.Enabled,
+				&next.V3Config.SemanticGuard.Enabled,
+				&next.V3Config.Router.Enabled,
+				&next.V3Config.Tier1.Enabled,
 			} {
 				if *p == nil {
 					t := true
@@ -98,18 +104,21 @@ func loadConfig() {
 			}
 			// 配置中未显式声明 wafEnabled 时保持默认开启（bool 零值会误关 WAF）
 			if !bytes.Contains(data, []byte(`"wafEnabled"`)) {
-				cfg.Security.WAFEnabled = true
+				next.Security.WAFEnabled = true
 			}
 			// 审计日志默认开启
 			if !bytes.Contains(data, []byte(`"auditLogEnabled"`)) {
-				cfg.Security.AuditLogEnabled = true
+				next.Security.AuditLogEnabled = true
 			}
 			// v4.34.0 CSP 默认启用（未显式声明时保持开启）
 			if !bytes.Contains(data, []byte(`"cspEnabled"`)) {
-				cfg.Security.CSP.Enabled = true
+				next.Security.CSP.Enabled = true
 			}
 		}
 	}
+	cfgMu.Lock()
+	cfg = next
+	cfgMu.Unlock()
 	// 默认值兜底
 	// v5.5.89：老配置只写了 mesh.enabled=true 时，自动发现默认开启；
 	// 用户显式写 "autoDiscover": false 则尊重关闭（手动扫描仍可用）。

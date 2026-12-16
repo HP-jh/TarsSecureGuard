@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -101,12 +100,15 @@ func callProviderChatFull(spec ProviderSpec, model string, msgs []Message, tenan
 		return "", usage, nil, err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	ok := resp.StatusCode == 200
+	data, readErr := readLLMResponse(resp.Body)
+	ok := resp.StatusCode == 200 && readErr == nil
 	obsRecordBackend(trace, backendLabel, ok, time.Since(obsStart).Milliseconds(), resp.StatusCode)
 	cbRecord(spec.ID, ok)
-	if !ok {
-		return "", usage, nil, fmt.Errorf("上游 %s: %s", spec.ID, strings.TrimSpace(string(data)))
+	if readErr != nil {
+		return "", usage, nil, readErr
+	}
+	if resp.StatusCode != 200 {
+		return "", usage, nil, fmt.Errorf("上游 %s: %s", spec.ID, upstreamErrorDetail(data))
 	}
 
 	switch spec.Protocol {
@@ -194,10 +196,14 @@ func callCustomProvider(spec ProviderSpec, model string, msgs []Message, key, tr
 		return "", Usage{}, err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	obsRecordBackend(trace, spec.ID, resp.StatusCode == 200, time.Since(obsStart).Milliseconds(), resp.StatusCode)
-	if resp.StatusCode != 200 {
-		return "", Usage{}, fmt.Errorf("上游 %s: %s", spec.ID, strings.TrimSpace(string(data)))
+	data, readErr := readLLMResponse(resp.Body)
+	ok := resp.StatusCode == 200 && readErr == nil
+	obsRecordBackend(trace, spec.ID, ok, time.Since(obsStart).Milliseconds(), resp.StatusCode)
+	if readErr != nil {
+		return "", Usage{}, readErr
+	}
+	if !ok {
+		return "", Usage{}, fmt.Errorf("上游 %s: %s", spec.ID, upstreamErrorDetail(data))
 	}
 	content, ok := extractJSONPath(data, c.ResponsePath)
 	if !ok {

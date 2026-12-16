@@ -6,14 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/HP-jh/TarsSecureGuard/tripwire"
 )
 
 // ===================== 聊天 API =====================
@@ -22,6 +19,9 @@ type ChatRequest struct {
 	Model    string    `json:"model"`
 	Search   bool      `json:"search"`
 	Agent    bool      `json:"agent"`
+	// Stream 目前仅用于显式拒绝：网关尚未实现 SSE 透传，收到 stream:true 时
+	// 必须返回 501，不能静默退化成非流式 JSON（会让兼容客户端误判协议）。
+	Stream bool `json:"stream,omitempty"`
 	// v4.11.5: 多智能体路由
 	AgentID string `json:"agentId,omitempty"`
 	// v3.3.0 OpenAI 兼容透传：tools / tool_choice 原样传给支持函数调用的后端
@@ -58,6 +58,8 @@ type ToolCallFunc struct {
 type ChatOpts struct {
 	Tools      json.RawMessage
 	ToolChoice json.RawMessage
+	// Tenant 是本次请求所属租户，用于响应缓存键隔离；HTTP 入口从 Identity 填充。
+	Tenant string
 	// Ctx 是本次请求的上下文。HTTP 入口传 r.Context()，客户端断开即取消
 	// 上游调用；后台任务（巡检、预热）留 nil，退回 Background 并自行管生命周期。
 	Ctx context.Context
@@ -280,30 +282,23 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
+	if req.Stream {
+		kernel.WriteJSONStatus(w, http.StatusNotImplemented, map[string]string{
+			"error": "streaming is not supported yet（网关暂未实现 SSE 流式输出）",
+		})
+		return
+	}
 	if len(req.Messages) == 0 {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "No messages"})
 		return
 	}
-	injectContextPack(w, r, &req)
-	// v4.11.5: 多智能体路由 — 注入 agent system prompt
-	if req.AgentID != "" {
-		if sysPrompt := getAgentPrompt(req.AgentID); sysPrompt != "" {
-			req.Messages = prependSystemMessage(req.Messages, sysPrompt)
-		}
-	}
-	if !tripwireInboundGate(w, r, req.Messages) {
-		return
-	}
-	// PII 脱敏：在路由到后端前对消息内容脱敏
-	req.Messages = maskPIIInMessages(req.Messages)
-	// v3.0.0 B 线：语义分级分流（静态 deny / 灰区送本地小模型 / fail-close）
-	if !semanticGuardChat(w, r, &req) {
+	id, ok := prepareChatSecurity(w, r, &req)
+	if !ok {
 		return
 	}
 	// v3.0.0 C 线：两阶段路由（静态优先 + bandit 优化自动分支）
 	// v3.0.4 [MT_ROUTER]：叠加租户/组路由偏好（Rule A 无值取全集；组优先于租户）
 	// v3.0.5：透传 trace_id（纯观测；X-Trace-Id 响应头 + 后端出站头 + 路由/后端 span）
-	id, _ := identityFromRequest(r)
 	pref := tenantPreferredBackends(id.Tenant, id.Groups)
 	// v3.3.0 能力感知改道：带图片的请求若目标模型缺 vision 能力，改道到具备
 	// 能力的已就绪模型（只改模型选择，安全链已在上方完成；关闭见 v33.capabilities）
@@ -311,32 +306,30 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	if rerouted {
 		logMsg("[V33] " + rerouteNote)
 	}
-	opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice, Ctx: r.Context()}
+	opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice, Tenant: id.Tenant, Ctx: r.Context()}
 	content, backend, _, err := routeChatSmartEx(routeModel, req.Messages, id.Role, pref, opts, traceFromReq(r))
-	reply := content
 	if err != nil {
-		reply = fmt.Sprintf("[%s 后端不可用] %s\n\n最后消息: %s", backend, err.Error(), req.Messages[len(req.Messages)-1].Content)
 		recordOptFail() // v5.0：失败进入 chainopt 滑动窗口，连续失败触发降载
+		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{
+			"error":   "后端不可用: " + err.Error(),
+			"backend": backend,
+		})
+		return
 	}
+	recordOptSuccess()
+	reply := content
 	if req.Search {
 		reply += "\n\n[Web search enabled]"
 	}
 	if req.Agent {
 		reply += "\n\n[Agent boost enabled]"
 	}
-	if err == nil {
-		recordChatQuota(id, req.Messages, reply)
-	}
-	bumpSuccessReq()
+	recordChatQuota(id, req.Messages, reply)
 	// v4.3.1 接线：tripwire 出站渗漏检测（模型输出外泄面；命中即阻断不回显）
-	if blocked, findings := scanOutbound(reply, tripwire.SourceModelOutput); blocked {
-		auditLog("TRIPIWIRE_OUTBOUND_BLOCK", userFromRequestSafe(r),
-			fmt.Sprintf("findings=%d", len(findings)))
-		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]string{
-			"error": "响应内容触发渗漏检测（tripwire outbound），已阻断",
-		})
+	if !guardChatOutbound(w, r, reply) {
 		return
 	}
+	bumpSuccessReq()
 	kernel.WriteJSON(w, ChatResponse{
 		Choices: []Choice{{Message: Message{Role: "assistant", Content: reply}}},
 		Model:   req.Model,
@@ -452,7 +445,7 @@ func routeChatEx(model string, msgs []Message, opts ChatOpts, trace ...string) (
 		if !moduleEnabledByID("cloudModels") && spec.Kind == "cloud" {
 			return fail(rt.backend, errCloudModelsOff())
 		}
-		content, usage, toolCalls, err := callProviderChatFull(spec, rt.target, msgs, "", obsTr, opts)
+		content, usage, toolCalls, err := callProviderChatFull(spec, rt.target, msgs, opts.Tenant, obsTr, opts)
 		res = ChatResult{Content: content, Backend: rt.backend, Usage: usage, ToolCalls: toolCalls}
 		return res, err
 	}
@@ -550,10 +543,14 @@ func callOpenAICompatibleEx(endpoint, apiKey, model string, msgs []Message, opts
 		return res, err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	obsRecordBackend(trace, backendNameFromURL(endpoint), resp.StatusCode == 200, time.Since(obsStart).Milliseconds(), resp.StatusCode)
-	if resp.StatusCode != 200 {
-		return res, fmt.Errorf("上游 %s", strings.TrimSpace(string(data)))
+	data, readErr := readLLMResponse(resp.Body)
+	statusOK := resp.StatusCode == 200
+	obsRecordBackend(trace, backendNameFromURL(endpoint), statusOK && readErr == nil, time.Since(obsStart).Milliseconds(), resp.StatusCode)
+	if readErr != nil {
+		return res, readErr
+	}
+	if !statusOK {
+		return res, fmt.Errorf("上游 %s", upstreamErrorDetail(data))
 	}
 	content, usage, toolCalls := parseOpenAIFull(data)
 	if content == "" && usage.TotalTokens == 0 && len(toolCalls) == 0 {
@@ -593,10 +590,14 @@ func callOllamaChatEx(model string, msgs []Message, trace string, ctx context.Co
 		return res, err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	obsRecordBackend(trace, "ollama", resp.StatusCode == 200, time.Since(obsStart).Milliseconds(), resp.StatusCode)
-	if resp.StatusCode != 200 {
-		return res, fmt.Errorf("ollama %s", strings.TrimSpace(string(data)))
+	data, readErr := readLLMResponse(resp.Body)
+	statusOK := resp.StatusCode == 200
+	obsRecordBackend(trace, "ollama", statusOK && readErr == nil, time.Since(obsStart).Milliseconds(), resp.StatusCode)
+	if readErr != nil {
+		return res, readErr
+	}
+	if !statusOK {
+		return res, fmt.Errorf("ollama %s", upstreamErrorDetail(data))
 	}
 	var result map[string]interface{}
 	if err := json.Unmarshal(data, &result); err != nil {
@@ -673,15 +674,29 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "No messages"}})
 			return
 		}
+		if req.Stream {
+			writeOpenAIError(w, http.StatusNotImplemented, "streaming is not supported yet（网关暂未实现 SSE 流式输出）", "")
+			return
+		}
+		// v5.5.93：与 /api/chat 共用同一条入站安全链，修正此前 /v1 绕过
+		// tripwire/语义护栏/入站 PII 脱敏的入口分叉问题。
+		id, ok := prepareChatSecurity(w, r, &req)
+		if !ok {
+			return
+		}
 		// v3.3.0 能力感知改道（多模态/函数调用请求路由到具备能力的模型）
 		routeModel, rerouted, rerouteNote := capabilityRoute(req.Model, capabilityNeeds(req.Messages, req.Tools))
 		if rerouted {
 			logMsg("[V33] " + rerouteNote)
 		}
-		opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice, Ctx: r.Context()}
-		res, err := routeChatEx(routeModel, req.Messages, opts)
+		opts := ChatOpts{Tools: filterChatTools(w, req.Tools), ToolChoice: req.ToolChoice, Tenant: id.Tenant, Ctx: r.Context()}
+		res, err := routeChatEx(routeModel, req.Messages, opts, traceFromReq(r))
 		if err != nil {
-			kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error(), "backend": res.Backend}})
+			writeOpenAIError(w, http.StatusServiceUnavailable, err.Error(), res.Backend)
+			return
+		}
+		// v4.3.1 出站渗漏检测同样覆盖 OpenAI 兼容入口
+		if !guardChatOutbound(w, r, res.Content) {
 			return
 		}
 		// v3.3.0 真实用量：后端未返回时按估算口径补齐（字符数/4）
@@ -694,9 +709,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 			usage.TotalTokens = usage.PromptTokens + usage.CompletionTokens
 		}
 		// v3.0.4 [MT_QUOTA]：OpenAI 兼容端点成功请求同样记入日配额
-		if vid, ok := identityFromRequest(r); ok {
-			quotaRecord(vid.Tenant, vid.Name, vid.Groups, usage.TotalTokens)
-		}
+		quotaRecord(id.Tenant, id.Name, id.Groups, usage.TotalTokens)
 		mu.Lock()
 		successReq++
 		mu.Unlock()

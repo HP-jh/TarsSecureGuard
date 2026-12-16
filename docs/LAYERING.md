@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 170 · 顶层 var 396 · init 6 · 行数 40448（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 172 · 顶层 var 399 · init 6 · 行数 40786（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -138,20 +138,20 @@
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
+| `chat.go` | 770 | 0 | 0 | 24 |
 | `model_lib.go` | 761 | 7 | 0 | 6 |
-| `chat.go` | 757 | 0 | 0 | 21 |
 | `security_360.go` | 749 | 5 | 0 | 9 |
 | `persona.go` | 733 | 1 | 0 | 10 |
 | `mesh_task.go` | 705 | 4 | 0 | 7 |
+| `observability.go` | 696 | 24 | 0 | 17 |
 | `models.go` | 693 | 6 | 0 | 22 |
-| `observability.go` | 690 | 24 | 0 | 17 |
 | `defense_ladder.go` | 684 | 1 | 0 | 4 |
 | `handlers.go` | 682 | 4 | 0 | 22 |
 | `tools_registry.go` | 668 | 0 | 0 | 9 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
 | `knowledge_base.go` | 643 | 3 | 0 | 15 |
 | `adapt.go` | 622 | 3 | 0 | 4 |
-| `config.go` | 608 | 3 | 0 | 14 |
+| `config.go` | 617 | 3 | 0 | 14 |
 | `oauth.go` | 601 | 8 | 0 | 11 |
 | `doctor.go` | 580 | 0 | 0 | 3 |
 | `audit_v3.go` | 576 | 15 | 0 | 17 |
@@ -161,6 +161,7 @@
 | `gatekeeper.go` | 526 | 4 | 0 | 14 |
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
 | `collab_http.go` | 482 | 4 | 0 | 1 |
+| `protocol_translator.go` | 451 | 0 | 0 | 2 |
 | `semantic_guard.go` | 450 | 7 | 0 | 20 |
 | `agent_loop_http.go` | 447 | 1 | 0 | 10 |
 | `waf_scan.go` | 440 | 4 | 0 | 6 |
@@ -181,13 +182,12 @@
 | `shared_info.go` | 335 | 4 | 0 | 11 |
 | `agent_shell_http.go` | 327 | 1 | 0 | 8 |
 | `mcp_stdio.go` | 326 | 0 | 0 | 2 |
+| `middleware_http.go` | 326 | 0 | 0 | 2 |
 | `routes.go` | 322 | 0 | 0 | 1 |
-| `middleware_http.go` | 319 | 0 | 0 | 2 |
 | `knowledge_merge.go` | 317 | 0 | 0 | 7 |
 | `connectors.go` | 315 | 1 | 0 | 4 |
 | `audit_v2.go` | 311 | 3 | 0 | 7 |
 | `mesh_http.go` | 310 | 6 | 0 | 12 |
-| `protocol_translator.go` | 306 | 0 | 0 | 2 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
 | `hardware.go` | 292 | 0 | 0 | 3 |
 | `pii_response.go` | 289 | 3 | 0 | 8 |
@@ -205,7 +205,7 @@
 | `update_cli.go` | 267 | 2 | 0 | 9 |
 | `mtls.go` | 254 | 0 | 0 | 4 |
 | `ip_rep.go` | 253 | 2 | 0 | 10 |
-| `adapters_provider.go` | 242 | 0 | 0 | 3 |
+| `adapters_provider.go` | 248 | 0 | 0 | 3 |
 | `pool.go` | 239 | 8 | 0 | 9 |
 | `i18n_bundles.go` | 237 | 1 | 0 | 1 |
 | `adapters_request.go` | 235 | 0 | 0 | 2 |
@@ -221,18 +221,18 @@
 | `tenant_audit_view.go` | 199 | 0 | 0 | 5 |
 | `tenant_identity.go` | 198 | 2 | 0 | 7 |
 | `tools.go` | 193 | 2 | 0 | 12 |
+| `chain_opt.go` | 191 | 6 | 0 | 6 |
 | `adapters_response.go` | 187 | 0 | 0 | 6 |
 | `custom_tools.go` | 187 | 1 | 0 | 5 |
 | `mesh_discover_http.go` | 187 | 0 | 0 | 3 |
 | `guard_events.go` | 185 | 4 | 0 | 3 |
 | `config_schema.go` | 184 | 2 | 0 | 3 |
 | `av_compat.go` | 183 | 2 | 0 | 4 |
+| `tenant_quota.go` | 183 | 5 | 0 | 9 |
 | `pii_response_json.go` | 182 | 1 | 0 | 1 |
 | `mesh_discovery.go` | 180 | 3 | 0 | 12 |
-| `tenant_quota.go` | 179 | 4 | 0 | 7 |
 | `agents.go` | 172 | 0 | 0 | 6 |
 | `runtime_ops.go` | 172 | 0 | 0 | 5 |
-| `chain_opt.go` | 171 | 6 | 0 | 5 |
 | `ws_events.go` | 167 | 4 | 0 | 3 |
 | `guardsupport.go` | 166 | 4 | 0 | 15 |
 | `boot.go` | 162 | 0 | 0 | 1 |
@@ -250,8 +250,8 @@
 | `chain_risk.go` | 116 | 3 | 0 | 5 |
 | `config_effective.go` | 115 | 0 | 0 | 1 |
 | `sidecar_transport.go` | 113 | 0 | 0 | 5 |
+| `graceful.go` | 112 | 1 | 0 | 1 |
 | `i18n_ws.go` | 105 | 1 | 0 | 4 |
-| `graceful.go` | 103 | 1 | 0 | 1 |
 | `intent_drift.go` | 103 | 2 | 0 | 1 |
 | `config_view.go` | 101 | 1 | 0 | 2 |
 | `policy_bridge.go` | 101 | 0 | 0 | 3 |
@@ -276,14 +276,16 @@
 | `build_profile.go` | 70 | 1 | 0 | 4 |
 | `syslog.go` | 70 | 0 | 0 | 7 |
 | `server.go` | 65 | 0 | 0 | 3 |
+| `chat_guard.go` | 63 | 0 | 0 | 3 |
 | `sidecar_hub_unix.go` | 60 | 0 | 0 | 2 |
 | `secret_mask.go` | 59 | 0 | 1 | 7 |
 | `guard_rust.go` | 55 | 1 | 0 | 2 |
+| `llm_io.go` | 54 | 3 | 0 | 2 |
 | `rate_limit_global.go` | 54 | 0 | 0 | 2 |
 | `agent_plan_llm.go` | 50 | 0 | 0 | 3 |
 | `mcp_pin_http.go` | 49 | 0 | 0 | 2 |
 | `config_alias.go` | 47 | 0 | 0 | 38 |
-| `stages.go` | 45 | 2 | 0 | 1 |
+| `stages.go` | 47 | 1 | 0 | 1 |
 | `config_store.go` | 43 | 1 | 0 | 2 |
 | `ssrf_guard.go` | 42 | 0 | 0 | 3 |
 | `self_protect_unix.go` | 39 | 0 | 0 | 2 |

@@ -123,10 +123,16 @@ func obsTraceFinish(t *obsTrace, code int, totalMs int64) {
 	t.mu.Unlock()
 	obsTraceMu.Lock()
 	delete(obsActive, t.ID)
-	obsRing = append([]*obsTrace{t}, obsRing...)
-	if len(obsRing) > obsTraceRingCap {
-		obsRing = obsRing[:obsTraceRingCap]
+	if cap(obsRing) < obsTraceRingCap {
+		obsRing = make([]*obsTrace, 0, obsTraceRingCap)
 	}
+	if len(obsRing) < obsTraceRingCap {
+		obsRing = append(obsRing, nil)
+	}
+	// 原实现 append([]*obsTrace{t}, obsRing...) 每请求分配一整块新切片；
+	// 预分配后原地后移一格，保留"最近优先"顺序，零分配。
+	copy(obsRing[1:], obsRing[:len(obsRing)-1])
+	obsRing[0] = t
 	obsTraceMu.Unlock()
 }
 

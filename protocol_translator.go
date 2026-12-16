@@ -72,6 +72,15 @@ func handleV1AnthropicMessages(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "model required"}})
 		return
 	}
+	// v5.5.93：SSE 尚未实现。此前把 stream:true 原样发给上游再按 JSON 解析，
+	// 会把 SSE 流解析失败后返回 null；先显式拒绝，避免静默错误响应。
+	if req.Stream {
+		writeOpenAIError(w, http.StatusNotImplemented, "streaming is not supported yet（网关暂未实现 Anthropic SSE 透传）", "")
+		return
+	}
+	if !prepareAnthropicSecurity(w, r, &req) {
+		return
+	}
 
 	// 别名展开
 	model, forcedPID, _ := expandModelAlias(req.Model)
@@ -95,10 +104,48 @@ func handleV1AnthropicMessages(w http.ResponseWriter, r *http.Request) {
 
 	result, err := callAnthropicPassthrough(spec, req, r)
 	if err != nil {
-		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error()}})
+		writeOpenAIError(w, http.StatusServiceUnavailable, err.Error(), "")
 		return
 	}
+	if content, ok := result["content"].(string); ok && content != "" {
+		if !guardChatOutbound(w, r, content) {
+			return
+		}
+	}
 	kernel.WriteJSON(w, result)
+}
+
+// prepareAnthropicSecurity 把 Anthropic 消息转换为内部消息后复用统一入站安全链，
+// 再把脱敏后的 content 写回请求。context/agent 注入在透传入口不启用，因此
+// 消息数量保持不变；长度异常时保持原请求（安全判定已通过）。
+func prepareAnthropicSecurity(w http.ResponseWriter, r *http.Request, req *AnthropicMessageRequest) bool {
+	msgs := make([]Message, 0, len(req.Messages)+1)
+	hasSystem := req.System != ""
+	if hasSystem {
+		msgs = append(msgs, Message{Role: "system", Content: req.System})
+	}
+	for _, m := range req.Messages {
+		msgs = append(msgs, Message{Role: m.Role, Content: m.Content})
+	}
+	if len(msgs) == 0 {
+		return true
+	}
+	cr := ChatRequest{Model: req.Model, Messages: msgs}
+	if _, ok := prepareChatSecurity(w, r, &cr); !ok {
+		return false
+	}
+	if len(cr.Messages) != len(msgs) {
+		return true
+	}
+	idx := 0
+	if hasSystem {
+		req.System = cr.Messages[0].Content
+		idx = 1
+	}
+	for i := range req.Messages {
+		req.Messages[i].Content = cr.Messages[idx+i].Content
+	}
+	return true
 }
 
 // callAnthropicPassthrough 向 Anthropic 兼容端点透传 Messages 请求
@@ -127,11 +174,15 @@ func callAnthropicPassthrough(spec ProviderSpec, req AnthropicMessageRequest, r 
 		return nil, err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	obsRecordBackend(traceFromReq(r), backendNameFromURL(endpoint), resp.StatusCode == 200, time.Since(obsStart).Milliseconds(), resp.StatusCode)
+	data, readErr := readLLMResponse(resp.Body)
+	statusOK := resp.StatusCode == 200 && readErr == nil
+	obsRecordBackend(traceFromReq(r), backendNameFromURL(endpoint), statusOK, time.Since(obsStart).Milliseconds(), resp.StatusCode)
+	if readErr != nil {
+		return nil, readErr
+	}
 
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("upstream %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
+		return nil, fmt.Errorf("upstream %d: %s", resp.StatusCode, upstreamErrorDetail(data))
 	}
 
 	var anthResp AnthropicMessageResponse
@@ -191,17 +242,26 @@ func handleV1BetaGeminiGenerate(w http.ResponseWriter, r *http.Request) {
 	}
 	// 从路径提取模型名：/v1beta/models/{model}:generateContent
 	path := r.URL.Path
+	// v5.5.93：流式端点显式拒绝，不能静默改成非流式 generateContent。
+	if strings.HasSuffix(path, ":streamGenerateContent") {
+		writeOpenAIError(w, http.StatusNotImplemented, "streaming is not supported yet（网关暂未实现 Gemini SSE 透传）", "")
+		return
+	}
 	model := extractGeminiModelFromPath(path)
 	if model == "" {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "model not found in path"}})
 		return
 	}
 
-	bodyBytes, _ := io.ReadAll(r.Body)
-	var req GeminiGenerateRequest
-	if err := json.Unmarshal(bodyBytes, &req); err != nil {
-		// 无法解析也继续透传原 body
-		req = GeminiGenerateRequest{}
+	bodyBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "Invalid request"}})
+		return
+	}
+	var okGuard bool
+	bodyBytes, okGuard = prepareGeminiSecurity(w, r, bodyBytes)
+	if !okGuard {
+		return
 	}
 
 	// 别名展开
@@ -224,10 +284,91 @@ func handleV1BetaGeminiGenerate(w http.ResponseWriter, r *http.Request) {
 
 	result, err := callGeminiPassthrough(spec, model, bodyBytes, r)
 	if err != nil {
-		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]interface{}{"error": map[string]string{"message": err.Error()}})
+		writeOpenAIError(w, http.StatusServiceUnavailable, err.Error(), "")
 		return
 	}
+	if replyText := geminiResponseText(result); replyText != "" {
+		if !guardChatOutbound(w, r, replyText) {
+			return
+		}
+	}
 	kernel.WriteJSON(w, result)
+}
+
+// prepareGeminiSecurity 对 Gemini 请求做统一入站安全链：先在不改变请求结构
+// 的前提下对每个 text 部件做 PII 脱敏，再把拼出的消息交给 tripwire/语义护栏。
+// 仅当原文确有脱敏变化时才重新序列化，避免丢失 generationConfig 等透传字段。
+func prepareGeminiSecurity(w http.ResponseWriter, r *http.Request, body []byte) ([]byte, bool) {
+	var root map[string]interface{}
+	if err := json.Unmarshal(body, &root); err != nil {
+		return body, true // 不可解析 body 保持原样透传（外层 WAF/限额仍生效）
+	}
+	contents, _ := root["contents"].([]interface{})
+	if len(contents) == 0 {
+		return body, true
+	}
+	msgs := make([]Message, 0, len(contents))
+	changed := false
+	for _, ci := range contents {
+		cm, _ := ci.(map[string]interface{})
+		role, _ := cm["role"].(string)
+		switch role {
+		case "", "user":
+			role = "user"
+		case "model", "assistant":
+			role = "assistant"
+		}
+		parts, _ := cm["parts"].([]interface{})
+		texts := make([]string, 0, len(parts))
+		for _, pi := range parts {
+			pm, _ := pi.(map[string]interface{})
+			txt, ok := pm["text"].(string)
+			if !ok {
+				continue
+			}
+			texts = append(texts, txt)
+			if masked := maskPII(txt); masked != txt {
+				pm["text"] = masked
+				changed = true
+			}
+		}
+		msgs = append(msgs, Message{Role: role, Content: strings.Join(texts, "\n")})
+	}
+	cr := ChatRequest{Messages: msgs}
+	if _, ok := prepareChatSecurity(w, r, &cr); !ok {
+		return body, false
+	}
+	if !changed {
+		return body, true
+	}
+	if b, err := json.Marshal(root); err == nil {
+		return b, true
+	}
+	return body, true
+}
+
+// geminiResponseText 提取 Gemini 响应里的候选文本，供出站 tripwire 扫描。
+func geminiResponseText(m map[string]interface{}) string {
+	var b strings.Builder
+	if raw, ok := m["raw"].(string); ok {
+		b.WriteString(raw)
+	}
+	cands, _ := m["candidates"].([]interface{})
+	for _, ci := range cands {
+		cm, _ := ci.(map[string]interface{})
+		content, _ := cm["content"].(map[string]interface{})
+		parts, _ := content["parts"].([]interface{})
+		for _, pi := range parts {
+			pm, _ := pi.(map[string]interface{})
+			if txt, ok := pm["text"].(string); ok {
+				if b.Len() > 0 {
+					b.WriteByte('\n')
+				}
+				b.WriteString(txt)
+			}
+		}
+	}
+	return b.String()
 }
 
 // callGeminiPassthrough 向 Gemini 端点透传 generateContent
@@ -258,11 +399,15 @@ func callGeminiPassthrough(spec ProviderSpec, model string, body []byte, r *http
 		return nil, err
 	}
 	defer resp.Body.Close()
-	data, _ := io.ReadAll(resp.Body)
-	obsRecordBackend(traceFromReq(r), backendNameFromURL(endpoint), resp.StatusCode == 200, time.Since(obsStart).Milliseconds(), resp.StatusCode)
+	data, readErr := readLLMResponse(resp.Body)
+	statusOK := resp.StatusCode == 200 && readErr == nil
+	obsRecordBackend(traceFromReq(r), backendNameFromURL(endpoint), statusOK, time.Since(obsStart).Milliseconds(), resp.StatusCode)
+	if readErr != nil {
+		return nil, readErr
+	}
 
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("upstream %d: %s", resp.StatusCode, strings.TrimSpace(string(data)))
+		return nil, fmt.Errorf("upstream %d: %s", resp.StatusCode, upstreamErrorDetail(data))
 	}
 
 	var raw map[string]interface{}

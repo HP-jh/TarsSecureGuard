@@ -277,13 +277,20 @@ func setSecurityHeaders(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	// v4.3.0 纵深防御默认：零值/未显式配置时启用 CSP（admin 若显式禁用，
 	// 会因 CustomPolicy/ReportURI 非空而保持关闭；applyCSPHeaders 层仍字面尊重 Enabled）
-	cfgMu.Lock()
-	if !cfg.Security.CSP.Enabled && cfg.Security.CSP.CustomPolicy == "" && cfg.Security.CSP.ReportURI == "" {
-		cfg.Security.CSP.Enabled = true
-		// 只有真的改动才发布快照：这是请求路径，不能每请求复制一份配置
-		publishCfgLocked()
+	// setSecurityHeaders 每请求都会执行。默认 CSP 兜底正常在 loadConfig 已补齐，
+	// 这里先用 RLock 快路径确认，只有确实需要修复时才升级写锁，避免每请求独占 cfgMu。
+	cfgMu.RLock()
+	needDefaultCSP := !cfg.Security.CSP.Enabled && cfg.Security.CSP.CustomPolicy == "" && cfg.Security.CSP.ReportURI == ""
+	cfgMu.RUnlock()
+	if needDefaultCSP {
+		cfgMu.Lock()
+		if !cfg.Security.CSP.Enabled && cfg.Security.CSP.CustomPolicy == "" && cfg.Security.CSP.ReportURI == "" {
+			cfg.Security.CSP.Enabled = true
+			// 只有真的改动才发布快照：这是请求路径，不能每请求复制一份配置
+			publishCfgLocked()
+		}
+		cfgMu.Unlock()
 	}
-	cfgMu.Unlock()
 	// v4.34.0 CSP 策略自动生成：由 applyCSPHeaders 根据前端资源推导并设置
 	applyCSPHeaders(w, r)
 	// v4.6.4 权限策略：管理界面声明不需要摄像头/麦克风/定位/USB 等敏感能力
