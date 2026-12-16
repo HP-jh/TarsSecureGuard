@@ -201,8 +201,8 @@ func ownMeshCard() (*mesh.Card, error) {
 	}
 	nodeID, agentID, level, endpoint := meshIdentity()
 	now := time.Now()
-	// Caps 用固定能力标签，peers 不是能力，不混进卡片。
-	caps := []string{"guarded-chat", "tool-exec", "audit"}
+	// Caps 基础能力 + 运行中的 MCP 适配器/插件组网角色；peers 不是能力，不混进卡片。
+	caps := ecosystemCapabilities()
 	c := &mesh.Card{
 		NodeID: nodeID, AgentID: agentID, Level: level, Endpoint: endpoint,
 		Caps: caps, IssuedAt: now, ExpiresAt: now.Add(24 * time.Hour),

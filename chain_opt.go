@@ -150,7 +150,7 @@ func recordOptSuccess() {
 }
 
 // shouldThrottle 判断当前是否应降载（学生/稳定优先模式下更敏感）。
-// v5.5.95：窗口过期自动解除降载。此前只增不减，达到阈值后 handleChat
+// v5.5.96：窗口过期自动解除降载。此前只增不减，达到阈值后 handleChat
 // 不再进入 route 调用，recordOptFail 永远没机会把计数清零——会锁死到重启。
 func shouldThrottle() bool {
 	optFailMu.Lock()

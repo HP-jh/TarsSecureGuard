@@ -129,7 +129,7 @@ func obsTraceFinish(t *obsTrace, code int, totalMs int64) {
 		obsRing = make([]*obsTrace, obsTraceRingCap)
 		obsRingHead, obsRingCount = 0, 0
 	}
-	// v5.5.95：固定槽位环形索引，O(1) 写入；读取时按 head 逆序还原“最近优先”。
+	// v5.5.96：固定槽位环形索引，O(1) 写入；读取时按 head 逆序还原“最近优先”。
 	obsRing[obsRingHead] = t
 	obsRingHead = (obsRingHead + 1) % obsTraceRingCap
 	if obsRingCount < obsTraceRingCap {

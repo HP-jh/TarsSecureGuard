@@ -6,7 +6,7 @@
 > **写 `done` 的前提**：`bash scripts/check.sh` 全绿，并且改动已经在 main 上。
 > 只改了代码没跑门禁的，一律写 `doing`。
 
-最后更新：2026-12-16（v5.5.95 模块插件化与知识库 Markdown；新增插件调研候选池 60 项功能 + 36 项优化方向，见 `docs/plugin-research-2026-12-16.md`）
+最后更新：2026-12-16（v5.5.96 Tars 生态互通契约、MCP Registry 扩展与 Sidecar 转发稳定性）
 
 ---
 
@@ -312,3 +312,16 @@
 
 - 新增 `docs/plugin-research-2026-12-16.md`：基于 v5.5.95 插件机制整理 60 项插件功能候选（安全合规、对话治理、Provider/模型库、知识库/RAG、工具连接器、运维与界面）和 36 项平台优化方向（插件运行时、性能并发、稳定性可观测、知识库/模型库、工程测试发布），含接入钩子规划、现状依据与建议落地顺序。
 - 本项仅为调研文档，未改动运行时代码；后续按 P0 清单逐项落实并单独补测试、事实表和门禁记录。
+
+---
+
+## Tars 生态互通与 Sidecar 稳定性（v5.5.96，2026-12-16）
+
+| # | 改动 | 证据 | 验收方式 | 状态 |
+|---|------|------|----------|------|
+| 93 | 插件 gateway 契约与校验 | `plugin_contract.go`：`sidecarGatewaySpec`、`validateSidecarGatewaySpec`、`pluginContractDoc`；`sidecar_hub.go` 加载 manifest 时拒绝非法 gateway | `go test ./...`（`TestEcosystem*`、`TestPluginGateway*`） | done |
+| 94 | 生态契约与能力汇总路由 | `routes.go` 注册 `GET /api/admin/modules/contract`、`GET /api/v1/mcp/ecosystem`；`mesh_http.go` 的 `caps` 由 `ecosystemCapabilities()` 动态生成 | `TestPluginContract`、`TestEcosystemSummary` | done |
+| 95 | MCP Registry 扩至 17 集成并生成清单 | `pkg/mcp/registry.go`、`pkg/mcp/registry_doc.go`、`docs/mcp-registry.json`；`manager.go` 按 `StdioArgs` 启动 | `TestEcosystemRegistryMatchesDocsAndRealTools` | done |
+| 96 | Sidecar 代理与传输加固 | `sidecar_transport.go` 每请求独立超时/1 MiB 上限/连接池；`sidecar_http.go` 缓存 ReverseProxy 并剥离敏感头；`sidecar_lifecycle.go` 锁内初始化；`module_plugins.go` 透传 gateway 字段 | `TestSidecarCall*`、`TestSidecarProxy*` | done |
+| 97 | 外部 MCP 最小环境 | `mcp.go` 的 `callExternalMCPOpt` 使用 `platform.MinimalEnv("TARS_MCP_MODE=stdio")` | `go build ./...`、`go vet ./...` | done |
+| 98 | 版本与文档收口 | `set-version.sh 5.5.96`；`CHANGELOG.md`、`docs/API_ROUTES.md`（194 条）、`docs/API_COVERAGE.md`、`docs/spec/_facts.md` 刷新 | `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` | done |

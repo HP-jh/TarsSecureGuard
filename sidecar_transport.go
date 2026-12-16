@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -51,7 +52,7 @@ func sidecarPrepareAddr(m *sidecarModule) error {
 }
 
 func sidecarHTTPClient(m *sidecarModule) *http.Client {
-	tr := &http.Transport{MaxIdleConns: 4, IdleConnTimeout: 60 * time.Second}
+	tr := &http.Transport{MaxIdleConns: 8, MaxIdleConnsPerHost: 4, IdleConnTimeout: 60 * time.Second}
 	if strings.HasPrefix(m.Addr, "unix:") {
 		sock := strings.TrimPrefix(m.Addr, "unix:")
 		tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -64,21 +65,23 @@ func sidecarHTTPClient(m *sidecarModule) *http.Client {
 
 // sidecarCall 生命周期调用（token 头由 transport 上层注入）
 func sidecarCall(m *sidecarModule, method, path string, body []byte, timeout time.Duration) (int, []byte, error) {
-	c := m.httpc
 	hubMu.Lock()
-	c2 := m.httpc
+	c := m.httpc
 	hubMu.Unlock()
-	if c2 != nil {
-		c = c2
-	}
 	if c == nil {
-		return 0, nil, fmt.Errorf("客户端未初始化")
+		return 0, nil, errors.New("客户端未初始化")
 	}
+	if timeout <= 0 {
+		timeout = 3 * time.Second
+	}
+	// 每请求独立 context 超时：绝不修改共享 http.Client.Timeout，避免并发调用互相串超时/竞态。
+	ctx, cancel := context.WithTimeout(hubCtxActive(), timeout)
+	defer cancel()
 	var rd io.Reader
 	if body != nil {
 		rd = bytes.NewReader(body)
 	}
-	req, err := http.NewRequest(method, "http://sidecar"+path, rd)
+	req, err := http.NewRequestWithContext(ctx, method, "http://sidecar"+path, rd)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -86,13 +89,18 @@ func sidecarCall(m *sidecarModule, method, path string, body []byte, timeout tim
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	c.Timeout = timeout
 	resp, err := c.Do(req)
 	if err != nil {
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if err != nil {
+		return resp.StatusCode, nil, fmt.Errorf("读取 sidecar 响应失败: %w", err)
+	}
+	if len(b) > 1<<20 {
+		return resp.StatusCode, nil, errors.New("sidecar 响应超过 1MB 上限")
+	}
 	return resp.StatusCode, b, nil
 }
 

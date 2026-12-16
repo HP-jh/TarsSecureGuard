@@ -36,6 +36,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httputil"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,6 +69,7 @@ type sidecarManifest struct {
 	User           string                `json:"user"`     // 可选（Unix 降权目标用户）
 	Settings       []moduleSettingSchema `json:"settings,omitempty"`
 	SettingsSchema []moduleSettingSchema `json:"settingsSchema,omitempty"`
+	Gateway        *sidecarGatewaySpec   `json:"gateway,omitempty"`
 }
 
 // sidecarModule 运行态（字段经 hubMu 保护；ExitCh/cmd 由所属 supervisor goroutine 独占）
@@ -102,6 +104,8 @@ type sidecarModule struct {
 	exitCh  chan error
 	killFn  func()
 	httpc   *http.Client
+	proxy   *httputil.ReverseProxy
+	Gateway *sidecarGatewaySpec
 	stopped bool
 }
 
@@ -225,6 +229,10 @@ func sidecarScan() {
 			hubMu.Unlock()
 			continue
 		}
+		if err := validateSidecarGatewaySpec(man.Gateway); err != nil {
+			sidecarReject(id, changeKey, "gateway 声明非法: "+err.Error(), dir, e.Name())
+			continue
+		}
 		// artifact 路径校验：必须在 modules.d/<id>/ 内
 		if man.Artifact == "" {
 			sidecarReject(id, changeKey, "缺少 artifact 字段", dir, e.Name())
@@ -274,7 +282,7 @@ func sidecarScan() {
 			ID: id, Name: man.Name, Version: man.Version, User: man.User,
 			ArtifactPath: artPath, Command: append([]string(nil), man.Command...),
 			SHA256: artSHA, Token: sidecarNewToken(), Config: pin.Config,
-			ChangeKey: changeKey, State: "starting",
+			ChangeKey: changeKey, State: "starting", Gateway: man.Gateway,
 		}
 		if m.Name == "" {
 			m.Name = id

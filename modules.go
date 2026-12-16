@@ -64,7 +64,7 @@ var moduleRegistry = []Module{
 	{ID: "contextGov", Name: "Context Governance", Description: "共享记忆（命名空间 KV + 解析链）/ 共享信息（结构化知识条目）/ 上下文组装（预算化注入）", Category: "core", Default: true, Deps: []string{"builtinTools"}},
 	// v3.3.0：模型能力库与能力感知路由（能力矩阵 / 自动推断 / 智能改道）
 	{ID: "capabilityHub", Name: "Capability Hub", Description: "模型能力库：能力标签自动推断 + 能力矩阵 + 能力感知路由改道（v3.3.0）", Category: "models", Default: true, Deps: []string{"chatApi"}},
-	// v5.5.95：统一模型库（内置主流模型 + provider 注册表 + Hugging Face 索引自动同步 + 模型优化策略）
+	// v5.5.96：统一模型库（内置主流模型 + provider 注册表 + Hugging Face 索引自动同步 + 模型优化策略）
 	{ID: "modelLibrary", Name: "Model Library", Description: "统一模型库：主流模型种子 + provider 目录 + Hugging Face 索引自动更新/更新检查 + 模型驱动网关策略", Category: "models", Default: true, HasWorker: true},
 	// v3.4.0：轻量 Token 测量器（成本实时反馈 / tools 瘦身降耗）
 	{ID: "tokenMeter", Name: "Token Meter", Description: "轻量 Token 测量器：每次调用的 tokens 与成本实时反馈、tools schema 瘦身降耗（v3.4.0）", Category: "ops", Default: true, Deps: []string{"chatApi"}},

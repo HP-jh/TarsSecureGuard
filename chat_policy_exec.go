@@ -1,6 +1,6 @@
 package main
 
-// chat_policy_exec.go —— v5.5.95 模型策略驱动的聊天执行层。
+// chat_policy_exec.go —— v5.5.96 模型策略驱动的聊天执行层。
 //
 // 在原有 routeChatEx 决策之上加三件事：
 //   1. 生成候选执行列表（同模型多 provider → legacy cloud → 可选兜底模型）；

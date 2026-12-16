@@ -138,7 +138,7 @@ type Config struct {
 	Tripwire *TripwireCfg `json:"tripwire"`
 	MTLS     MTLSConfig   `json:"mtls"`
 	V4101Config
-	// v5.5.95 模型库自动同步与网关模型策略（用户可在面板选择速度/均衡/稳定）
+	// v5.5.96 模型库自动同步与网关模型策略（用户可在面板选择速度/均衡/稳定）
 	ModelLibrary  ModelLibraryCfg  `json:"modelLibrary"`
 	GatewayPolicy GatewayPolicyCfg `json:"gatewayPolicy"`
 	// v4.15.1 unified install path + persistent data

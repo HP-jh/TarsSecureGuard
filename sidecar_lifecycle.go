@@ -119,7 +119,11 @@ func sidecarBringUp(m *sidecarModule) error {
 	m.killFn = kill
 	m.stopped = false
 	go func() { m.exitCh <- cmd.Wait() }()
-	m.httpc = sidecarHTTPClient(m)
+	hc := sidecarHTTPClient(m)
+	hubMu.Lock()
+	m.httpc = hc
+	m.proxy = sidecarNewProxy(m)
+	hubMu.Unlock()
 	m.setState("starting", "")
 	// 3) 等待 /health 就绪
 	deadline := time.Now().Add(sidecarBringUpWait)

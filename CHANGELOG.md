@@ -8,6 +8,22 @@
 
 ## [Unreleased]
 
+## [v5.5.96] - 2026-12-16
+
+Tars 生态互通与 Sidecar 契约轮：为 Tars 系列 MCP 仓库预留标准化接入面，并收口外部 MCP 与 sidecar 转发稳定性。
+
+### Added
+- **插件契约**：新增 `plugin_contract.go`，定义 `tars.plugin/v1` manifest `gateway` 描述（`apiVersion`/`kind`/`capabilities`/`meshRoles`/`tools`/`minTsgVersion`），扫描 manifest 时校验并拒绝非法声明；`GET /api/admin/modules/contract` 返回契约说明，`GET /api/v1/mcp/ecosystem` 汇总生态契约、集成列表、运行态能力与 mesh 能力。
+- **MCP Registry 扩展**：`pkg/mcp/registry.go` 扩至 17 个 Tars 系列集成，工具名与真实仓库对齐；新增 `docs/mcp-registry.json` 作为机器可读清单。
+- **Mesh 能力动态化**：本机 mesh 卡片 `caps` 由运行中 MCP 适配器与 sidecar 插件声明的 `capabilities`/`meshRoles` 动态汇总。
+
+### Changed
+- **MCP 适配器启动**：`pkg/mcp/manager.go` 按集成声明的 `StdioArgs` 启动子进程，不再硬编码 `--stdio`；`mcp.go` 的外部 MCP 调用改用最小环境并注入 `TARS_MCP_MODE=stdio`。
+- **Sidecar 转发**：`sidecar_transport.go` 改为每请求独立 `context.WithTimeout` 与 `NewRequestWithContext`，显式处理读取错误并设置 1 MiB 响应上限，连接池参数收紧；`sidecar_http.go` 复用每模块 ReverseProxy 并剥离客户端敏感请求头后注入模块自身 token；`sidecar_lifecycle.go` 在锁内初始化 HTTP 客户端与代理；`module_plugins.go` 外部插件列表透传 `gateway`/`capabilities`/`meshRoles`。
+
+### Tests
+- 新增 `ecosystem_v596_test.go`，覆盖 Registry 与 `docs/mcp-registry.json` 一致性、插件 gateway 校验与兼容、契约/生态路由、sidecar 并发独立超时与响应上限、代理复用与敏感头剥离。
+
 ## [v5.5.95] - 2026-12-16
 
 模块与插件化 / 知识库 Markdown 轮：把「设置 → 模块与插件」做成可开关、可扩展的插件管理面，同时让知识库原生支持 Markdown 并可导出到 Obsidian / Notion。

@@ -89,7 +89,7 @@ type kbIngestRequest struct {
 	Level    *int     `json:"level"`
 	Tags     []string `json:"tags"`
 	Source   string   `json:"source"` // v2 兼容字段：作为 tag 记下来，不再单独存
-	Format   string   `json:"format"` // v5.5.95：markdown | text（留空自动识别）
+	Format   string   `json:"format"` // v5.5.96：markdown | text（留空自动识别）
 }
 
 // looksLikeMarkdown 轻量判断正文是否含 Markdown 结构（标题/强调/代码/链接/清单）。

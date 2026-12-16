@@ -311,7 +311,7 @@ func handleAgentLoop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// v5.5.95：目标文本进入智能体循环前走统一入站安全链（tripwire/PII/语义护栏）。
+	// v5.5.96：目标文本进入智能体循环前走统一入站安全链（tripwire/PII/语义护栏）。
 	{
 		cr := ChatRequest{Model: req.Model, Messages: []Message{{Role: "user", Content: req.Goal}}}
 		if _, ok := prepareChatSecurity(w, r, &cr); !ok {

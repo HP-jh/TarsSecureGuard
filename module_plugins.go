@@ -1,6 +1,6 @@
 package main
 
-// 模块与插件扩展（v5.5.95）。
+// 模块与插件扩展（v5.5.96）。
 //
 // 在既有 two 层模块体系上补齐用户可感知的“设置 → 模块 / 插件”能力：
 //   - 不可变模块：安全底座与核心入口在注册表层直接锁定，配置/API/热重载都不能关；
@@ -299,6 +299,7 @@ func externalModuleList() []map[string]interface{} {
 		if cat == "" {
 			cat = "tools"
 		}
+		gw := gatewaySpecOrLegacy(man.Gateway)
 		out = append(out, map[string]interface{}{
 			"id": pluginModuleConfigKey(man.ID), "pluginId": man.ID, "name": name,
 			"description": desc, "version": man.Version,
@@ -308,6 +309,9 @@ func externalModuleList() []map[string]interface{} {
 			"lastError": lastErr, "rejectedReason": rejReason,
 			"settingsSchema": schema, "settings": values,
 			"configurable": len(schema) > 0,
+			"gateway":      gw,
+			"capabilities": gw.Capabilities,
+			"meshRoles":    gw.MeshRoles,
 		})
 	}
 	return out

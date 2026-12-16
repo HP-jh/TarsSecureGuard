@@ -39,8 +39,8 @@ func (mp *Marketplace) ScanOnBoot() error {
 	return mp.mgr.ScanOnBoot()
 }
 
-// integrationStatus reflects the runtime state of one integration.
-type integrationStatus struct {
+// IntegrationStatus reflects the runtime state of one integration.
+type IntegrationStatus struct {
 	Integration
 	Version   string `json:"version"`
 	Installed bool   `json:"installed"`
@@ -52,15 +52,19 @@ type integrationStatus struct {
 
 // HandleList returns the full marketplace list with statuses.
 func (mp *Marketplace) HandleList(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(mp.Snapshot())
+}
+
+// Snapshot returns a consistent status list for the ecosystem contract endpoint and mesh capability advert.
+func (mp *Marketplace) Snapshot() []IntegrationStatus {
 	mp.mu.RLock()
 	defer mp.mu.RUnlock()
-	var out []integrationStatus
+	out := make([]IntegrationStatus, 0, len(Registry))
 	for _, in := range Registry {
-		st := mp.statusOf(&in)
-		out = append(out, st)
+		out = append(out, mp.statusOf(&in))
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	return out
 }
 
 // HandleStatus returns status for a single integration.
@@ -231,9 +235,9 @@ func (mp *Marketplace) HandleDispatch(w http.ResponseWriter, r *http.Request) {
 
 // ---- helpers ----
 
-func (mp *Marketplace) statusOf(in *Integration) integrationStatus {
+func (mp *Marketplace) statusOf(in *Integration) IntegrationStatus {
 	cfg := mp.readConfig(in.Name)
-	st := integrationStatus{Integration: *in, Version: cfg.Version, Installed: cfg.Version != "", Enabled: cfg.Enabled}
+	st := IntegrationStatus{Integration: *in, Version: cfg.Version, Installed: cfg.Version != "", Enabled: cfg.Enabled}
 	if proc := mp.mgr.Get(in.Name); proc != nil {
 		st.Running = proc.Running()
 		st.PID = proc.PID()

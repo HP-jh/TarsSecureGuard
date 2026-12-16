@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
 > 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
 
-共 192 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+共 194 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
 本索引不做方法推断——宁可少写，也不写错。
 
 ## registerFrontendRoutes
@@ -106,6 +106,7 @@
 | `/api/admin/config/revert` | `handleConfigRevert` |
 | `/api/admin/modules` | `handleModules` |
 | `/api/admin/modules/settings` | `handleModuleSettings` |
+| `/api/admin/modules/contract` | `handlePluginContract` |
 | `/api/admin/hardware/assessment` | `moduleRoute("hardwareAdvisor", handleHardwareAssessment)` |
 | `/api/admin/sidecar/status` | `moduleRoute("sidecarHub", handleSidecarStatus)` |
 | `/api/admin/sidecar/reload` | `moduleRoute("sidecarHub", handleSidecarReload)` |
@@ -175,6 +176,7 @@
 
 | 路径 | 处理器 |
 |---|---|
+| `/api/v1/mcp/ecosystem` | `handleMCPEcosystem` |
 | `/api/v1/mcp/marketplace` | `mcpMarketplace.HandleList` |
 | `/api/v1/mcp/marketplace/check-all` | `mcpMarketplace.HandleCheckAll` |
 | `/api/v1/mcp/marketplace/` | `mcpMarketplace.HandleDispatch` |

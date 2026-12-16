@@ -27,35 +27,53 @@ func handleSidecarProxy(w http.ResponseWriter, r *http.Request) {
 	hubMu.Lock()
 	m, ok := hubMods[id]
 	state, lastErr := "", ""
+	var proxy *httputil.ReverseProxy
 	if ok {
 		state, lastErr = m.State, m.LastErr
+		proxy = m.proxy
+		if proxy == nil && m.State == "running" && m.httpc != nil {
+			proxy = sidecarNewProxy(m)
+			m.proxy = proxy
+		}
 	}
 	hubMu.Unlock()
 	if !ok {
 		kernel.WriteJSONStatus(w, http.StatusNotFound, map[string]string{"error": "sidecar 模块不存在: " + id})
 		return
 	}
-	if state != "running" {
+	if state != "running" || proxy == nil {
 		kernel.WriteJSONStatus(w, http.StatusServiceUnavailable, map[string]string{
 			"error": "sidecar 模块 " + id + " 当前不可用（state=" + state + "）",
 			"hint":  lastErr,
 		})
 		return
 	}
-	sub := strings.TrimPrefix(r.URL.Path, "/api/ext/"+id)
-	if sub == "" {
-		sub = "/"
-	}
-	proxy := &httputil.ReverseProxy{
+	proxy.ServeHTTP(w, r)
+}
+
+// sidecarNewProxy 为一个 sidecar 模块构造可复用的反向代理（连接池/transport 与模块生命周期绑定）。
+// Director 每次根据请求路径计算子路径，因此同一实例可服务所有并发请求。
+func sidecarNewProxy(m *sidecarModule) *httputil.ReverseProxy {
+	prefix := "/api/ext/" + m.ID
+	id := m.ID
+	return &httputil.ReverseProxy{
 		Director: func(req *http.Request) {
+			sub := strings.TrimPrefix(req.URL.Path, prefix)
+			if sub == "" {
+				sub = "/"
+			} else if !strings.HasPrefix(sub, "/") {
+				sub = "/" + sub
+			}
 			req.URL.Scheme = "http"
 			req.URL.Host = "sidecar"
 			req.URL.Path = sub
+			req.URL.RawPath = ""
 			req.Host = "sidecar"
+			// 客户端鉴权/会话头全部剥除：模块只拿自己的 X-TSG-Token，不接触网关凭据
+			for _, h := range []string{"Authorization", "Proxy-Authorization", "Cookie", "X-API-Key", "X-TSG-Token", "X-Admin-Token"} {
+				req.Header.Del(h)
+			}
 			req.Header.Set("X-TSG-Token", m.Token)
-			// 客户端鉴权头剥除：模块不接触网关 API Key
-			req.Header.Del("Authorization")
-			req.Header.Del("X-API-Key")
 		},
 		Transport:     m.httpc.Transport,
 		FlushInterval: -1, // 流式响应直通
@@ -64,7 +82,6 @@ func handleSidecarProxy(w http.ResponseWriter, r *http.Request) {
 			kernel.WriteJSONStatus(rw, http.StatusBadGateway, map[string]string{"error": "sidecar 上游不可达"})
 		},
 	}
-	proxy.ServeHTTP(w, r)
 }
 
 // ===================== 状态面板与重新纳管 ====================
@@ -96,6 +113,7 @@ func sidecarStatusSnapshot() map[string]interface{} {
 			"lastHealthy":  stampOrEmpty(m.LastHealthy),
 			"startedAt":    stampOrEmpty(m.StartedAt),
 			"degradedUser": m.User,
+			"gateway":      m.Gateway,
 		})
 	}
 	rej := make([]map[string]interface{}, 0, len(hubRejected))

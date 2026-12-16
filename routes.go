@@ -90,7 +90,7 @@ func registerLocalModelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/model/download/status", moduleRoute("modelDownload", handleModelDownloadStatus))
 	mux.HandleFunc("/api/admin/models/open", moduleRoute("localModels", handleOpenModels))
 	mux.HandleFunc("/api/admin/fallback/status", handleFallback)
-	// v5.5.95：统一模型库与模型驱动网关策略
+	// v5.5.96：统一模型库与模型驱动网关策略
 	mux.HandleFunc("/api/admin/model-library", moduleRoute("modelLibrary", handleModelLibrary))
 	mux.HandleFunc("/api/admin/model-library/status", moduleRoute("modelLibrary", handleModelLibraryStatus))
 	mux.HandleFunc("/api/admin/model-library/refresh", moduleRoute("modelLibrary", handleModelLibraryRefresh))
@@ -136,7 +136,8 @@ func registerAdminOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/config", handleConfig)
 	mux.HandleFunc("/api/admin/config/revert", handleConfigRevert)                                             // v4.6.2：配置回滚
 	mux.HandleFunc("/api/admin/modules", handleModules)                                                        // v2.0.0 模块管理
-	mux.HandleFunc("/api/admin/modules/settings", handleModuleSettings)                                        // v5.5.95 插件设置（按 manifest schema 自动表单）
+	mux.HandleFunc("/api/admin/modules/settings", handleModuleSettings)                                        // v5.5.96 插件设置（按 manifest schema 自动表单）
+	mux.HandleFunc("/api/admin/modules/contract", handlePluginContract)                                        // v5.5.96 插件标准化契约（生命周期/代理/设置/组网声明）
 	mux.HandleFunc("/api/admin/hardware/assessment", moduleRoute("hardwareAdvisor", handleHardwareAssessment)) // v2.0.0 硬件评估
 	mux.HandleFunc("/api/admin/sidecar/status", moduleRoute("sidecarHub", handleSidecarStatus))                // v3.0.1：sidecar 宿主状态面板
 	mux.HandleFunc("/api/admin/sidecar/reload", moduleRoute("sidecarHub", handleSidecarReload))                // v3.0.1：全量重载（admin）
@@ -181,7 +182,7 @@ func registerKnowledgeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/kb/delete", handleKBUnifiedDelete)
 	mux.HandleFunc("/api/kb/stats", handleKBUnifiedStats)
 	mux.HandleFunc("/api/kb/reindex", handleKBUnifiedReindex)
-	// v5.5.95：知识库原生 Markdown / Obsidian、Notion 导入导出
+	// v5.5.96：知识库原生 Markdown / Obsidian、Notion 导入导出
 	mux.HandleFunc("/api/kb/markdown/import", handleKBMarkdownImport)
 	mux.HandleFunc("/api/kb/markdown/export", handleKBMarkdownExport)
 	mux.HandleFunc("/api/obsidian/sync", obsidian.HandleSync)
@@ -206,6 +207,7 @@ func registerUpdateRoutes(mux *http.ServeMux) {
 
 // registerMarketRoutes：v4.16/4.17 MCP Marketplace（官方 + 社区）
 func registerMarketRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/v1/mcp/ecosystem", handleMCPEcosystem)                                    // GET 生态契约与适配器运行态
 	mux.HandleFunc("/api/v1/mcp/marketplace", mcpMarketplace.HandleList)                           // GET list
 	mux.HandleFunc("/api/v1/mcp/marketplace/check-all", mcpMarketplace.HandleCheckAll)             // POST check-all
 	mux.HandleFunc("/api/v1/mcp/marketplace/", mcpMarketplace.HandleDispatch)                      // /:name and /:name/:action

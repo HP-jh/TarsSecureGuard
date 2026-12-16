@@ -24,8 +24,8 @@ func TestFind(t *testing.T) {
 }
 
 func TestRegistryLength(t *testing.T) {
-	if len(Registry) != 15 {
-		t.Fatalf("expected 15 integrations, got %d", len(Registry))
+	if len(Registry) != 17 {
+		t.Fatalf("expected 17 integrations, got %d", len(Registry))
 	}
 }
 
@@ -39,8 +39,8 @@ func TestAssetName(t *testing.T) {
 
 func TestAllNames(t *testing.T) {
 	names := AllNames()
-	if len(names) != 15 {
-		t.Fatalf("expected 15 names, got %d", len(names))
+	if len(names) != 17 {
+		t.Fatalf("expected 17 names, got %d", len(names))
 	}
 }
 

@@ -1,6 +1,6 @@
 package main
 
-// v5.5.95 新能力测试：模块锁定 / 外部插件设置 schema / 知识库 Markdown 导入导出。
+// v5.5.96 新能力测试：模块锁定 / 外部插件设置 schema / 知识库 Markdown 导入导出。
 
 import (
 	"archive/zip"

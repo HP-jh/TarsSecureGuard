@@ -705,7 +705,7 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "No messages"}})
 			return
 		}
-		// v5.5.95：与 /api/chat 共用同一条入站安全链，修正此前 /v1 绕过
+		// v5.5.96：与 /api/chat 共用同一条入站安全链，修正此前 /v1 绕过
 		// tripwire/语义护栏/入站 PII 脱敏的入口分叉问题。
 		id, ok := prepareChatSecurity(w, r, &req)
 		if !ok {

@@ -1,0 +1,399 @@
+{
+  "apiVersion": "tars.ecosystem/v1",
+  "contractVersion": "2026-12-16",
+  "count": 17,
+  "gateway": {
+    "ecosystemEndpoint": "/api/v1/mcp/ecosystem",
+    "meshCard": "/api/mesh/card",
+    "pluginContract": "/api/admin/modules/contract"
+  },
+  "integrations": [
+    {
+      "name": "Bifrost",
+      "repo": "HP-jh/TarsBifrost",
+      "description": "Maxim AI 适配层 — 多模型统一调用",
+      "binaryName": "tars-bifrost",
+      "kind": "provider",
+      "capabilities": [
+        "models",
+        "chat",
+        "embeddings",
+        "batch"
+      ],
+      "meshRoles": [
+        "llm-provider"
+      ],
+      "tools": [
+        "bifrost_list_models",
+        "bifrost_invoke",
+        "bifrost_embeddings",
+        "bifrost_batch_invoke",
+        "bifrost_health",
+        "bifrost_status"
+      ]
+    },
+    {
+      "name": "Portkey",
+      "repo": "HP-jh/TarsPortkey",
+      "description": "Portkey LLM Gateway — 统一入口与观测",
+      "binaryName": "tars-portkey",
+      "kind": "provider",
+      "capabilities": [
+        "models",
+        "chat",
+        "embeddings",
+        "feedback",
+        "logs",
+        "observability"
+      ],
+      "meshRoles": [
+        "llm-provider",
+        "observability"
+      ],
+      "tools": [
+        "portkey_list_models",
+        "portkey_chat",
+        "portkey_embeddings",
+        "portkey_feedback",
+        "portkey_logs",
+        "portkey_health",
+        "portkey_status"
+      ]
+    },
+    {
+      "name": "OneAPI",
+      "repo": "HP-jh/TarsOneAPI",
+      "description": "OneAPI 多模型网关 — 渠道管理",
+      "binaryName": "tars-oneapi",
+      "kind": "provider",
+      "capabilities": [
+        "models",
+        "chat"
+      ],
+      "meshRoles": [
+        "llm-provider"
+      ],
+      "tools": [
+        "oneapi_models",
+        "oneapi_chat"
+      ]
+    },
+    {
+      "name": "LiteLLM",
+      "repo": "HP-jh/TarsLiteLLM",
+      "description": "LiteLLM 100+ LLM 统一调用",
+      "binaryName": "tars-litellm",
+      "kind": "provider",
+      "capabilities": [
+        "models",
+        "chat"
+      ],
+      "meshRoles": [
+        "llm-provider"
+      ],
+      "tools": [
+        "litellm_models",
+        "litellm_chat"
+      ]
+    },
+    {
+      "name": "Higress",
+      "repo": "HP-jh/TarsHigress",
+      "description": "Higress 云原生 API 网关 — AI 流量治理",
+      "binaryName": "tars-higress",
+      "kind": "gateway",
+      "capabilities": [
+        "routes",
+        "health"
+      ],
+      "meshRoles": [
+        "api-gateway"
+      ],
+      "tools": [
+        "higress_routes",
+        "higress_health"
+      ]
+    },
+    {
+      "name": "Dify",
+      "repo": "HP-jh/TarsDify",
+      "description": "Dify LLM 应用平台 — 工作流与知识检索",
+      "binaryName": "tars-dify",
+      "kind": "workflow",
+      "capabilities": [
+        "chat",
+        "workflow",
+        "knowledge",
+        "files",
+        "conversations"
+      ],
+      "meshRoles": [
+        "workflow-engine",
+        "knowledge-base"
+      ],
+      "tools": [
+        "dify_chat",
+        "dify_workflow",
+        "dify_knowledge_retrieve",
+        "dify_files",
+        "dify_conversations",
+        "dify_health",
+        "dify_status"
+      ]
+    },
+    {
+      "name": "LangChain",
+      "repo": "HP-jh/TarsLangChain",
+      "description": "LangChain / LangServe 编排 — Runnable 发现与调用",
+      "binaryName": "tars-langchain",
+      "kind": "multi-agent",
+      "capabilities": [
+        "runnable-discovery",
+        "chain-invoke",
+        "multi-agent"
+      ],
+      "meshRoles": [
+        "multi-agent",
+        "workflow-engine"
+      ],
+      "tools": [
+        "langchain_list_runnables",
+        "langchain_invoke"
+      ]
+    },
+    {
+      "name": "N8N",
+      "repo": "HP-jh/TarsN8N",
+      "description": "N8N 工作流 — 自动化编排与画布式工作流",
+      "binaryName": "tars-n8n",
+      "kind": "workflow",
+      "capabilities": [
+        "workflows",
+        "workflow-execution",
+        "canvas-workflow"
+      ],
+      "meshRoles": [
+        "workflow-engine",
+        "automation"
+      ],
+      "tools": [
+        "n8n_workflows",
+        "n8n_execute",
+        "n8n_workflow_detail",
+        "n8n_workflow_create",
+        "n8n_workflow_update",
+        "n8n_workflow_set_active"
+      ]
+    },
+    {
+      "name": "AutoGPT",
+      "repo": "HP-jh/TarsAutoGPT",
+      "description": "AutoGPT 自主 agent — 目标驱动与多智能体协作",
+      "binaryName": "tars-autogpt",
+      "kind": "multi-agent",
+      "capabilities": [
+        "agent-status",
+        "agent-interact",
+        "multi-agent"
+      ],
+      "meshRoles": [
+        "multi-agent"
+      ],
+      "tools": [
+        "autogpt_status",
+        "autogpt_interact"
+      ]
+    },
+    {
+      "name": "RAGFlow",
+      "repo": "HP-jh/TarsRAGFlow",
+      "description": "RAGFlow RAG 引擎 — 检索增强",
+      "binaryName": "tars-ragflow",
+      "kind": "knowledge",
+      "capabilities": [
+        "datasets",
+        "chat",
+        "retrieval"
+      ],
+      "meshRoles": [
+        "knowledge-base"
+      ],
+      "tools": [
+        "ragflow_datasets",
+        "ragflow_chat",
+        "ragflow_retrieve"
+      ]
+    },
+    {
+      "name": "Mem0",
+      "repo": "HP-jh/TarsMem0",
+      "description": "Mem0 自改进记忆层 — 上下文记忆",
+      "binaryName": "tars-mem0",
+      "kind": "memory",
+      "capabilities": [
+        "memory-add",
+        "memory-search",
+        "memory-get",
+        "memory-delete"
+      ],
+      "meshRoles": [
+        "memory-layer"
+      ],
+      "tools": [
+        "mem0_add",
+        "mem0_search",
+        "mem0_get",
+        "mem0_delete"
+      ]
+    },
+    {
+      "name": "OpenWebUI",
+      "repo": "HP-jh/TarsOpenWebUI",
+      "description": "Open WebUI 自托管界面 — 本地模型",
+      "binaryName": "tars-openwebui",
+      "kind": "provider",
+      "capabilities": [
+        "models",
+        "chat",
+        "web-ui"
+      ],
+      "meshRoles": [
+        "llm-provider",
+        "web-ui"
+      ],
+      "tools": [
+        "openwebui_list_models",
+        "openwebui_chat"
+      ]
+    },
+    {
+      "name": "OWASPAgentic",
+      "repo": "HP-jh/TarsOWASPAgentic",
+      "description": "OWASP Agentic Top 10 — 安全检测",
+      "binaryName": "tars-owasp-agentic",
+      "kind": "security",
+      "capabilities": [
+        "scan",
+        "security-report"
+      ],
+      "meshRoles": [
+        "security-scanner"
+      ],
+      "tools": [
+        "owasp_scan",
+        "owasp_status"
+      ]
+    },
+    {
+      "name": "Wazuh",
+      "repo": "HP-jh/TarsWazuh",
+      "description": "Wazuh XDR+SIEM — 威胁检测",
+      "binaryName": "tars-wazuh",
+      "kind": "security",
+      "capabilities": [
+        "agents",
+        "alerts"
+      ],
+      "meshRoles": [
+        "security-siem",
+        "xdr"
+      ],
+      "tools": [
+        "wazuh_agents",
+        "wazuh_alerts"
+      ]
+    },
+    {
+      "name": "UITarsBridge",
+      "repo": "HP-jh/TarsUITarsBridge",
+      "description": "UI-TARS 浏览器/桌面自动化桥接 — 与 TSG 组网联动",
+      "binaryName": "tars-ui-tarsbridge",
+      "kind": "browser",
+      "capabilities": [
+        "screenshot",
+        "click",
+        "type",
+        "scroll",
+        "browser-open",
+        "desktop-automation",
+        "mesh-aware"
+      ],
+      "meshRoles": [
+        "browser-automation",
+        "desktop-automation",
+        "multi-device"
+      ],
+      "tools": [
+        "screenshot",
+        "click",
+        "type",
+        "scroll",
+        "browser_open",
+        "health_check",
+        "tsg_registry_entry",
+        "config_validate",
+        "tsg_gateway_status",
+        "tsg_mesh_peers"
+      ]
+    },
+    {
+      "name": "OpenClawSandbox",
+      "repo": "HP-jh/TarsOpenClawSandbox",
+      "description": "OpenClaw 安全沙箱 — 防御与 SSRF/LLM 过滤",
+      "binaryName": "tarsclaw-sandbox",
+      "kind": "runtime",
+      "capabilities": [
+        "sandbox",
+        "ssrf-filter",
+        "llm-filter",
+        "path-guard"
+      ],
+      "meshRoles": [
+        "sandbox-runtime",
+        "security-guard"
+      ],
+      "tools": [
+        "sandbox_up",
+        "sandbox_down",
+        "defender_status",
+        "filter_llm",
+        "check_ssrf"
+      ],
+      "stdioArgs": [
+        "mcp",
+        "--transport",
+        "stdio"
+      ]
+    },
+    {
+      "name": "VoiceCorrection",
+      "repo": "HP-jh/TarsVoiceCorrection",
+      "description": "Tars 语音纠错引擎 — 拼音/同义词/模糊搜索",
+      "binaryName": "tars-voice-correction",
+      "kind": "language",
+      "capabilities": [
+        "pinyin",
+        "synonym",
+        "fuzzy-search",
+        "lang-detect"
+      ],
+      "meshRoles": [
+        "language-tools",
+        "voice-correction"
+      ],
+      "tools": [
+        "pinyin_match",
+        "synonym_lookup",
+        "fuzzy_search",
+        "lang_detect"
+      ],
+      "stdioArgs": [
+        "-transport=stdio"
+      ]
+    }
+  ],
+  "transport": {
+    "stdioArgsNote": "仅 Registry[].stdioArgs 非空的服务传参；禁止统一硬编码 --stdio",
+    "stdioEnv": "TARS_MCP_MODE=stdio"
+  }
+}
