@@ -321,6 +321,7 @@ function renderPolicyHub() {
     </div>
     <div class="hub-grid">
       ${hubCard('persona', 'policy', '职业模板', '按职业预设模型、并发与调用策略。', '已实现')}
+      ${hubCard('orchestration', 'policy', '关键点与画布', '编排关键点链路，用画布拖拽节点并直接运行智能体。', '新')}
       ${hubCard('governance', 'policy', '共享状态', '团队配额与共享信息。', '已实现')}
       ${hubCard('meter', 'policy', '用量与费用', '花了多少、还剩多少预算。', '已实现')}
       ${hubCard('fallback', 'policy', '备用模型', '主模型失败时自动换一个。', '已实现')}
@@ -453,7 +454,7 @@ function renderPersona() {
   return `
     <div class="card">
       <div class="card-header"><div class="card-title"><span class="dot"></span>当前职业</div>
-        <button class="btn btn-ghost btn-sm" data-tsg-click="initPersona">刷新</button></div>
+        <div class="flex gap-2"><button class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="orchestration">关键点与画布</button><button class="btn btn-ghost btn-sm" data-tsg-click="initPersona">刷新</button></div></div>
       <div id="persona-hero" class="text-muted">正在读取职业配置…</div>
     </div>
     <div id="persona-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:var(--s-4);margin:var(--s-4) 0"></div>

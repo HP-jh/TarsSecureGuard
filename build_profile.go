@@ -25,7 +25,7 @@ const (
 var profileDenied = map[string][]string{
 	profileFull: nil,
 	profileNode: {
-		"modelDownload", "autoStartModel", "extender", "persona",
+		"modelDownload", "autoStartModel", "extender", "persona", "keypointOrchestration",
 	},
 	profileSensor: {
 		"chatApi", "localModels", "modelDownload", "autoStartModel", "cloudModels",
@@ -33,7 +33,7 @@ var profileDenied = map[string][]string{
 		"customTools", "customAgents", "memory", "urgentChat", "smartRouter",
 		"scoreBoard", "capabilityHub", "tokenMeter", "connectors", "adaptive",
 		"extender", "persona", "sidecarHub", "contextGov", "autoDiscovery",
-		"hardwareAdvisor", "modelLibrary",
+		"hardwareAdvisor", "modelLibrary", "keypointOrchestration",
 	},
 }
 

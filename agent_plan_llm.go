@@ -1,9 +1,13 @@
 package main
 
 // agentplan_llm.go —— 智能体计划的模型规划器与审计适配器（v5.5.25 从 agentplan_http.go 拆出）。
+// v5.5.97：规划器接入关键点链路 —— 模型来自职业×模型库/model.select，
+// 职业提示词只在 persona.profile 关键点启用时注入；agent.plan 关闭时拒绝模型规划。
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/HP-jh/TarsSecureGuard/internal/agent"
 )
@@ -22,13 +26,41 @@ func agentLLMPlanner() *agent.LLMPlanner { return agentLLMPlannerFor("") }
 //   - 主力都不就绪才退回 ""（交给路由自选），并在审计里标明 auto
 //   - 审计记录 persona + 模型，便于回看"哪个职业用了哪个模型出的计划"
 func agentLLMPlannerFor(personaID string) *agent.LLMPlanner {
+	if strings.TrimSpace(personaID) == "" {
+		personaID = currentPersona().ID
+	}
 	model, combo, ok := primaryReadyModel(personaID)
+	comboID := ""
+	if ok {
+		comboID = combo.ID
+	}
+	sysPrompt := "你只输出 JSON 计划，不要多余解释。"
+	kp, kpOn := keypointChatPlan(personaID)
+	if kpOn {
+		if keypointStepEnabled(kp, "persona.profile") {
+			sysPrompt += keypointPersonaHint(personaID)
+		}
+		if keypointStepEnabled(kp, "model.select") {
+			if km := keypointStepModel(kp, "agent.plan"); km != "" {
+				model = km
+			}
+		} else if strings.TrimSpace(comboID) == "" {
+			// model.select 关闭且无显式组合时让路由自选，不偷偷套用模型库。
+			model = ""
+		}
+		if !keypointStepEnabled(kp, "agent.plan") {
+			model = ""
+		}
+	}
 	return &agent.LLMPlanner{Checks: agentKnownChecks, Generate: func(prompt string) (string, error) {
 		if !moduleEnabledByID("chatApi") {
-			return "", fmt.Errorf("聊天链路被模块开关关闭，模型规划不可用")
+			return "", errors.New("聊天链路被模块开关关闭，模型规划不可用")
+		}
+		if kpOn && !keypointStepEnabled(kp, "agent.plan") {
+			return "", errors.New("关键点 agent.plan 已关闭，模型规划不可用")
 		}
 		content, backend, err := routeChat(model, []Message{
-			{Role: "system", Content: "你只输出 JSON 计划，不要多余解释。"},
+			{Role: "system", Content: sysPrompt},
 			{Role: "user", Content: prompt},
 		}, "agent-plan")
 		if err != nil {
@@ -38,12 +70,8 @@ func agentLLMPlannerFor(personaID string) *agent.LLMPlanner {
 		if picked == "" {
 			picked = "auto"
 		}
-		comboID := ""
-		if ok {
-			comboID = combo.ID
-		}
-		auditLog("AGENT_PLAN_LLM", "agent", fmt.Sprintf("persona=%s model=%s combo=%s backend=%s len=%d",
-			orchestrationForPersona(personaID).Persona, picked, comboID, backend, len(content)))
+		auditLog("AGENT_PLAN_LLM", "agent", fmt.Sprintf("persona=%s model=%s combo=%s backend=%s mode=%s len=%d",
+			orchestrationForPersona(personaID).Persona, picked, comboID, backend, kp.Mode, len(content)))
 		return content, nil
 	}}
 }

@@ -9,7 +9,7 @@ import (
 )
 
 // Integration describes one MCP server available in the marketplace.
-// v5.5.96：补齐真实工具名、适配器类别、能力声明与 stdio 启动参数，作为网关与 Tars 系列仓库的契约清单。
+// v5.5.97：补齐真实工具名、适配器类别、能力声明与 stdio 启动参数，作为网关与 Tars 系列仓库的契约清单。
 type Integration struct {
 	Name         string   `json:"name"`
 	Repo         string   `json:"repo"` // e.g. HP-jh/TarsBifrost

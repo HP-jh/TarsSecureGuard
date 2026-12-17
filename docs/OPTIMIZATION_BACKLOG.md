@@ -325,3 +325,16 @@
 | 96 | Sidecar 代理与传输加固 | `sidecar_transport.go` 每请求独立超时/1 MiB 上限/连接池；`sidecar_http.go` 缓存 ReverseProxy 并剥离敏感头；`sidecar_lifecycle.go` 锁内初始化；`module_plugins.go` 透传 gateway 字段 | `TestSidecarCall*`、`TestSidecarProxy*` | done |
 | 97 | 外部 MCP 最小环境 | `mcp.go` 的 `callExternalMCPOpt` 使用 `platform.MinimalEnv("TARS_MCP_MODE=stdio")` | `go build ./...`、`go vet ./...` | done |
 | 98 | 版本与文档收口 | `set-version.sh 5.5.96`；`CHANGELOG.md`、`docs/API_ROUTES.md`（194 条）、`docs/API_COVERAGE.md`、`docs/spec/_facts.md` 刷新 | `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` | done |
+
+---
+
+## 关键点编排与画布工作流（v5.5.97，2026-12-17）
+
+| # | 改动 | 证据 | 验收方式 | 状态 |
+|---|------|------|----------|------|
+| 99 | 9 个关键点与安全锁定 | `keypoint_orchestration.go`、`keypoint_apply.go`、`internal/state/config_types.go`；锁定项不可关闭/后移，非法配置拒绝 | `TestKeypoint*` | done |
+| 100 | 职业 × 模型库 × 策略真实联动 | `resolveKeypointPlanWith`、`model_policy.go` 的 `effectiveModelPolicyWithMode`；用户显式策略优先 | `TestKeypointPersonaModelPolicy`、`TestGatewayPolicyEffectiveProfiles` | done |
+| 101 | 画布校验/编译/运行 | `canvas_flow.go`（节点/边/条件/环/可达性/模板路径）、`canvas_http.go`（CRUD/validate/activate/compile/run） | `TestCanvas*` | done |
+| 102 | 聊天/智能体链路接入 | `chat.go`、`agent_loop_http.go`、`agent_plan_llm.go`、`agent_plan_plan.go`、`persona.go` | `TestAgentPlan*`、`TestKeypoint*` | done |
+| 103 | 前端关键点与画布页 | `frontend/app.11.canvas.js`（760 行）、`frontend/app.12.canvas-panel.js`（442 行）、`frontend/app.css`、`app.1.core.js`、`app.5.settings-hub.js`、`index.html`；`frontend_assets.go` 正则支持多位数分节 | `node --check`、`TestFrontendBundleIsSplit`、`check-html-events.py` | done |
+| 104 | 版本与门禁收口 | `set-version.sh 5.5.97`；`CHANGELOG.md`、路由索引（201 条）、API 文档覆盖、事实表、结构账本刷新 | `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` | done |

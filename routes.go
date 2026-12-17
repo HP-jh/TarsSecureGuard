@@ -90,7 +90,7 @@ func registerLocalModelRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/model/download/status", moduleRoute("modelDownload", handleModelDownloadStatus))
 	mux.HandleFunc("/api/admin/models/open", moduleRoute("localModels", handleOpenModels))
 	mux.HandleFunc("/api/admin/fallback/status", handleFallback)
-	// v5.5.96：统一模型库与模型驱动网关策略
+	// v5.5.97：统一模型库与模型驱动网关策略
 	mux.HandleFunc("/api/admin/model-library", moduleRoute("modelLibrary", handleModelLibrary))
 	mux.HandleFunc("/api/admin/model-library/status", moduleRoute("modelLibrary", handleModelLibraryStatus))
 	mux.HandleFunc("/api/admin/model-library/refresh", moduleRoute("modelLibrary", handleModelLibraryRefresh))
@@ -136,8 +136,8 @@ func registerAdminOpsRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/config", handleConfig)
 	mux.HandleFunc("/api/admin/config/revert", handleConfigRevert)                                             // v4.6.2：配置回滚
 	mux.HandleFunc("/api/admin/modules", handleModules)                                                        // v2.0.0 模块管理
-	mux.HandleFunc("/api/admin/modules/settings", handleModuleSettings)                                        // v5.5.96 插件设置（按 manifest schema 自动表单）
-	mux.HandleFunc("/api/admin/modules/contract", handlePluginContract)                                        // v5.5.96 插件标准化契约（生命周期/代理/设置/组网声明）
+	mux.HandleFunc("/api/admin/modules/settings", handleModuleSettings)                                        // v5.5.97 插件设置（按 manifest schema 自动表单）
+	mux.HandleFunc("/api/admin/modules/contract", handlePluginContract)                                        // v5.5.97 插件标准化契约（生命周期/代理/设置/组网声明）
 	mux.HandleFunc("/api/admin/hardware/assessment", moduleRoute("hardwareAdvisor", handleHardwareAssessment)) // v2.0.0 硬件评估
 	mux.HandleFunc("/api/admin/sidecar/status", moduleRoute("sidecarHub", handleSidecarStatus))                // v3.0.1：sidecar 宿主状态面板
 	mux.HandleFunc("/api/admin/sidecar/reload", moduleRoute("sidecarHub", handleSidecarReload))                // v3.0.1：全量重载（admin）
@@ -182,7 +182,7 @@ func registerKnowledgeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/kb/delete", handleKBUnifiedDelete)
 	mux.HandleFunc("/api/kb/stats", handleKBUnifiedStats)
 	mux.HandleFunc("/api/kb/reindex", handleKBUnifiedReindex)
-	// v5.5.96：知识库原生 Markdown / Obsidian、Notion 导入导出
+	// v5.5.97：知识库原生 Markdown / Obsidian、Notion 导入导出
 	mux.HandleFunc("/api/kb/markdown/import", handleKBMarkdownImport)
 	mux.HandleFunc("/api/kb/markdown/export", handleKBMarkdownExport)
 	mux.HandleFunc("/api/obsidian/sync", obsidian.HandleSync)
@@ -297,6 +297,14 @@ func registerGovernanceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/v38/model-catalog", moduleRoute("persona", handleV38ModelCatalog))
 	mux.HandleFunc("/api/admin/v38/model-recommend", moduleRoute("persona", handleV38ModelRecommend))
 	mux.HandleFunc("/api/admin/v38/chainopt/status", moduleRoute("persona", handleV38ChainOptStatus))
+	// v5.5.97 关键点编排与画布工作流（模块 keypointOrchestration；安全关键点锁定不可关闭）
+	mux.HandleFunc("/api/admin/keypoints", moduleRoute("keypointOrchestration", handleKeypoints))
+	mux.HandleFunc("/api/admin/canvas", moduleRoute("keypointOrchestration", handleCanvas))
+	mux.HandleFunc("/api/admin/canvas/validate", moduleRoute("keypointOrchestration", handleCanvasValidate))
+	mux.HandleFunc("/api/admin/canvas/activate", moduleRoute("keypointOrchestration", handleCanvasActivate))
+	mux.HandleFunc("/api/admin/canvas/delete", moduleRoute("keypointOrchestration", handleCanvasDelete))
+	mux.HandleFunc("/api/admin/canvas/compile", moduleRoute("keypointOrchestration", handleCanvasCompile))
+	mux.HandleFunc("/api/agent/canvas/run", guardRoles("/api/agent/canvas/run", moduleRoute("keypointOrchestration", handleCanvasRun), "agent", "verifier", "admin", "global_admin", "team_lead", "user"))
 	// v5.0 智能体受限 shell：requireRole 门禁，agent/verifier 机器角色 + 管理员可代管
 	mux.HandleFunc("/api/agent/shell", guardRoles("/api/agent/shell", handleAgentShell, "agent", "verifier", "admin", "global_admin"))
 	// R5 意图声明与能力令牌：先声明再执行；令牌可查、可吊销

@@ -1,6 +1,6 @@
 package main
 
-// protocol_exec.go —— v5.5.96 /v1/messages 与 Gemini 透传统一执行层：
+// protocol_exec.go —— v5.5.97 /v1/messages 与 Gemini 透传统一执行层：
 // 熔断（cbAllow/cbRecord）+ 观测 + 同协议多 provider 回退 + 模型策略超时/重试/兜底 +
 // 非流式响应缓存 + 原生 SSE 流式透传（带出站 tripwire 扫描）。
 

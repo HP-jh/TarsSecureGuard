@@ -56,6 +56,15 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	persona := currentPersona()
+	kp, kpOn := keypointChatPlan(persona.ID)
+	if req.UseModel && kpOn && moduleEnabledByID("chatApi") && !keypointStepEnabled(kp, "agent.plan") {
+		auditLog("AGENT_PLAN_REJECT", name, "persona="+persona.ID+" reason=agent.plan_disabled")
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]interface{}{
+			"ok": false, "error": "关键点 agent.plan 已关闭，不能使用模型规划",
+			"hint": "到 /api/admin/keypoints 重新启用 agent.plan 或重置关键点配置",
+		})
+		return
+	}
 	var llm *agent.LLMPlanner
 	if req.UseModel {
 		llm = agentLLMPlannerFor(persona.ID)
@@ -111,9 +120,18 @@ func handleAgentPlan(w http.ResponseWriter, r *http.Request) {
 	if len(rec.Combos) > 0 {
 		orchOut["combo"] = rec.Combos[0]
 	}
-	auditLog("AGENT_PLAN", name, fmt.Sprintf("planner=%s steps=%d role=%s persona=%s goal=%q",
-		p.Planner, len(p.Steps), role, orch.Persona, truncateIntent(p.Goal)))
+	if kpOn {
+		orchOut["mode"] = kp.Mode
+		orchOut["modeSource"] = kp.ModeSource
+		orchOut["keypointActive"] = kp.Active
+		orchOut["primaryModel"] = kp.PrimaryModel
+	}
+	auditLog("AGENT_PLAN", name, fmt.Sprintf("planner=%s steps=%d role=%s persona=%s mode=%s goal=%q",
+		p.Planner, len(p.Steps), role, orch.Persona, kp.Mode, truncateIntent(p.Goal)))
 	out := map[string]interface{}{"ok": true, "plan": p, "requires": requires, "orchestration": orchOut, "tokensRequired": shellIDs, "timeoutSeconds": int(agent.PlanTimeout.Seconds()), "availableChecks": agentKnownChecks, "checksUsed": p.CheckSteps()}
+	if kpOn {
+		out["keypoint"] = kp
+	}
 	if len(shellIDs) > 1 {
 		out["tokensHint"] = fmt.Sprintf("本计划含 %d 个 shell 步，每个都要单独 POST /api/agent/intent 换令牌，执行时用 cap_tokens{step_id:token} 传入", len(shellIDs))
 	}

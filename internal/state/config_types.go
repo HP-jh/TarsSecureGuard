@@ -138,9 +138,12 @@ type Config struct {
 	Tripwire *TripwireCfg `json:"tripwire"`
 	MTLS     MTLSConfig   `json:"mtls"`
 	V4101Config
-	// v5.5.96 模型库自动同步与网关模型策略（用户可在面板选择速度/均衡/稳定）
+	// v5.5.97 模型库自动同步与网关模型策略（用户可在面板选择速度/均衡/稳定）
 	ModelLibrary  ModelLibraryCfg  `json:"modelLibrary"`
 	GatewayPolicy GatewayPolicyCfg `json:"gatewayPolicy"`
+	// v5.5.97 关键点编排与画布工作流（职业系统/模型库/智能体统一链路）
+	Keypoint KeypointCfg `json:"keypointOrchestration"`
+	Canvas   CanvasCfg   `json:"canvas"`
 	// v4.15.1 unified install path + persistent data
 	InstallRoot string `json:"installRoot"` // empty = platform default
 	DataRoot    string `json:"dataRoot"`    // empty = platform default
@@ -445,6 +448,61 @@ type PersonaState struct {
 
 type V38Config struct {
 	Persona PersonaState `json:"persona"`
+}
+
+// KeypointCfg 关键点编排持久化配置。预设/顺序/禁用与按关键点的覆盖都保存在 config.json。
+type KeypointCfg struct {
+	Preset       string                      `json:"preset,omitempty"`   // auto | speed | balanced | stability
+	Order        []string                    `json:"order,omitempty"`    // 同阶段内的排序提示；跨阶段由安全等级强制排序
+	Disabled     []string                    `json:"disabled,omitempty"` // 禁用列表；安全关键点永远忽略禁用
+	Overrides    map[string]KeypointOverride `json:"overrides,omitempty"`
+	ActiveCanvas string                      `json:"activeCanvas,omitempty"` // 当前生效的画布工作流 ID
+}
+
+// KeypointOverride 单个关键点的覆盖项。Enabled 为 nil 表示跟随默认。
+type KeypointOverride struct {
+	Enabled  *bool             `json:"enabled,omitempty"`
+	Model    string            `json:"model,omitempty"`
+	Strategy string            `json:"strategy,omitempty"`
+	Options  map[string]string `json:"options,omitempty"`
+}
+
+// CanvasCfg 画布工作流集合。
+type CanvasCfg struct {
+	Flows []CanvasFlow `json:"flows,omitempty"`
+}
+
+// CanvasFlow 一张可保存/激活/编译为智能体计划的节点图。
+type CanvasFlow struct {
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Description string       `json:"description,omitempty"`
+	Persona     string       `json:"persona,omitempty"`
+	Nodes       []CanvasNode `json:"nodes"`
+	Edges       []CanvasEdge `json:"edges"`
+	Version     int          `json:"version,omitempty"`
+	UpdatedAt   time.Time    `json:"updatedAt,omitempty"`
+}
+
+// CanvasNode 画布节点。Type 决定哪些字段生效。
+type CanvasNode struct {
+	ID       string            `json:"id"`
+	Type     string            `json:"type"` // trigger|keypoint|model|agent|tool|condition|review|note
+	Label    string            `json:"label,omitempty"`
+	Keypoint string            `json:"keypoint,omitempty"`
+	Model    string            `json:"model,omitempty"`
+	AgentID  string            `json:"agentId,omitempty"`
+	Tool     string            `json:"tool,omitempty"`
+	Config   map[string]string `json:"config,omitempty"`
+	X        float64           `json:"x,omitempty"`
+	Y        float64           `json:"y,omitempty"`
+}
+
+// CanvasEdge 画布有向边。Condition 节点用 Label=true/false 区分分支。
+type CanvasEdge struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Label string `json:"label,omitempty"`
 }
 
 // ---- 来自 tenant.go ----

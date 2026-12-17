@@ -14,7 +14,7 @@ import (
 // 路径来自请求，但从不直接拼进 fs.ReadFile——先用正则钉死形状，再拼固定前缀，
 // 于是既没有目录穿越面，也不会把 loading.html 这类只给桌面壳用的文件暴露到 HTTP。
 
-var frontendAssetRe = regexp.MustCompile(`^/app\.(css|[1-9]\.[a-z0-9\-]+\.js)$`)
+var frontendAssetRe = regexp.MustCompile(`^/app\.(css|[1-9][0-9]*[a-z]?\.[a-z0-9\-]+\.js)$`)
 
 // frontendAsset 返回 (内容, Content-Type, 是否存在)。
 func frontendAsset(p string) ([]byte, string, bool) {

@@ -1,6 +1,6 @@
 package main
 
-// 知识库 Markdown / Obsidian / Notion 导出（v5.5.96）。
+// 知识库 Markdown / Obsidian / Notion 导出（v5.5.97）。
 //
 // 存储仍只有一套：KnowledgeEntry（加密落盘 + 倒排索引投影）。Markdown 不再是
 // 旁路文件，而是条目的正文格式（format=markdown），frontmatter / [[wikilink]] /

@@ -146,7 +146,7 @@ func runGateway() {
 		providerHealthWorker(ctx.Done())
 	}
 	moduleWorkerFns["modelLibrary"] = modelLibraryWorker
-	// v5.5.96：模型库缓存读取在 worker 首次启动时同步完成，并在到期时自动检查更新
+	// v5.5.97：模型库缓存读取在 worker 首次启动时同步完成，并在到期时自动检查更新
 	modelLibraryInit()
 	reconcileModuleWorkers()
 	// v4.15.0: auto-update startup check (non-blocking) + 24h daemon

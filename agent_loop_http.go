@@ -105,9 +105,10 @@ func (s *fileLoopStore) Load(planID string) (*agent.Plan, *agent.Progress, error
 // ===================== 模型适配器 =====================
 
 type loopChatAdapter struct {
-	id    Identity
-	model string
-	defs  []agent.ToolDef
+	id           Identity
+	model        string
+	defs         []agent.ToolDef
+	SystemPrompt string // v5.5.97：职业提示/画布智能体角色追加到系统提示
 }
 
 func (a *loopChatAdapter) Chat(ctx context.Context, msgs []agent.Message, tools []agent.ToolDef, maxTokens int) (agent.ChatReply, error) {
@@ -118,6 +119,21 @@ func (a *loopChatAdapter) Chat(ctx context.Context, msgs []agent.Message, tools 
 			role = "user"
 		}
 		mainMsgs = append(mainMsgs, Message{Role: role, Content: m.Content})
+	}
+	if hint := strings.TrimSpace(a.SystemPrompt); hint != "" {
+		injected := false
+		for i := range mainMsgs {
+			if mainMsgs[i].Role == "system" {
+				if !strings.Contains(mainMsgs[i].Content, hint) {
+					mainMsgs[i].Content += "\n\n" + hint
+				}
+				injected = true
+				break
+			}
+		}
+		if !injected {
+			mainMsgs = append([]Message{{Role: "system", Content: hint}}, mainMsgs...)
+		}
 	}
 	defs := a.defs
 	if len(defs) == 0 {
@@ -311,7 +327,22 @@ func handleAgentLoop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// v5.5.96：目标文本进入智能体循环前走统一入站安全链（tripwire/PII/语义护栏）。
+	persona := currentPersona()
+	kp, kpOn := keypointChatPlan(persona.ID)
+	if kpOn && !keypointStepEnabled(kp, "agent.plan") {
+		auditLog("AGENT_LOOP_REJECT", id.Name, "persona="+persona.ID+" reason=agent.plan_disabled")
+		kernel.WriteJSONStatus(w, http.StatusForbidden, map[string]interface{}{
+			"ok": false, "error": "关键点 agent.plan 已关闭，不能运行智能体循环",
+			"hint": "到 /api/admin/keypoints 重新启用 agent.plan 或重置关键点配置",
+		})
+		return
+	}
+	if kpOn && keypointStepEnabled(kp, "model.select") && (strings.TrimSpace(req.Model) == "" || strings.EqualFold(strings.TrimSpace(req.Model), "auto")) {
+		if km := keypointStepModel(kp, "model.select"); km != "" {
+			req.Model = km
+		}
+	}
+	// v5.5.97：目标文本进入智能体循环前走统一入站安全链（tripwire/PII/语义护栏）。
 	{
 		cr := ChatRequest{Model: req.Model, Messages: []Message{{Role: "user", Content: req.Goal}}}
 		if _, ok := prepareChatSecurity(w, r, &cr); !ok {
@@ -324,11 +355,24 @@ func handleAgentLoop(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	sysPrompt := ""
+	if kpOn && keypointStepEnabled(kp, "persona.profile") {
+		sysPrompt = strings.TrimSpace(keypointPersonaHint(persona.ID))
+	}
 	allowed := resolveLoopTools(req.Tools)
 	toolAdapter := &loopToolAdapter{id: id, allowed: allowed.names, names: allowed.order}
-	chatAdapter := &loopChatAdapter{id: id, model: req.Model, defs: toolAdapter.Defs()}
+	chatAdapter := &loopChatAdapter{id: id, model: req.Model, defs: toolAdapter.Defs(), SystemPrompt: sysPrompt}
 
 	budget := agent.DefaultBudget()
+	if kpOn && kp.Profile.Persona != "general" {
+		// 职业编排档接入循环预算：学生 6 轮/4 工具，开发者 16 轮/10 工具，研究者 16 轮/8 工具。
+		if req.MaxTurns <= 0 {
+			budget.MaxTurns = canvasClampInt(kp.Profile.MaxSteps, 1, agent.MaxSteps)
+		}
+		if req.MaxToolCalls <= 0 {
+			budget.MaxToolCalls = canvasClampInt(kp.Profile.ToolBudget, 1, 32)
+		}
+	}
 	if req.MaxTurns > 0 {
 		budget.MaxTurns = req.MaxTurns
 	}
@@ -347,9 +391,38 @@ func handleAgentLoop(w http.ResponseWriter, r *http.Request) {
 		Audit:  agentAuditAdapter{},
 		Budget: budget,
 	}
-	auditLog("AGENT_LOOP_START", id.Name, fmt.Sprintf("plan=%s tools=%d turns=%d", p.ID, len(allowed.order), budget.MaxTurns))
+	auditLog("AGENT_LOOP_START", id.Name, fmt.Sprintf("plan=%s persona=%s mode=%s tools=%d turns=%d", p.ID, persona.ID, kp.Mode, len(allowed.order), budget.MaxTurns))
 	res := loop.Run(r.Context(), p, nil)
-	kernel.WriteJSON(w, res)
+	resp := &agentLoopHTTPResponse{LoopResult: res}
+	if kpOn && keypointStepEnabled(kp, "review.verify") && strings.TrimSpace(res.Answer) != "" {
+		reviewer := keypointStepModel(kp, "review.verify")
+		if reviewer != "" {
+			reviewText, backend, rerr := routeChat(reviewer, []Message{
+				{Role: "system", Content: "你是复核模型。检查回答是否完成目标、是否存在明显事实或安全错误。先给结论（通过/需修改），再给不超过 3 条理由，不要重写全文。"},
+				{Role: "user", Content: "目标：\n" + truncateCanvasText(req.Goal, 2000) + "\n\n--- 待复核回答 ---\n" + truncateCanvasText(res.Answer, 6000)},
+			}, "agent-review")
+			if rerr != nil {
+				resp.ReviewError = rerr.Error()
+				auditLog("AGENT_LOOP_REVIEW_FAIL", id.Name, fmt.Sprintf("plan=%s model=%s err=%v", p.ID, reviewer, rerr))
+			} else if blocked := checkLoopOutbound(reviewText); blocked != nil {
+				resp.ReviewError = "复核输出被出站防护拦截"
+				auditLog("AGENT_LOOP_REVIEW_BLOCK", id.Name, fmt.Sprintf("plan=%s err=%v", p.ID, blocked))
+			} else {
+				resp.Review = reviewText
+				resp.ReviewBackend = backend
+				auditLog("AGENT_LOOP_REVIEW", id.Name, fmt.Sprintf("plan=%s model=%s backend=%s", p.ID, reviewer, backend))
+			}
+		}
+	}
+	kernel.WriteJSON(w, resp)
+}
+
+// agentLoopHTTPResponse 在保留 LoopResult 原有顶层字段的前提下追加复核结果。
+type agentLoopHTTPResponse struct {
+	*agent.LoopResult
+	Review        string `json:"review,omitempty"`
+	ReviewBackend string `json:"reviewBackend,omitempty"`
+	ReviewError   string `json:"reviewError,omitempty"`
 }
 
 func handleAgentLoopResume(w http.ResponseWriter, r *http.Request) {
@@ -376,8 +449,12 @@ func handleAgentLoopResume(w http.ResponseWriter, r *http.Request) {
 	}
 	allowed := resolveLoopTools(nil)
 	toolAdapter := &loopToolAdapter{id: id, allowed: allowed.names, names: allowed.order}
+	resumeHint := ""
+	if kp, ok := keypointChatPlan(currentPersona().ID); ok && keypointStepEnabled(kp, "persona.profile") {
+		resumeHint = strings.TrimSpace(keypointPersonaHint(currentPersona().ID))
+	}
 	loop := &agent.Loop{
-		Chat:   &loopChatAdapter{id: id, defs: toolAdapter.Defs()},
+		Chat:   &loopChatAdapter{id: id, defs: toolAdapter.Defs(), SystemPrompt: resumeHint},
 		Tools:  toolAdapter,
 		Store:  store,
 		Audit:  agentAuditAdapter{},

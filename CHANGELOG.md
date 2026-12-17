@@ -8,6 +8,25 @@
 
 ## [Unreleased]
 
+## [v5.5.97] - 2026-12-17
+
+关键点编排与画布工作流轮：把「关键点」显式建模为网关请求链路，恢复职业系统与模型库的真实联动，并新增可拖拽画布，可直接编译并接入智能体运行。
+
+### Added
+- **关键点编排**：新增 `keypoint_orchestration.go`/`keypoint_apply.go`/`keypoint_http.go`，定义 9 个关键点（`security.inbound`、`persona.profile`、`model.select`、`policy.tune`、`agent.plan`、`tool.guard`、`model.execute`、`review.verify`、`audit.trace`），阶段顺序按安全等级强制排序；安全关键点锁定不可关闭、不可后移；配置经校验后可通过 `GET/POST /api/admin/keypoints` 查询与保存，`reset:true` 恢复默认。
+- **职业 × 模型库 × 策略联动**：`resolveKeypointPlanWith` 综合职业编排档、职业模型组合、就绪模型、画布覆盖与关键点配置，输出主力/复核/兜底模型与有效策略；`effectiveModelPolicy` 接入关键点/职业默认模式（用户显式 `GatewayPolicy.Mode` 优先）。
+- **画布工作流**：新增 `canvas_flow.go`/`canvas_http.go`，支持 `trigger/keypoint/model/agent/tool/condition/review/note` 节点与条件分支（`always`/`persona:`/`contains:`/`len`），最多 32 节点/64 边/32 画布；校验唯一触发器、环、可达性、工具注册表与条件表达式；内置 3 个模板（代码复核、学习计划、系统自检）。路由：`/api/admin/canvas`、`validate`、`activate`、`delete`、`compile` 与 `/api/agent/canvas/run`。
+- **画布接入智能体**：`compileCanvasFlow` 将画布编译为关键点计划与 `agent.Plan`，`runCanvasCompiled` 复用 `agent.Loop`、工具适配器与出站检测执行；复核启用时调用配置的复核模型并返回 `review/reviewBackend/reviewError`，结果不伪造。
+- **前端「关键点与画布」页**：新增 `frontend/app.11.canvas.js` 与 `app.12.canvas-panel.js`（均 ≤800 行、DOM API、无 innerHTML），支持关键点增删排序/模型覆盖/策略预设、画布模板新建与列表、1600×900 拖拽舞台与 SVG 连线、属性检查器、试编译与一键运行智能体；`frontend_assets.go` 放行多位数分节脚本（`app.12...`）。
+- **模块**：新增 `keypointOrchestration` 模块（默认启用，依赖 `chatApi`），`node`/`sensor` 档禁止。
+
+### Changed
+- **聊天与智能体入口**：`/api/chat`、`/v1/chat/completions`、`/api/agents/{id}` 接入 `applyKeypointChat`（职业提示、模型选择、`KEYPOINT_CHAIN` 审计）；`agent_loop_http.go` 支持 `SystemPrompt`、`agent.plan` 门禁、职业预算与复核；`agent_plan_llm.go` 改为关键点驱动的规划器；职业切换接口返回 `keypoint` 计划。
+- **模型策略**：`model_policy.go` 新增 `effectiveModelPolicyWithMode`，模块关闭或未配置时保持原有均衡行为。
+
+### Tests
+- 新增 `keypoint_canvas_test.go`（关键点注册/校验/锁定项拒绝、职业模型选择与策略联动、画布校验/环/条件/编译/运行与 HTTP 路由）；`frontend_bundle_test.go` 纳入 `app.11`/`app.12`。
+
 ## [v5.5.96] - 2026-12-16
 
 Tars 生态互通与 Sidecar 契约轮：为 Tars 系列 MCP 仓库预留标准化接入面，并收口外部 MCP 与 sidecar 转发稳定性。

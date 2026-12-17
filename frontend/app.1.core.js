@@ -314,6 +314,7 @@ const PAGE_META = [
   { id: 'about', label: '关于', crumb: '版本与桌面客户端', group: '高级', icon: 'about' },
   { id: 'agents', label: '自动化助手', crumb: '让多个助手分工', group: '高级', icon: 'agents' },
   { id: 'persona', label: '职业模板', crumb: '按职业预设能力与模型', group: '高级', icon: 'persona' },
+  { id: 'orchestration', label: '关键点与画布', crumb: '编排关键点链路，画布直连智能体', group: '高级', icon: 'policy' },
 ];
 
 
@@ -351,6 +352,7 @@ function renderPage() {
     settings: renderSettings,
     about: renderAbout,
     persona: renderPersona,
+    orchestration: renderOrchestration,
     meter: renderMeter,
     fallback: renderFallback,
     search: renderSearch,
@@ -393,6 +395,7 @@ function renderPage() {
     kb: initKB,
     agents: initAgents,
     audit: initAudit,
+    orchestration: initOrchestration,
   };
   if (inits[page]) setTimeout(inits[page], 50);
 }

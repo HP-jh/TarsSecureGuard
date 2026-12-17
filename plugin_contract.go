@@ -1,6 +1,6 @@
 package main
 
-// plugin_contract.go —— v5.5.96 插件标准化接口与 Tars 生态契约。
+// plugin_contract.go —— v5.5.97 插件标准化接口与 Tars 生态契约。
 // 插件可在 manifest 中声明 gateway 段（apiVersion/kind/capabilities/meshRoles/tools），
 // 网关校验后写入模块描述、外部模块列表与自签 mesh 能力卡，方便跨设备发现调用。
 

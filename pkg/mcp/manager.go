@@ -92,7 +92,7 @@ func (m *Manager) Start(in *Integration, cfg mcpConfig) error {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	// v5.5.96：不再硬编码 --stdio。多数 Tars 仓库只认 TARS_MCP_MODE=stdio 环境变量，
+	// v5.5.97：不再硬编码 --stdio。多数 Tars 仓库只认 TARS_MCP_MODE=stdio 环境变量，
 	// 传未知 flag 会被 flag.Parse 直接拒绝退出；需要子命令/参数的服务在 Registry.StdioArgs 声明。
 	cmd := exec.CommandContext(ctx, bin, in.StdioArgs...)
 	// 只继承最小环境 + 协议标记。禁止 os.Environ()：网关进程里的

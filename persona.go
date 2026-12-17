@@ -396,15 +396,15 @@ func handleV38PersonaSelect(w http.ResponseWriter, r *http.Request) {
 		ID string `json:"id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 	if req.ID == "" {
-		http.Error(w, "缺少 id", http.StatusBadRequest)
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "缺少 id"})
 		return
 	}
 	if err := applyPersona(req.ID); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
@@ -418,11 +418,15 @@ func handleV38PersonaSelect(w http.ResponseWriter, r *http.Request) {
 		_ = autoMatchModels(p, mm)
 	}()
 
-	kernel.WriteJSON(w, map[string]interface{}{
+	out := map[string]interface{}{
 		"success": true,
 		"persona": p,
-		"message": "职业已切换为「" + p.Name + "」，模块与策略已自动应用",
-	})
+		"message": "职业已切换为「" + p.Name + "」，模块、模型组合与关键点链路已自动应用",
+	}
+	if moduleEnabledByID("keypointOrchestration") {
+		out["keypoint"] = resolveKeypointPlan(req.ID)
+	}
+	kernel.WriteJSON(w, out)
 }
 
 func handleV38PersonaCurrent(w http.ResponseWriter, r *http.Request) {
@@ -433,10 +437,14 @@ func handleV38PersonaCurrent(w http.ResponseWriter, r *http.Request) {
 	cfgMu.RLock()
 	state := cfg.Persona
 	cfgMu.RUnlock()
-	kernel.WriteJSON(w, map[string]interface{}{
+	out := map[string]interface{}{
 		"persona": p,
 		"state":   state,
-	})
+	}
+	if moduleEnabledByID("keypointOrchestration") {
+		out["keypoint"] = resolveKeypointPlan(p.ID)
+	}
+	kernel.WriteJSON(w, out)
 }
 
 // ModelMatrixEntry 模型功能矩阵条目
