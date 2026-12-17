@@ -1,0 +1,31 @@
+name: apply-v5597
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/apply-v5597.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply v5.5.97 patch
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://aka.doubaocdn.com/s/8UmhsZ5xog" -o /tmp/v597.tar.gz
+          echo "1c997739be3376268ab53c9e7aec7dda0f6b15c15ef78c971d235b91afe50be3  /tmp/v597.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/v597.tar.gz -C /tmp
+          echo "3b0b9439158b53c7343fcc34146bcc73e3d37db9aed6869fb8a4e5ef8497db13  /tmp/v597.patch" | sha256sum -c -
+          git apply --check /tmp/v597.patch
+          git apply /tmp/v597.patch
+          git rm -q .github/workflows/apply-v5597.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat(v5.5.97): keypoint orchestration and canvas-to-agent workflow"
+          git push origin HEAD:main
