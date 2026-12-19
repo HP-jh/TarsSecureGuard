@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 192 · 顶层 var 454 · init 5 · 行数 49952（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 192 · 顶层 var 454 · init 5 · 行数 49953（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -156,7 +156,7 @@
 | `module_plugins.go` | 509 | 5 | 0 | 10 |
 | `collab_http.go` | 493 | 5 | 0 | 9 |
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
-| `canvas_schedule.go` | 479 | 4 | 0 | 5 |
+| `canvas_schedule.go` | 480 | 4 | 0 | 5 |
 | `semantic_guard.go` | 450 | 7 | 0 | 21 |
 | `collab_client_http.go` | 440 | 0 | 0 | 10 |
 | `waf_scan.go` | 440 | 4 | 0 | 6 |

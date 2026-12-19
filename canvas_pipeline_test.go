@@ -189,6 +189,14 @@ func TestCanvasCronAndScheduleValidation(t *testing.T) {
 	if _, err := canvasScheduleNext(&CanvasSchedule{Mode: "cron", Cron: "bad"}, sat); err == nil {
 		t.Fatal("非法 cron 应报错")
 	}
+	// Windows 无系统 zoneinfo，必须靠 time/tzdata 内嵌时区库；这条断言在 Windows 上会拦截误删。
+	loc, err := canvasScheduleLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatalf("IANA 时区 Asia/Shanghai 应可加载: %v", err)
+	}
+	if _, off := time.Date(2026, 12, 19, 9, 0, 0, 0, loc).Zone(); off != 8*3600 {
+		t.Fatalf("Asia/Shanghai 偏移应为 +08:00，实得 %d 秒", off)
+	}
 	bad := CanvasFlow{ID: "f", Name: "定时测试", Persona: "general", Nodes: []CanvasNode{{ID: "start", Type: "trigger"}},
 		Edges: []CanvasEdge{}, Schedule: &CanvasSchedule{Enabled: true, Mode: "cron", Cron: "0 9 * * *"}}
 	bad.Nodes = append(bad.Nodes, CanvasNode{ID: "m", Type: "module", Module: "builtinTools", Action: "time"})

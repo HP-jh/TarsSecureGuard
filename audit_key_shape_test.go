@@ -30,13 +30,6 @@ func writeKeyFile(t *testing.T, b []byte) {
 	}
 }
 
-func dirOf(p string) string {
-	if i := strings.LastIndexByte(p, '/'); i > 0 {
-		return p[:i]
-	}
-	return "."
-}
-
 // TestAuditKeyRefusesToOverwriteShortKey：半截密钥文件不得被静默替换。
 func TestAuditKeyRefusesToOverwriteShortKey(t *testing.T) {
 	auditSandbox(t)

@@ -22,6 +22,10 @@
 ### Tests
 - 新增 `collab_broker_test.go`（登记→心跳→发单→领取→回传→重启恢复→吊销全链路、长等待模式、令牌不落盘、协作面关闭 404）；新增 `canvas_pipeline_test.go`（模块阶段执行、跨端阶段经网关闭环、cron/间隔校验、定时保存与 tick 执行）。
 
+### Fixed
+- **Windows 测试编译**：原 `dirOf` 仅定义在 `//go:build !windows` 的 `audit_key_shape_test.go`，导致无 build tag 的 `audit_key_container_test.go` 在 Windows 下 `undefined: dirOf`、`go vet ./...` / `go test ./...` 编译失败；现将 `dirOf` 移入 `audit_key_container_test.go`（`path/filepath.Dir`），保留 `!windows` 用例语义不变。
+- **Windows 定时画布 IANA 时区**：Windows 单文件 EXE 无系统 zoneinfo，`Asia/Shanghai` 等 IANA 时区保存定时画布会被校验拒绝；`canvas_schedule.go` 内嵌标准库 `time/tzdata`，并在 `TestCanvasCronAndScheduleValidation` 补时区加载与 +08:00 偏移断言。
+
 ## [v5.5.97] - 2026-12-17
 
 关键点编排与画布工作流轮：把「关键点」显式建模为网关请求链路，恢复职业系统与模型库的真实联动，并新增可拖拽画布，可直接编译并接入智能体运行。

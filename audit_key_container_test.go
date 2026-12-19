@@ -6,12 +6,18 @@ package main
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/HP-jh/TarsSecureGuard/internal/keyfile"
 )
+
+// dirOf 无 build tag 的测试文件共用，不能在 !windows 文件里定义，否则 Windows 编译失败。
+func dirOf(p string) string {
+	return filepath.Dir(p)
+}
 
 func TestAuditKeyGeneratedAsContainer(t *testing.T) {
 	auditSandbox(t)
