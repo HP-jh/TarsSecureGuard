@@ -41,6 +41,10 @@ var toolModuleMap = map[string]string{
 	"tars_context_build":        "contextGov",
 	"tars_context_pack_save":    "contextGov",
 	"tars_context_pack_load":    "contextGov",
+	// v5.7.0 思维导图只读工具（写操作只能走带角色门禁的 HTTP API）
+	"tars_mindmap_list":    "mindmap",
+	"tars_mindmap_get":     "mindmap",
+	"tars_mindmap_context": "mindmap",
 }
 
 // toolModuleOf 查询工具归属模块（未登记的内置工具默认归 builtinTools）
@@ -81,6 +85,7 @@ func initTools() {
 	mergeTools(tools, fileTools())
 	mergeTools(tools, webTools())
 	mergeTools(tools, agentTools())
+	mergeTools(tools, mindmapTools())
 	// v5.5.83：注册表变了必须让白名单缓存失效。
 	invalidateToolAllowCache()
 }

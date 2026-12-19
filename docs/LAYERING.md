@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 197 · 顶层 var 466 · init 5 · 行数 52435（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 202 · 顶层 var 476 · init 5 · 行数 54697（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -78,12 +78,12 @@
 
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
-| `_` | `protocol_exec.go` | 153 |
-| `cfg` | `runtime_globals.go` | 78 |
-| `cfgMu` | `runtime_globals.go` | 63 |
-| `version` | `runtime_globals.go` | 48 |
+| `_` | `protocol_exec.go` | 158 |
+| `cfg` | `runtime_globals.go` | 79 |
+| `cfgMu` | `runtime_globals.go` | 64 |
+| `version` | `runtime_globals.go` | 51 |
 | `tools` | `tools.go` | 37 |
-| `kb` | `knowledge_base.go` | 14 |
+| `kb` | `knowledge_base.go` | 18 |
 | `logs` | `runtime_globals.go` | 14 |
 | `memory` | `runtime_globals.go` | 14 |
 | `configPath` | `runtime_globals.go` | 9 |
@@ -138,17 +138,19 @@
 | `handlers.go` | 718 | 4 | 0 | 22 |
 | `observability.go` | 700 | 26 | 0 | 18 |
 | `models.go` | 699 | 6 | 0 | 22 |
-| `knowledge_markdown.go` | 689 | 0 | 0 | 3 |
+| `knowledge_markdown.go` | 689 | 0 | 0 | 4 |
 | `defense_ladder.go` | 684 | 1 | 0 | 4 |
+| `mindmap_http.go` | 681 | 4 | 0 | 14 |
 | `tools_registry.go` | 668 | 0 | 0 | 9 |
 | `tier1.go` | 662 | 13 | 0 | 4 |
 | `knowledge_base.go` | 652 | 3 | 0 | 15 |
 | `adapt.go` | 622 | 3 | 0 | 4 |
 | `config.go` | 617 | 3 | 0 | 14 |
+| `mindmap_run.go` | 617 | 2 | 0 | 4 |
 | `oauth.go` | 601 | 8 | 0 | 11 |
 | `doctor.go` | 580 | 0 | 0 | 3 |
 | `audit_v3.go` | 576 | 15 | 0 | 17 |
-| `canvas_flow.go` | 559 | 2 | 0 | 10 |
+| `canvas_flow.go` | 559 | 2 | 0 | 11 |
 | `lang_probe.go` | 550 | 4 | 0 | 2 |
 | `agent_loop_http.go` | 543 | 1 | 0 | 14 |
 | `i18n_engine.go` | 541 | 3 | 0 | 9 |
@@ -156,6 +158,7 @@
 | `gatekeeper.go` | 526 | 4 | 0 | 14 |
 | `module_plugins.go` | 509 | 5 | 0 | 10 |
 | `kb_graph3d.go` | 502 | 2 | 0 | 2 |
+| `mindmap_kb.go` | 499 | 2 | 0 | 6 |
 | `collab_http.go` | 493 | 5 | 0 | 9 |
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
 | `canvas_schedule.go` | 480 | 4 | 0 | 5 |
@@ -163,8 +166,8 @@
 | `collab_client_http.go` | 440 | 0 | 0 | 10 |
 | `waf_scan.go` | 440 | 4 | 0 | 6 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
-| `canvas_http.go` | 435 | 0 | 0 | 6 |
-| `modules.go` | 426 | 7 | 0 | 17 |
+| `canvas_http.go` | 435 | 0 | 0 | 8 |
+| `modules.go` | 428 | 7 | 0 | 17 |
 | `firewall_driver.go` | 420 | 6 | 1 | 9 |
 | `tenant_config.go` | 409 | 4 | 0 | 5 |
 | `agent_bridge_http.go` | 407 | 1 | 0 | 8 |
@@ -173,18 +176,19 @@
 | `waf_rules.go` | 399 | 7 | 0 | 9 |
 | `token_meter.go` | 393 | 7 | 0 | 8 |
 | `capabilities.go` | 386 | 2 | 0 | 4 |
+| `routes.go` | 371 | 0 | 0 | 1 |
 | `sidecar_hub.go` | 371 | 6 | 0 | 14 |
-| `canvas_pipeline.go` | 369 | 0 | 0 | 5 |
-| `routes.go` | 366 | 0 | 0 | 1 |
+| `canvas_pipeline.go` | 369 | 0 | 0 | 6 |
+| `agent_shell_http.go` | 363 | 1 | 0 | 11 |
 | `extender.go` | 362 | 0 | 0 | 1 |
-| `knowledge_merge.go` | 350 | 0 | 0 | 9 |
+| `knowledge_merge.go` | 350 | 0 | 0 | 10 |
 | `router.go` | 350 | 4 | 0 | 13 |
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
 | `shared_memory.go` | 346 | 3 | 0 | 12 |
+| `mindmap_exec.go` | 344 | 2 | 0 | 8 |
 | `provider_registry.go` | 339 | 2 | 0 | 14 |
 | `protocol_translator.go` | 338 | 0 | 0 | 5 |
 | `shared_info.go` | 335 | 4 | 0 | 11 |
-| `agent_shell_http.go` | 327 | 1 | 0 | 8 |
 | `mcp_stdio.go` | 326 | 0 | 0 | 2 |
 | `middleware_http.go` | 326 | 0 | 0 | 2 |
 | `voice_dictation.go` | 320 | 4 | 0 | 2 |
@@ -230,7 +234,7 @@
 | `clientlauncher.go` | 199 | 2 | 0 | 5 |
 | `tenant_audit_view.go` | 199 | 0 | 0 | 5 |
 | `tenant_identity.go` | 198 | 2 | 0 | 7 |
-| `tools.go` | 193 | 2 | 0 | 12 |
+| `tools.go` | 198 | 2 | 0 | 12 |
 | `chain_opt.go` | 191 | 6 | 0 | 6 |
 | `adapters_response.go` | 187 | 0 | 0 | 6 |
 | `custom_tools.go` | 187 | 1 | 0 | 5 |
@@ -286,6 +290,7 @@
 | `device.go` | 75 | 0 | 0 | 3 |
 | `keypoint_apply.go` | 73 | 0 | 0 | 4 |
 | `tenant_http.go` | 73 | 0 | 0 | 3 |
+| `tools_mindmap.go` | 73 | 0 | 0 | 1 |
 | `chat_guard.go` | 72 | 0 | 0 | 4 |
 | `build_profile.go` | 70 | 1 | 0 | 4 |
 | `syslog.go` | 70 | 0 | 0 | 7 |

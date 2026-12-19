@@ -6,6 +6,16 @@
 
 ---
 
+## [v5.7.0] - 2026-12-19
+
+### Added
+- **独立 3D 分层思维导图模块（`mindmap`）**：新增零依赖 `internal/mindmap` 领域包（模型/校验/确定性 3D 布局/独立 `.mindmap.json` 存储/故事模板/上下文导出）；9 层语义从“项目定位”顶层逐层到“后续开发”底层，默认故事模板 13 节点串联提示词 → 多智能体并行协作 → 自动审计 → 人工 A/B 选择 → 总结 → 模块沉淀 → 继续开发。
+- **跨端执行与心跳联动**：导图节点支持本机模型路由、内置智能体桥（只读沙箱）、已组网客户端（按技能匹配与 pending/running 负载自动选在线设备）与知识库检索四类目标；运行状态机支持并发协作（上限 4 路）、`waiting_choice` 暂停恢复、事件时间线与运行态独立持久化。
+- **知识库融合与自动化复用**：保存/运行自动同步知识库条目 `mindmap:<id>`（分类 `mindmap`，Markdown 含导图上下文）；`module` 节点自动沉淀可复用模块（`state/mindmap-modules.json`）并生成/更新画布流 `mm-<id>`；支持把导图编译为画布流并配置间隔/ Cron 定时任务。
+- **安全与接口分层**：HTTP 读写/运行/选择按角色细分（写与运行需管理/团队/用户角色，删除仅管理员），运行前过入站安全扫描与 `agent.plan` 关键点门禁，运行中锁定文档编辑；预留只读 MCP/工具 `tars_mindmap_list/get/context` 与 Shell 命令 `mind.list/get/context`，不暴露写/运行工具防止绕过门禁；补齐 API 文档、路由索引与审计事件。
+- **3D 前端与多语言工具**：新增 TypeScript 源码与编译链（`frontend-src/mindmap/engine.ts` → `frontend/app.19b.mindmap3d.js` 事件驱动、CSS 渐变贴图、无 WebGL/无常驻 rAF；`frontend-src/mindmap/view.ts` → `frontend/app.19.mindmap.js` 工作台）（3D 旋转/缩放、节点编辑、时间线、A/B 决策、知识库与模块面板），接入“策略与编排”枢纽与移动端“我的”；新增 Python 标准库离线/网关导图工具 `tools/mindmap/tsg_mindmap.py`（`scripts/mindmap_cli.py` 兼容入口）与 `scripts/build-mindmap-ts.sh`。
+- 版本号统一升至 `5.7.0`（根包、Android/HarmonyOS 与鸿蒙 Go 核心同步）。
+
 ## [Unreleased]
 
 ### Added

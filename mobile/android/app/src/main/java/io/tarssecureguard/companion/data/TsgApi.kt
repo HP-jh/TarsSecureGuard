@@ -87,7 +87,7 @@ class TsgApi(private val baseUrl: String, private val token: String) {
             readTimeout = readTimeoutMs
             useCaches = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "TarsSecureGuard-Android/5.6.2")
+            setRequestProperty("User-Agent", "TarsSecureGuard-Android/5.7.0")
             if (token.isNotBlank()) setRequestProperty("X-TSG-Collab-Token", token)
             if (body != null) {
                 doOutput = true

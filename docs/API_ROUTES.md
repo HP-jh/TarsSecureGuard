@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
 > 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
 
-共 220 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+共 224 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
 本索引不做方法推断——宁可少写，也不写错。
 
 ## registerRoutes
@@ -286,6 +286,10 @@
 | `/api/admin/canvas/delete` | `moduleRoute("keypointOrchestration", handleCanvasDelete)` |
 | `/api/admin/canvas/compile` | `moduleRoute("keypointOrchestration", handleCanvasCompile)` |
 | `/api/agent/canvas/run` | `guardRoles("/api/agent/canvas/run", moduleRoute("keypointOrchestration", handleCanvasRun), "agent", "verifier", "admin", "global_admin", "team_lead", "user")` |
+| `/api/mindmaps` | `guardRoles("/api/mindmaps", moduleRoute("mindmap", handleMindmapCollection), "admin", "global_admin", "team_lead", "user", "agent", "verifier")` |
+| `/api/mindmaps/import` | `guardRoles("/api/mindmaps/import", moduleRoute("mindmap", handleMindmapImport), "admin", "global_admin", "team_lead", "user", "agent", "verifier")` |
+| `/api/mindmaps/modules` | `guardRoles("/api/mindmaps/modules", moduleRoute("mindmap", handleMindmapModules), "admin", "global_admin", "team_lead", "user", "agent", "verifier")` |
+| `/api/mindmaps/` | `guardRoles("/api/mindmaps/", moduleRoute("mindmap", handleMindmapItem), "admin", "global_admin", "team_lead", "user", "agent", "verifier")` |
 | `/api/agent/shell` | `guardRoles("/api/agent/shell", handleAgentShell, "agent", "verifier", "admin", "global_admin")` |
 | `/api/agent/intent` | `guardRoles("/api/agent/intent", handleAgentIntent, "agent", "verifier", "admin", "global_admin")` |
 | `/api/agent/plan` | `guardRoles("/api/agent/plan", handleAgentPlan, "agent", "verifier", "admin", "global_admin", "team_lead", "user")` |

@@ -299,7 +299,7 @@ struct Index {
         name: this.config.name,
         role: this.isPc ? '2in1' : 'phone',
         skills: this.config.skills,
-        protocol: 'tsg/5.6.2',
+        protocol: 'tsg/5.7.0',
         updatedAt: Date.now(),
         source: 'harmonyos'
       };
@@ -428,7 +428,7 @@ struct Index {
             .fontSize(11).fontColor('#9AA7B8').margin({ top: 2 })
         }.alignItems(HorizontalAlign.Start).margin({ left: 10 })
       }.layoutWeight(1)
-      Text('v5.6.2')
+      Text('v5.7.0')
         .fontSize(11).fontColor('#39C5CF').fontWeight(FontWeight.SemiBold)
         .backgroundColor('#1A2538').borderRadius(10).padding({ left: 9, right: 9, top: 4, bottom: 4 })
     }

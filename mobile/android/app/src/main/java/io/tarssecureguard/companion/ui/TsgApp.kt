@@ -258,7 +258,7 @@ private fun Header(config: GatewayConfig?) {
             )
         }
         Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.07f)) {
-            Text("v5.6.2", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = AccentCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("v5.7.0", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = AccentCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

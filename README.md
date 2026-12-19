@@ -17,11 +17,11 @@
 中间是一条绕不过去的防护链；全部塞进一个 <b>12.3 MB、零依赖</b>的单文件里。
 </p>
 
-<img alt="Version" src="https://img.shields.io/badge/version-5.5.98-success">
+<img alt="Version" src="https://img.shields.io/badge/version-5.7.0-success">
 <img alt="Go" src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
-<img alt="Routes" src="https://img.shields.io/badge/routes-204-blueviolet">
+<img alt="Routes" src="https://img.shields.io/badge/routes-224-blueviolet">
 <img alt="Tests" src="https://img.shields.io/badge/tests-1031%20funcs-lightgrey">
 <img alt="License" src="https://img.shields.io/badge/license-MIT-orange">
 <img alt="Binary" src="https://img.shields.io/badge/binary-12.3%20MB%20single%20file-informational">

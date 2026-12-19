@@ -280,7 +280,7 @@ const NAV_SECTIONS = [
 // 子页面归属：侧栏停在所属枢纽项上，避免进入 models/defense/persona 后侧栏“全不亮”。
 const NAV_PARENTS = {
   models: 'connect', agents: 'connect', mcp: 'connect', connectors: 'connect', search: 'connect',
-  persona: 'policy', orchestration: 'policy', governance: 'policy', meter: 'policy', fallback: 'policy',
+  persona: 'policy', orchestration: 'policy', mindmap: 'policy', governance: 'policy', meter: 'policy', fallback: 'policy',
   defense: 'security_hub', sec360: 'security_hub', risk: 'security_hub', security: 'security_hub', waf: 'security_hub',
   logs: 'audit',
   modules: 'settings', about: 'settings', opsapi: 'settings',
@@ -299,7 +299,7 @@ const MOBILE_TAB_PAGES = {
   security: ['security_hub', 'defense', 'sec360', 'risk', 'security', 'waf', 'audit'],
   chat: ['chat'],
   network: ['network'],
-  me: ['settings', 'guide', 'connect', 'models', 'meter', 'fallback', 'kb', 'mcp', 'connectors', 'search', 'modules', 'governance', 'persona', 'agents', 'orchestration', 'logs', 'about', 'policy', 'opsapi'],
+  me: ['settings', 'guide', 'connect', 'models', 'meter', 'fallback', 'kb', 'mcp', 'connectors', 'search', 'modules', 'governance', 'persona', 'agents', 'orchestration', 'mindmap', 'logs', 'about', 'policy', 'opsapi'],
 };
 function mobileTabForPage(pageId) {
   // PAGE_META.mobile.tab 是唯一声明源；查不到时才回退到兼容分组表
@@ -467,6 +467,7 @@ const PAGE_META = [
   { id: 'policy', label: '策略与编排', crumb: '权限、职业与画布编排', group: '知识与策略', icon: 'policy' , mobile: { tab: 'me' } },
   { id: 'persona', label: '职业模板', crumb: '按职业预设能力与模型', group: '知识与策略', icon: 'persona' , mobile: { tab: 'me' } },
   { id: 'orchestration', label: '关键点与画布', crumb: '编排关键点链路，画布直连智能体', group: '知识与策略', icon: 'policy' , mobile: { tab: 'me' } },
+  { id: 'mindmap', label: '思维导图', crumb: '3D 分层导图：定位、提示词、智能体协作、人工选择与模块沉淀', group: '知识与策略', icon: 'policy', mobile: { tab: 'me' } },
   { id: 'governance', label: '共享状态', crumb: '配额与团队共享信息', group: '知识与策略', icon: 'governance' , mobile: { tab: 'me' } },
   { id: 'meter', label: '用量与费用', crumb: '模型调用花了多少', group: '知识与策略', icon: 'meter' , mobile: { tab: 'me' } },
   { id: 'fallback', label: '备用模型', crumb: '主模型失败时用哪个', group: '知识与策略', icon: 'fallback' , mobile: { tab: 'me' } },
@@ -494,6 +495,7 @@ function renderPage() {
   if (State.get('pollTimer')) { clearInterval(State.get('pollTimer')); State.set('pollTimer', null); }
   if (window.__tsgMeshTimer) { clearInterval(window.__tsgMeshTimer); window.__tsgMeshTimer = null; }
   if (window.__tsgMeshCleanup) { try { window.__tsgMeshCleanup(); } catch (_) {} }
+  if (window.__tsgMindmapCleanup) { try { window.__tsgMindmapCleanup(); } catch (_) {} }
 
   // 更新顶栏标题（PAGE_META 是唯一数据源，命令面板共用同一份）
   const meta = PAGE_META.find(m => m.id === page) || { label: page, crumb: '' };
@@ -524,6 +526,7 @@ function renderPage() {
     about: renderAbout,
     persona: renderPersona,
     orchestration: renderOrchestration,
+    mindmap: renderMindmap,
     meter: renderMeter,
     fallback: renderFallback,
     search: renderSearch,
@@ -572,6 +575,7 @@ function renderPage() {
     agents: initAgents,
     audit: initAudit,
     orchestration: initOrchestration,
+    mindmap: initMindmap,
   };
   if (inits[page]) setTimeout(inits[page], 50);
   window.dispatchEvent(new CustomEvent('tsg:page', { detail: { page: page } }));

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/mindmap"
 	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"github.com/HP-jh/TarsSecureGuard/internal/shell"
 )
@@ -29,7 +30,42 @@ var agentShell *shell.Shell
 
 func initAgentShell() {
 	agentShell = shell.New(platformHost{}, kbAdapter{maxLevel: levelForRole("")}, version)
+	agentShell.SetMindmap(mindmapShellAdapter{})
 	initAgentShellDrift(agentShell)
+}
+
+// mindmapShellAdapter 把思维导图存储适配成 shell 的只读 mindCap（v5.7.0）。
+type mindmapShellAdapter struct{}
+
+func (mindmapShellAdapter) List() ([]map[string]interface{}, error) {
+	list, err := mindmapStore().List()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]interface{}, 0, len(list))
+	for _, s := range list {
+		out = append(out, map[string]interface{}{
+			"id": s.ID, "name": s.Name, "version": s.Version, "nodeCount": s.NodeCount,
+			"runtime": s.Runtime, "updatedAt": s.UpdatedAt,
+		})
+	}
+	return out, nil
+}
+
+func (mindmapShellAdapter) Get(id string) (map[string]interface{}, error) {
+	return mindmapSnapshot(strings.TrimSpace(id))
+}
+
+func (mindmapShellAdapter) Context(id, format string, maxRunes int) (string, error) {
+	store := mindmapStore()
+	doc, err := store.Load(strings.TrimSpace(id))
+	if err != nil {
+		return "", err
+	}
+	rt := mindmapRuntimeView(store, strings.TrimSpace(id))
+	return mindmap.BuildContext(doc, rt, mindmap.ContextOptions{
+		Format: format, MaxRunes: maxRunes, IncludeRuns: true, OutputRunes: 1200, IncludeEmpty: true,
+	}), nil
 }
 
 // levelForRole 把角色映射到知识库可读上限。未知角色按最低处理（fail-closed）。

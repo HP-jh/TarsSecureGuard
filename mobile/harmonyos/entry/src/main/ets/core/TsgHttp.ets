@@ -90,7 +90,7 @@ async function requestText(method: http.RequestMethod, url: string, token: strin
   const request = http.createHttp();
   const headers: Record<string, string> = {
     'Accept': 'application/json',
-    'User-Agent': 'TarsSecureGuard-Harmony/5.6.2'
+    'User-Agent': 'TarsSecureGuard-Harmony/5.7.0'
   };
   if (token.length > 0) {
     headers['X-TSG-Collab-Token'] = token;

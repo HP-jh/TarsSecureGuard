@@ -99,6 +99,7 @@ type Shell struct {
 	cache    hostCache // 主机采集的短缓存（见 cache.go）
 	host     hostCap
 	kb       kbCap
+	mind     mindCap
 	version  string
 
 	// v5.5.28 执行计数：把"到点不再等"留下的后台 goroutine 变成可观测事实。
@@ -132,6 +133,7 @@ func New(host hostCap, kb kbCap, version string) *Shell {
 	sh := &Shell{rate: map[string][]time.Time{}, commands: map[string]command{},
 		host: host, kb: kb, version: version, cache: newHostCache()}
 	sh.register()
+	sh.registerMindmapCommands()
 	return sh
 }
 

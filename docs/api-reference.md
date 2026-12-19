@@ -988,3 +988,40 @@ MCP/插件生态运行态：已安装、已启用、运行中的适配器汇总�
 
 ### POST /api/collab/client/agent/run
 供安卓/鸿蒙协作客户端用 `X-TSG-Collab-Token` 触发网关只读桥接执行（`runtime` 可留空自动选第一个可用运行时、`prompt`、`timeoutSeconds`）；拒绝写模式与工作区路径。
+
+---
+
+## 29. 3D 分层思维导图与跨端智能体编排（v5.7.0）
+
+独立模块 `mindmap`（核心模块，默认开启，依赖 `keypointOrchestration` 与 `chatApi`）。导图是独立可携带的 `.mindmap.json` 文件（默认落盘 `state/mindmaps/`），运行态单独保存在 `.runtime.json`；节点按 9 层语义组织：项目定位（顶层）→ 提示词与任务 → 智能体与客户端 → 多智能体协作 → 复核与审计 → 人工决策 → 总结 → 模块沉淀 → 后续开发。写操作、运行与人工决策走角色门禁并写审计；模块关闭时路由由 `moduleRoute` 裁掉。
+
+### GET|POST /api/mindmaps
+`GET` 列出全部导图摘要（名称、节点数、运行状态、版本、更新时间）与模块启用态，角色下限含 user/agent/verifier；`POST` 需 `admin`/`global_admin`/`team_lead`，按 `template` 创建 `story`（故事模板）或 `empty`（空白）导图，可带 `name`/`positioning`/`description`，成功后同步知识库分类 `mindmap`。
+
+### POST /api/mindmaps/import
+导入独立导图 JSON（请求体即 `.mindmap.json` 内容，≤2 MiB）；校验非法 ID/重复 ID/校验失败时返回 4xx；成功写入并同步知识库。
+
+### GET /api/mindmaps/modules
+列出从导图沉淀出的可复用模块记录（`state/mindmap-modules.json`）：模块 ID、名称、来源导图、定位/摘要、画布流 ID、节点/边快照与创建时间。
+
+### GET|PUT|DELETE /api/mindmaps/
+导图条目入口，按 `<id>/<子资源>` 分发：
+- `GET /api/mindmaps/<id>`：完整快照（document、runtime、validation、devices、agents、models、modules、layers）。
+- `PUT /api/mindmaps/<id>`：保存整份导图（写角色，运行中返回 409；服务端保持版本号自增并重新布局/校验）。
+- `DELETE /api/mindmaps/<id>`：删除导图（admin 族角色，运行中拒绝），写审计。
+- `POST /api/mindmaps/<id>/validate`：校验导图并返回 `Validation`。
+- `POST /api/mindmaps/<id>/layout`：按 3D 分层语义重新计算未固定节点坐标。
+- `POST /api/mindmaps/<id>/nodes`：新增节点（`parentId`/`type`/`title`/`prompt`/`layer`/`targetKind`/`target`/`runtime`/`skill`/`options`）。
+- `PUT|DELETE /api/mindmaps/<id>/nodes/<nodeId>`：修改节点字段或递归删除子树（根节点不可删）。
+- `POST /api/mindmaps/<id>/run`：异步运行整张导图（可带 `model`/`persona`/`dryRun`）；执行前过入站安全扫描与关键点规划检查；支持本机模型路由、内置智能体桥、已组网客户端（按技能与心跳负载自动选设备）、知识库四类节点目标；并发协作分支最多 4 路。
+- `POST /api/mindmaps/<id>/choice`：在 `waiting_choice` 状态选择路径（`optionKey` 为 A/B 等，仅 `user` 及以上角色），清空未选分支并继续执行。
+- `GET /api/mindmaps/<id>/context?format=markdown|json&maxRunes=`：导出智能体可读上下文（markdown 正文或 JSON），响应头带 `X-TSG-Mindmap-Version`。
+- `GET /api/mindmaps/<id>/export`：下载 `<id>.mindmap.json`。
+- `GET|POST /api/mindmaps/<id>/kb`：查询导图对应知识库条目（`mindmap:<id>`）或立即重新同步。
+- `POST /api/mindmaps/<id>/promote`：把最后一个 `module` 节点沉淀为可复用模块并生成/更新画布流 `mm-<id>`。
+- `POST /api/mindmaps/<id>/schedule`：按导图生成画布流并校验/保存 `CanvasSchedule`（`enabled`、`intervalMinutes` 或 `cron`、`timezone`、`goal`、`model`），复用画布定时执行器。
+
+### 只读工具、MCP 与 Shell 接口
+- MCP / 工具注册表新增只读工具 `tars_mindmap_list`、`tars_mindmap_get`、`tars_mindmap_context`（模块 `mindmap` 关闭时不可调用）；写/运行/选择/沉淀不暴露为工具，避免绕过角色门禁。
+- Shell 新增只读命令 `mind.list`、`mind.get <id>`、`mind.context <id> [markdown|json] [maxRunes]`（`TrustObserve`，无任何写/运行命令）。
+- 3D 前端由 TypeScript 引擎（`web/mindmap3d/engine.ts` → `frontend/app.19b.mindmap3d.js`，无 WebGL/无常驻 rAF）与 `frontend/app.19.mindmap.js` 组成；Python 导图 CLI 位于 `scripts/mindmap_cli.py`。

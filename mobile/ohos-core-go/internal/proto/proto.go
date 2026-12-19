@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const Version = "5.6.2"
+const Version = "5.7.0"
 
 const DiscoveryMagic = "TSG-DISCOVER/1"
 const DiscoveryPort = 18891

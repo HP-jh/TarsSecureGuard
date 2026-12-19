@@ -82,6 +82,8 @@ var moduleRegistry = []Module{
 	{ID: "mesh", Name: "Mesh", Description: "多设备互联：局域网自动发现、能力卡与任务分配（v5.5.89）", Category: "network", Default: true, HasWorker: true},
 	// v5.5.98：关键点编排与画布工作流（关键点链路 / 画布节点图 / 画布直连智能体）
 	{ID: "keypointOrchestration", Name: "Keypoint & Canvas", Description: "关键点编排与画布工作流：9 个关键点、模块/插件/跨端智能体阶段流水线、画布定时任务（v5.5.98）", Category: "core", Default: true, Deps: []string{"chatApi"}, HasWorker: true},
+	// v5.7.0：3D 分层思维导图（独立文件 + 智能体编排 + KB 融合 + 模块沉淀 + Shell/MCP 只读入口）
+	{ID: "mindmap", Name: "Mindmap Studio", Description: "3D 分层思维导图：项目定位/提示词/智能体/跨端协作/审计/人工 A/B/总结/模块沉淀/继续开发，KB 同步与设备心跳联动（v5.7.0）", Category: "core", Default: true, Deps: []string{"keypointOrchestration", "chatApi"}},
 }
 
 // securityModuleDesc 安全模块在模块列表中的展示形态（locked，无开关）

@@ -394,6 +394,7 @@ function renderPolicyHub() {
     <div class="hub-grid">
       ${hubCard('persona', 'policy', '职业模板', '按职业预设模型、并发与调用策略。', '已实现')}
       ${hubCard('orchestration', 'policy', '关键点与画布', '编排关键点链路，用画布拖拽节点并直接运行智能体。', '新')}
+      ${hubCard('mindmap', 'policy', '3D 思维导图', '用 3D 分层导图编排定位、提示词、跨端智能体协作、人工 A/B 选择与模块沉淀。', '新')}
       ${hubCard('governance', 'policy', '共享状态', '团队配额与共享信息。', '已实现')}
       ${hubCard('meter', 'policy', '用量与费用', '花了多少、还剩多少预算。', '已实现')}
       ${hubCard('fallback', 'policy', '备用模型', '主模型失败时自动换一个。', '已实现')}

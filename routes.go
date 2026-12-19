@@ -329,6 +329,11 @@ func registerGovernanceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/canvas/delete", moduleRoute("keypointOrchestration", handleCanvasDelete))
 	mux.HandleFunc("/api/admin/canvas/compile", moduleRoute("keypointOrchestration", handleCanvasCompile))
 	mux.HandleFunc("/api/agent/canvas/run", guardRoles("/api/agent/canvas/run", moduleRoute("keypointOrchestration", handleCanvasRun), "agent", "verifier", "admin", "global_admin", "team_lead", "user"))
+	// v5.7.0 3D 分层思维导图（模块 mindmap；写/运行/选择权限由处理器内按角色细分）
+	mux.HandleFunc("/api/mindmaps", guardRoles("/api/mindmaps", moduleRoute("mindmap", handleMindmapCollection), "admin", "global_admin", "team_lead", "user", "agent", "verifier"))
+	mux.HandleFunc("/api/mindmaps/import", guardRoles("/api/mindmaps/import", moduleRoute("mindmap", handleMindmapImport), "admin", "global_admin", "team_lead", "user", "agent", "verifier"))
+	mux.HandleFunc("/api/mindmaps/modules", guardRoles("/api/mindmaps/modules", moduleRoute("mindmap", handleMindmapModules), "admin", "global_admin", "team_lead", "user", "agent", "verifier"))
+	mux.HandleFunc("/api/mindmaps/", guardRoles("/api/mindmaps/", moduleRoute("mindmap", handleMindmapItem), "admin", "global_admin", "team_lead", "user", "agent", "verifier"))
 	// v5.0 智能体受限 shell：requireRole 门禁，agent/verifier 机器角色 + 管理员可代管
 	mux.HandleFunc("/api/agent/shell", guardRoles("/api/agent/shell", handleAgentShell, "agent", "verifier", "admin", "global_admin"))
 	// R5 意图声明与能力令牌：先声明再执行；令牌可查、可吊销
