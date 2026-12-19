@@ -11,12 +11,14 @@ function extEl(tag, cls, text) {
 
 function renderModuleSettingsCard() {
   return `
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>模块与插件</div>
-        <span class="text-xs text-muted">Obsidian 风格 · 可开关模块 / 自动渲染插件设置</span></div>
-      <p class="text-xs text-muted" style="margin:0 0 8px">安全底座与核心入口强制加载、不可关闭；其余内置模块可直接开关；外部插件放入 modules.d 后按 manifest 的 settings schema 自动生成设置表单。</p>
-      <div id="settings-modules-body"><div class="skeleton" style="height:14px;width:60%;margin:10px 0"></div></div>
-    </div>`;
+    <details class="card settings-fold" style="margin-bottom:14px">
+      <summary class="card-header" style="margin-bottom:0"><div class="card-title"><span class="dot"></span>模块与插件</div>
+        <span class="text-xs text-muted">像手机“应用管理”：不熟可保持默认，点开查看</span></summary>
+      <div style="margin-top:10px">
+        <p class="text-xs text-muted" style="margin:0 0 8px">把网关当成一部手机，这里是“应用管理”：安全底座和核心入口不能关；其他功能可以按需开关。外部开发者安装的插件也会出现在这里，并按插件自带的说明自动生成设置项。</p>
+        <div id="settings-modules-body"><div class="skeleton" style="height:14px;width:60%;margin:10px 0"></div></div>
+      </div>
+    </details>`;
 }
 
 function extModuleSwitch(m, locked) {

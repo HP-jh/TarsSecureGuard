@@ -312,6 +312,31 @@ function renderDashboard() {
       </div>
     </section>
 
+    <section class="card" id="starter-card" style="margin-bottom:14px" aria-label="新手三步">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>第一次用？从这里开始</div>
+        <button type="button" class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="guide">打开新手指南</button>
+      </div>
+      <p class="text-sm text-muted" style="margin:0 0 10px">不用一次搞懂所有按钮：先确认密钥、挑一个模型；其他保持默认就能正常用。</p>
+      <div class="hub-grid starter-steps">
+        <button type="button" class="hub-card" data-tsg-click="nav" data-tsg-arg="settings">
+          <h3>① 确认门禁密钥</h3>
+          <p>自己电脑一般已经填好；别人要访问你的网关时才会用到。</p>
+          <div class="hub-meta">去设置里看一眼 ›</div>
+        </button>
+        <button type="button" class="hub-card" data-tsg-click="nav" data-tsg-arg="models">
+          <h3>② 挑一个 AI 模型</h3>
+          <p id="starter-models-note">看看哪些模型显示“可用”，挑一个顺手的就行。</p>
+          <div class="hub-meta">打开模型管理 ›</div>
+        </button>
+        <button type="button" class="hub-card" data-tsg-click="nav" data-tsg-arg="chat">
+          <h3>③ 和 AI 说句话</h3>
+          <p>去 AI 助手直接提问，输入框下面有示例；不确定就点“新手指南”。</p>
+          <div class="hub-meta">打开 AI 助手 ›</div>
+        </button>
+      </div>
+    </section>
+
     <div id="health-tips"></div>
     <div id="defense-strip"></div>
 
@@ -414,6 +439,8 @@ async function initDashboard() {
 
     const models = data.models || [];
     const modelsTotal = (typeof data.models_total === 'number') ? data.models_total : models.length;
+    const starterNote = document.getElementById('starter-models-note');
+    if (starterNote) starterNote.textContent = modelsTotal > 0 ? ('已发现 ' + modelsTotal + ' 个可用模型，挑一个顺手的就行。') : '暂时没发现可用模型，点进去按提示接入一个。';
     animateNumber(document.getElementById('stat-models'), modelsTotal, { dur: 700 });
     document.getElementById('stat-models-sub').textContent = modelsTotal + ' 个可用模型';
     updateHero(data, audit);

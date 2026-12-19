@@ -73,6 +73,7 @@ function cmdkActions() {
       } },
     { id: 'act-theme', label: '切换主题', hint: '跟随系统 / 浅色 / 深色', icon: '◐', run: () => cycleTheme() },
     { id: 'act-key', label: '录入 API Key', hint: '打开密钥弹窗', icon: '⌘', run: () => askGatewayKey() },
+    { id: 'act-guide', label: '打开新手指南', hint: '3 分钟看懂每个页面怎么用', icon: '?', page: 'guide' },
     { id: 'act-audit', label: '查看安全记录', hint: '操作记录 / 校验', icon: '⛓', page: 'audit' },
     { id: 'act-copy', label: '复制当前页链接', hint: '把地址复制到剪贴板', icon: '⧉', run: async () => {
         try { await navigator.clipboard.writeText(location.href); toast('链接已复制', 'success'); }

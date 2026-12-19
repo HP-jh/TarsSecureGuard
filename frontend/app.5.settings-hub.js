@@ -7,7 +7,8 @@ function renderSettings() {
   return `
     <div class="card" style="margin-bottom:14px" id="settings-key-card">
       <div class="card-header"><div class="card-title"><span class="dot"></span>API 密钥</div>
-        <span class="text-xs text-muted">浏览器访问网关的门禁卡</span></div>
+        <span class="text-xs text-muted">进入网关后台的“门禁卡”</span></div>
+      <p class="text-xs text-muted" style="margin:0 0 10px">自己电脑一般已经填好；如果弹出“门禁卡”窗口，按提示粘贴本机 gateway-key.txt 里的密钥即可。这不是 AI 平台的 API Key。</p>
       <div class="form-group">
         <label class="form-label">当前密钥</label>
         <div class="password-wrap">
@@ -34,11 +35,15 @@ function renderSettings() {
     <div class="card" style="margin-bottom:14px">
       <div class="card-header"><div class="card-title"><span class="dot"></span>模型供应商密钥</div>
         <button class="btn btn-ghost btn-sm" data-tsg-click="initSettings">刷新</button></div>
-      <p class="text-xs text-muted" style="margin-bottom:var(--s-4)">这里的密钥只写入本机 config.json，不会回显明文；也可以继续用同名环境变量。保存后模型页状态会变为可用。</p>
-      <div id="provider-list" class="text-muted">正在读取供应商…</div>
+      <p class="text-xs text-muted" style="margin-bottom:10px">把对应 AI 平台的 API Key 粘进来保存即可，通常只需要填你在用的那一家。密钥只保存在本机 config.json，不会在页面里回显。</p>
+      <details class="settings-fold">
+        <summary>展开 / 收起各平台密钥（常见平台都在这里，不用全填）</summary>
+        <div class="text-xs text-muted" style="margin:8px 0">也支持继续使用同名环境变量；保存后到「模型管理」里就能看到对应模型变为可用。</div>
+        <div id="provider-list" class="text-muted">正在读取供应商…</div>
+      </details>
     </div>
     <div class="card" style="margin-bottom:14px">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>安全配置</div></div>
+      <div class="card-header"><div class="card-title"><span class="dot"></span>安全配置</div><span class="text-xs text-muted">默认全部开启，不用改</span></div>
       <div class="flex items-center justify-between mb-4">
         <div><div class="text-sm" style="font-weight:600">请求拦截防护</div><div class="text-xs text-muted">自动挡住危险请求（始终开启）</div></div>
         <label class="switch"><input type="checkbox" checked disabled><span class="switch-slider"></span></label>
@@ -301,19 +306,76 @@ function hubCard(id, icon, title, desc, meta, planned) {
   </div>`;
 }
 
+function renderGuide() {
+  return `
+    <div class="card guide-hero" style="margin-bottom:14px">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>3 分钟上手</div>
+        <div class="card-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="settings">去填密钥</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="models">去选模型</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="security_hub">去做体检</button>
+        </div>
+      </div>
+      <p class="text-sm text-muted" style="margin:0 0 12px">不用背命令，也不用一次看懂所有页面。按下面 4 步走一遍，其余保持默认就能正常用。</p>
+      <ol class="guide-steps">
+        <li><b>确认门禁密钥</b><span>打开「设置 → API 密钥」，自己电脑一般已经填好。如果你看到“门禁卡”弹窗，把本机 <code>gateway-key.txt</code> 里的那串密码粘贴进去即可。</span></li>
+        <li><b>挑一个 AI 模型</b><span>打开「模型与连接 → 模型管理」，看看哪个模型显示“可用”。不知道选哪个时，保持默认的“自动选择”就好。</span></li>
+        <li><b>和 AI 说句话</b><span>打开「AI 助手」，在输入框里直接提问；输入框下方有几个示例，点一下就能试。</span></li>
+        <li><b>不放心就体检</b><span>回到「首页」点“一键体检”。分数低或出现红字不是网关坏了，是在提醒你有风险要处理，按建议点一下就行。</span></li>
+      </ol>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-header"><div class="card-title"><span class="dot"></span>常用词翻译</div><span class="text-xs text-muted">看到不懂的词回来查</span></div>
+        <dl class="guide-terms">
+          <div><dt>网关</dt><dd>守在你电脑前面的“门卫 + 翻译官”，AI 请求都从它这里过。</dd></div>
+          <div><dt>门禁密钥</dt><dd>进入网关后台用的密码，不是 AI 平台的 API Key，两者别混。</dd></div>
+          <div><dt>API 密钥（Provider Key）</dt><dd>你在模型服务商官网申请的那串 key，用来让网关调用模型。</dd></div>
+          <div><dt>模型</dt><dd>负责回答问题的 AI。本地模型不联网；云端模型需要网络。</dd></div>
+          <div><dt>安全防护 / WAF</dt><dd>自动检查请求里有没有坏东西，默认一直开着，不用手动关。</dd></div>
+          <div><dt>模块 / 插件</dt><dd>可选功能开关。核心安全模块不能关，其他按需打开。</dd></div>
+          <div><dt>知识库</dt><dd>你放进去的文档和笔记，AI 回答时可以查阅它们。</dd></div>
+          <div><dt>MCP</dt><dd>让 AI 调用外部工具的标准接口，可以理解成 AI 的“USB 口”。</dd></div>
+          <div><dt>编排 / 关键点</dt><dd>把多个步骤串成自动流程；暂时用不到可以完全不管。</dd></div>
+          <div><dt>设备组网</dt><dd>把你的电脑、手机等设备连在一起，互相协作。</dd></div>
+        </dl>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-header"><div class="card-title"><span class="dot"></span>遇到问题怎么办</div><span class="text-xs text-muted">先看这里，再翻高级设置</span></div>
+        <div class="guide-qa">
+          <div><b>页面显示“离线”或一直转圈？</b><p>先确认网关程序还在运行，然后刷新页面。本机默认地址是 <code>http://127.0.0.1:18889/</code>。</p></div>
+          <div><b>提示“没有权限做这个操作”？</b><p>说明还没有录入门禁密钥。在「设置 → API 密钥」里可以查看或重新录入，不要把它发到公开群里。</p></div>
+          <div><b>提示“操作太快啦”？</b><p>这是防误触保护，等 2 秒再点一次就好，不用反复刷新。</p></div>
+          <div><b>模型显示不可用？</b><p>到「模型管理」看对应服务是否填了 API 密钥，或者换一个可用的模型 / 自动选择。</p></div>
+          <div><b>设置太多不敢动？</b><p>带“高级”的折叠区域和「功能开关」都可以先保持默认；不确定的改动，在「安全记录」里能查到操作记录。</p></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>放心用</div></div>
+      <p class="text-sm text-muted" style="margin:0">核心安全防护默认开启，没有“一键关闭”的按钮；数据默认保存在这台电脑上。等你熟悉了，再去「模型与连接」「策略与编排」里探索更多能力。</p>
+    </div>
+  `;
+}
+function initGuide() {}
+
 function renderConnectHub() {
   return `
     <div class="card" style="margin-bottom:14px">
       <div class="card-header"><div class="card-title"><span class="dot"></span>连接</div>
-        <span class="text-xs text-muted">模型、智能体与外部工具的入口</span></div>
-      <p class="text-sm text-muted">先把模型接上，再按需挂智能体和工具；未实现的连接器不占导航，也不会伪装成可用。</p>
+        <span class="text-xs text-muted">挑模型、挂工具都在这里</span></div>
+      <p class="text-sm text-muted">先选一个能回答问题的 AI 模型，其他工具按需再挂；暂时用不到的服务可以完全不管。</p>
     </div>
     <div class="hub-grid">
-      ${hubCard('models', 'connect', '模型管理', '本机模型、云端服务与健康检查。', '已实现')}
-      ${hubCard('agents', 'chat', '自动化助手', '让多个助手分工与角色配置。', '已实现')}
-      ${hubCard('mcp', 'connect', '扩展工具', '通过 MCP 接入的第三方工具。', '已实现')}
-      ${hubCard('connectors', 'network', '外部服务', '飞书、Notion 等外部系统。', '已实现')}
-      ${hubCard('search', 'network', '网页搜索', '搜索源、抓取与引用链路。', '已实现')}
+      ${hubCard('models', 'connect', '模型管理', '本机模型、云端服务与健康检查。', '常用')}
+      ${hubCard('agents', 'chat', '自动化助手', '让多个助手分工与角色配置。', '可用')}
+      ${hubCard('mcp', 'connect', '扩展工具', '通过 MCP 接入的第三方工具。', '进阶')}
+      ${hubCard('connectors', 'network', '外部服务', '飞书、Notion 等外部系统。', '进阶')}
+      ${hubCard('search', 'network', '网页搜索', '让 AI 查网页资料并给出处。', '可用')}
     </div>`;
 }
 
@@ -321,8 +383,8 @@ function renderPolicyHub() {
   return `
     <div class="card" style="margin-bottom:14px">
       <div class="card-header"><div class="card-title"><span class="dot"></span>策略与编排</div>
-        <span class="text-xs text-muted">权限分档、职业模板与画布链路</span></div>
-      <p class="text-sm text-muted">先定权限与职业，再到画布里编排关键点链路；所有判定都留下审计记录。</p>
+        <span class="text-xs text-muted">权限、职业分工和自动流程</span></div>
+      <p class="text-sm text-muted">刚开始可以只保持默认；想玩进阶功能时，再来定职业、用画布把步骤串成自动流程。每一步都会留记录可查。</p>
     </div>
     <div class="card" style="margin-bottom:14px" id="policy-perm">
       <div class="card-header"><div class="card-title"><span class="dot"></span>权限分档</div>
@@ -427,6 +489,9 @@ window._permL3 = setPermL3;
 
 function renderSecurityHub() {
   return `
+    <div class="card" style="margin-bottom:12px">
+      <p class="text-sm text-muted" style="margin:0">这里像“安全体检中心”：先看「一键体检」的分数；想看谁被拦了，点「拦截记录」；不懂的词可以回「新手指南」查。</p>
+    </div>
     <div class="tabs" id="sec-hub-tabs">
       <button class="tab active" data-tsg-click="switchSecurityTab" data-tsg-arg="overview">一键体检</button>
       <button class="tab" data-tsg-click="switchSecurityTab" data-tsg-arg="risk">风险判定</button>

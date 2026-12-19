@@ -262,6 +262,7 @@ const NAV_SECTIONS = [
     { id: 'network', icon: 'network', label: '我的团队', badge: '核心' },
     { id: 'security_hub', icon: 'security', label: '安全防护' },
     { id: 'chat', icon: 'chat', label: 'AI 助手' },
+    { id: 'guide', icon: 'about', label: '新手指南', badge: '小白' },
   ]},
   { title: '工作区', items: [
     { id: 'connect', icon: 'connect', label: '模型与连接' },
@@ -295,7 +296,7 @@ const MOBILE_TAB_PAGES = {
   security: ['security_hub', 'defense', 'sec360', 'risk', 'security', 'waf', 'audit'],
   chat: ['chat'],
   network: ['network'],
-  me: ['settings', 'connect', 'models', 'meter', 'fallback', 'kb', 'mcp', 'connectors', 'search', 'modules', 'governance', 'persona', 'agents', 'orchestration', 'logs', 'about', 'policy', 'opsapi'],
+  me: ['settings', 'guide', 'connect', 'models', 'meter', 'fallback', 'kb', 'mcp', 'connectors', 'search', 'modules', 'governance', 'persona', 'agents', 'orchestration', 'logs', 'about', 'policy', 'opsapi'],
 };
 function mobileTabForPage(pageId) {
   // PAGE_META.mobile.tab 是唯一声明源；查不到时才回退到兼容分组表
@@ -354,7 +355,12 @@ function navigateTo(pageId, opts) {
     return;
   }
   const vt = document.startViewTransition(function() { applyRoute(pageId); });
-  vt.finished.finally(function() { window.scrollTo(0, targetY); });
+  // 连续快速切换页面时浏览器会 skip 上一段过渡：finished / ready 都可能 reject，
+  // 必须显式接住（ready 即使没用到也会产生未处理拒绝），否则控制台报未处理异常
+  const settle = function() { window.scrollTo(0, targetY); };
+  vt.finished.then(settle, settle);
+  if (vt.ready && typeof vt.ready.catch === 'function') vt.ready.catch(function() {});
+  if (vt.updateCallbackDone && typeof vt.updateCallbackDone.catch === 'function') vt.updateCallbackDone.catch(function() {});
   // 过渡期间先把位置落定，避免旧快照带着上一页的偏移
   window.scrollTo(0, 0);
 }
@@ -441,13 +447,14 @@ window.toggleSidebar = toggleSidebar;
 // 一处声明，渲染宏标题、面包屑、命令面板索引都从这里取，避免三处各写一份走偏。
 const PAGE_META = [
   // 常用（侧栏常用组）
-  { id: 'dashboard', label: '首页', crumb: '今天的状态与常用入口', group: '常用', icon: 'dashboard', mobile: { tab: 'home', order: 1 } },
-  { id: 'network', label: '我的团队', crumb: '身份、职业与多设备通知', group: '常用', icon: 'network', mobile: { tab: 'network', order: 4 } },
-  { id: 'security_hub', label: '安全防护', crumb: '体检、拦截记录和风险判定', group: '常用', icon: 'security', mobile: { tab: 'security', order: 2 } },
-  { id: 'chat', label: 'AI 助手', crumb: '直接提问，或让助手调用工具', group: '常用', icon: 'chat', mobile: { tab: 'chat', order: 3 } },
+  { id: 'dashboard', label: '首页', crumb: '先看安全评分，再按“新手三步”开始', group: '常用', icon: 'dashboard', mobile: { tab: 'home', order: 1 } },
+  { id: 'network', label: '我的团队', crumb: '给设备组网、给角色分工的地方', group: '常用', icon: 'network', mobile: { tab: 'network', order: 4 } },
+  { id: 'security_hub', label: '安全防护', crumb: '给网关做体检、看拦截记录的地方', group: '常用', icon: 'security', mobile: { tab: 'security', order: 2 } },
+  { id: 'chat', label: 'AI 助手', crumb: '直接提问就能用，不用记命令', group: '常用', icon: 'chat', mobile: { tab: 'chat', order: 3 } },
+  { id: 'guide', label: '新手指南', crumb: '3 分钟看懂这个网关怎么用（点这里就对了）', group: '常用', icon: 'about', mobile: { tab: 'me' } },
   // 模型与连接
-  { id: 'connect', label: '模型与连接', crumb: '接入模型、扩展工具和外部服务', group: '模型与连接', icon: 'connect', mobile: { tab: 'me' } },
-  { id: 'models', label: '模型管理', crumb: '本机模型与云端模型', group: '模型与连接', icon: 'models' , mobile: { tab: 'me' } },
+  { id: 'connect', label: '模型与连接', crumb: '选 AI 模型、挂外部工具和服务的入口', group: '模型与连接', icon: 'connect', mobile: { tab: 'me' } },
+  { id: 'models', label: '模型管理', crumb: '看看哪些 AI 模型可用、挑一个顺手的', group: '模型与连接', icon: 'models' , mobile: { tab: 'me' } },
   { id: 'agents', label: '自动化助手', crumb: '让多个助手分工', group: '模型与连接', icon: 'agents' , mobile: { tab: 'me' } },
   { id: 'mcp', label: '扩展工具', crumb: '通过 MCP 接入的工具', group: '模型与连接', icon: 'mcp' , mobile: { tab: 'me' } },
   { id: 'connectors', label: '外部服务', crumb: '飞书、Notion 等外部系统', group: '模型与连接', icon: 'connectors' , mobile: { tab: 'me' } },
@@ -461,7 +468,7 @@ const PAGE_META = [
   { id: 'meter', label: '用量与费用', crumb: '模型调用花了多少', group: '知识与策略', icon: 'meter' , mobile: { tab: 'me' } },
   { id: 'fallback', label: '备用模型', crumb: '主模型失败时用哪个', group: '知识与策略', icon: 'fallback' , mobile: { tab: 'me' } },
   // 安全与记录
-  { id: 'audit', label: '安全记录', crumb: '可验证的操作与拦截记录', group: '安全与记录', icon: 'audit', mobile: { tab: 'security' } },
+  { id: 'audit', label: '安全记录', crumb: '谁在什么时候做了什么，都记在这里', group: '安全与记录', icon: 'audit', mobile: { tab: 'security' } },
   { id: 'defense', label: '防护设置', crumb: '五层防护的开关与状态', group: '安全与记录', icon: 'security' , mobile: { tab: 'security' } },
   { id: 'sec360', label: '一键体检', crumb: '检查这台电脑的防护状态', group: '安全与记录', icon: 'security' , mobile: { tab: 'security' } },
   { id: 'risk', label: '风险判定', crumb: '哪些请求被拦下、为什么', group: '安全与记录', icon: 'risk' , mobile: { tab: 'security' } },
@@ -469,8 +476,8 @@ const PAGE_META = [
   { id: 'waf', label: '拦截记录', crumb: '被规则挡住的请求', group: '安全与记录', icon: 'waf' , mobile: { tab: 'security' } },
   { id: 'logs', label: '运行日志', crumb: '系统运行信息', group: '安全与记录', icon: 'logs' , mobile: { tab: 'me' } },
   // 系统
-  { id: 'settings', label: '设置', crumb: '密钥、界面和高级选项', group: '系统', icon: 'settings', mobile: { tab: 'me', order: 5 } },
-  { id: 'modules', label: '功能开关', crumb: '打开或关闭功能模块', group: '系统', icon: 'modules' , mobile: { tab: 'me' } },
+  { id: 'settings', label: '设置', crumb: '常用设置放前面，高级选项可以不管', group: '系统', icon: 'settings', mobile: { tab: 'me', order: 5 } },
+  { id: 'modules', label: '功能开关', crumb: '像手机“应用管理”一样按需开关功能', group: '系统', icon: 'modules' , mobile: { tab: 'me' } },
   { id: 'opsapi', label: '接口能力', crumb: '高级：只有接口、没有独立页面的能力', group: '系统', icon: 'policy' , mobile: { tab: 'me' } },
   { id: 'about', label: '关于', crumb: '版本与桌面客户端', group: '系统', icon: 'about' , mobile: { tab: 'me' } },
 ];
@@ -502,6 +509,7 @@ function renderPage() {
     network: renderNetwork,
     security_hub: renderSecurityHub,
     chat: renderChat,
+    guide: renderGuide,
     models: renderModels,
     agents: renderAgents,
     sec360: renderSec360,
@@ -539,6 +547,7 @@ function renderPage() {
     security_hub: initSecurityHub,
     security: initSecurity,
     chat: initChat,
+    guide: initGuide,
     persona: initPersona,
     models: initModels,
     sec360: initSec360,

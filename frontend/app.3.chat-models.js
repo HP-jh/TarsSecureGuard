@@ -7,26 +7,31 @@ function renderChat() {
   return `
     <div class="chat-container">
       <div class="chat-header">
-        <select class="input" id="chat-model" style="width:auto;min-width:140px">
-          <option value="auto">自动选择</option>
-          <option value="local">仅本地</option>
-          <option value="cloud">仅云端</option>
+        <select class="input" id="chat-model" style="width:auto;min-width:140px" title="选择用哪个模型回答你">
+          <option value="auto">自动选择（推荐）</option>
+          <option value="local">只在本机运行（不联网）</option>
+          <option value="cloud">只用云端模型（需要联网）</option>
         </select>
-        <label class="flex items-center gap-2 text-sm text-muted" style="cursor:pointer">
-          <input type="checkbox" id="chat-search"> 联网搜索
+        <label class="flex items-center gap-2 text-sm text-muted" style="cursor:pointer" title="打开后 AI 会先查网页资料再回答">
+          <input type="checkbox" id="chat-search"> 联网搜索（可选）
         </label>
       </div>
       <div class="chat-messages" id="chat-messages">
         <div class="message assistant">
           <div class="message-avatar">AI</div>
           <div>
-            <div class="message-body">你好！我是 TarsSecureGuard AI 助手。可以使用本地/云端模型、联网搜索和多种专业工具。有什么可以帮你的吗？</div>
+            <div class="message-body">你好！直接把问题打在下面就能开始，不用记命令。不知道选哪个模型时，保持“自动选择（推荐）”就好。</div>
             <div class="message-time">系统</div>
+            <div class="chat-suggest-row" aria-label="试试这些问题">
+              <button type="button" class="chat-suggest" data-prompt="用三句话解释什么是 API 密钥">解释一个词</button>
+              <button type="button" class="chat-suggest" data-prompt="帮我写一段 100 字左右的自我介绍">写一段话</button>
+              <button type="button" class="chat-suggest" data-prompt="把“我今天上午的时候去了学校图书馆看书”改得更通顺">改一句句子</button>
+            </div>
           </div>
         </div>
       </div>
       <div class="chat-input-area">
-        <textarea id="chat-input" placeholder="输入消息... (Enter 发送, Shift+Enter 换行)" rows="1"></textarea>
+        <textarea id="chat-input" placeholder="在这里输入问题…（Enter 发送，Shift+Enter 换行）" rows="1"></textarea>
         <button class="send-btn" id="chat-send" data-tsg-click="sendChat">发送</button>
       </div>
     </div>
@@ -46,6 +51,13 @@ function initChat() {
     this.style.height = 'auto';
     this.style.height = Math.min(this.scrollHeight, 120) + 'px';
   });
+  document.querySelectorAll('.chat-suggest').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      input.value = btn.dataset.prompt || '';
+      input.focus();
+      input.dispatchEvent(new Event('input'));
+    });
+  });
 }
 
 window._sendChat = async function() {
@@ -54,6 +66,8 @@ window._sendChat = async function() {
   const msgs = document.getElementById('chat-messages');
   const text = input.value.trim();
   if (!text) return;
+  // 首次发送后收起示例问题，聊天区留白给正文
+  msgs.querySelectorAll('.chat-suggest-row').forEach(function(el) { el.remove(); });
 
   // 用户消息
   msgs.innerHTML += `

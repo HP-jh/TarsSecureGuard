@@ -670,3 +670,43 @@ func TestFrontendCloudAuditFixes(t *testing.T) {
 		t.Error("设置页缺少低频入口区，运行日志/功能开关/接口能力/关于仍是孤儿页")
 	}
 }
+
+// 小白友好化：新手要能在三步内找到“密钥、模型、提问”，看不懂的术语和
+// 高级选项要有折叠/解释，避免设置页首屏被模块开关和几十家供应商吓住。
+func TestFrontendBeginnerFriendly(t *testing.T) {
+	s := frontendSource(t)
+	for _, want := range []string{
+		`{ id: 'guide', icon: 'about', label: '新手指南', badge: '小白' }`,
+		`guide: renderGuide,`,
+		`guide: initGuide,`,
+		`me: ['settings', 'guide',`,
+		`function renderGuide()`,
+		`3 分钟上手`,
+		`常用词翻译`,
+		`遇到问题怎么办`,
+		`不是 AI 平台的 API Key`,
+		`id="starter-card"`,
+		`第一次用？从这里开始`,
+		`starter-models-note`,
+		`chat-suggest-row`,
+		`自动选择（推荐）`,
+		`settings-fold`,
+		`展开 / 收起各平台密钥`,
+		`应用管理`,
+		`act-guide`,
+		// 连续切页时 View Transition 会被浏览器跳过，过渡 Promise 必须接住拒绝
+		`vt.finished.then(settle, settle);`,
+		`vt.ready.catch(function() {});`,
+		`vt.updateCallbackDone.catch(function() {});`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("小白友好化缺少：%s", want)
+		}
+	}
+	// 折叠后关键挂载点仍在，设置页初始化不会找不到容器
+	for _, id := range []string{`id="settings-key-card"`, `id="provider-list"`, `id="settings-modules-body"`} {
+		if !strings.Contains(s, id) {
+			t.Errorf("设置页挂载点丢失：%s", id)
+		}
+	}
+}
