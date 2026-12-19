@@ -1,6 +1,6 @@
 package main
 
-// chat_stream_exec.go —— v5.5.97 聊天入口真实 SSE 执行与候选回退。
+// chat_stream_exec.go —— v5.5.98 聊天入口真实 SSE 执行与候选回退。
 
 import (
 	"context"

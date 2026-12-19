@@ -1,12 +1,11 @@
 package main
 
-// canvas_flow.go —— v5.5.97 画布工作流：校验、路径线性化、编译为智能体计划。
+// canvas_flow.go —— v5.5.98 画布工作流：校验、路径线性化、编译为智能体计划。
 //
 // 画布不是"只画不跑"的示意图：保存后的节点图会被编译成 agent.Plan 并直接交给
 // agent.Loop 执行，工具调用仍经过原有白名单/守门人，安全关键点不可被画布禁用。
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -27,7 +26,8 @@ const (
 
 var canvasNodeTypes = map[string]bool{
 	"trigger": true, "keypoint": true, "model": true, "agent": true,
-	"tool": true, "condition": true, "review": true, "note": true,
+	"tool": true, "module": true, "plugin": true, "collab": true,
+	"condition": true, "review": true, "note": true,
 }
 
 // CanvasValidation 校验结果（同时作为 /validate 与 /compile 的返回结构）。
@@ -210,6 +210,15 @@ func validateCanvasFlow(flow CanvasFlow) CanvasValidation {
 		if n.X < -100000 || n.X > 100000 || n.Y < -100000 || n.Y > 100000 {
 			addErr("节点 " + id + " 坐标超出允许范围")
 		}
+		if utf8.RuneCountInString(n.Input) > 2000 || strings.ContainsRune(n.Input, 0) {
+			addErr("节点 " + id + " 的输入模板不超过 2000 字且不含控制字符")
+		}
+		if len(n.Module) > 48 || len(n.Action) > 64 || len(n.Plugin) > 64 || len(n.Skill) > 64 {
+			addErr("节点 " + id + " 的模块/插件/技能标识过长")
+		}
+		if strings.ContainsAny(n.Module+n.Action+n.Plugin+n.RemoteAgent+n.Skill, "\r\n\t\x00") {
+			addErr("节点 " + id + " 的扩展字段含非法控制字符")
+		}
 		switch n.Type {
 		case "trigger":
 			triggerCount++
@@ -252,6 +261,38 @@ func validateCanvasFlow(flow CanvasFlow) CanvasValidation {
 				addErr("节点 " + id + " 必须指定工具名")
 			} else if _, ok := toolAllowRegistry()[strings.TrimSpace(n.Tool)]; !ok {
 				addErr("节点 " + id + " 引用了未知或未授权工具: " + n.Tool)
+			}
+		case "module":
+			def := canvasModuleActionBy(n.Module, n.Action)
+			if def == nil {
+				addErr("节点 " + id + " 引用了未知模块动作: " + n.Module + "." + n.Action)
+			} else if !moduleEnabledByID(def.Module) {
+				addWarn("节点 " + id + " 使用的模块 " + def.Module + " 当前已关闭，运行时会失败")
+			}
+		case "plugin":
+			known, running := canvasPluginActionKnown(n.Plugin, n.Action)
+			if !known {
+				addErr("节点 " + id + " 引用了未知插件动作: " + n.Plugin + "." + n.Action)
+			} else if !running {
+				addWarn("节点 " + id + " 的插件 " + n.Plugin + " 当前未运行")
+			}
+		case "collab":
+			if !isCanvasCollabAgent(n.RemoteAgent) {
+				addErr("节点 " + id + " 的跨端智能体标识非法（需形如 client:agent）")
+			}
+			if strings.TrimSpace(n.Skill) == "" {
+				addErr("节点 " + id + " 必须指定目标技能")
+			}
+			if raw := strings.TrimSpace(n.Config["waitSeconds"]); raw != "" {
+				if iv, err := strconv.Atoi(raw); err != nil || iv < 0 || iv > 300 {
+					addErr("节点 " + id + " 的 waitSeconds 需为 0-300 的整数")
+				}
+			}
+			if isCanvasCollabAgent(n.RemoteAgent) {
+				known, _ := canvasCollabClientKnown(n.RemoteAgent)
+				if !known {
+					addWarn("节点 " + id + " 引用的跨端客户端尚未登记: " + n.RemoteAgent)
+				}
 			}
 		case "condition":
 			if err := validateCanvasCondition(n.Config["when"]); err != nil {
@@ -376,7 +417,8 @@ func validateCanvasFlow(flow CanvasFlow) CanvasValidation {
 			queue = queue[1:]
 			if cur != triggerID {
 				n := nodeByID[cur]
-				if n.Type == "keypoint" || n.Type == "model" || n.Type == "agent" || n.Type == "tool" || n.Type == "review" {
+				if n.Type == "keypoint" || n.Type == "model" || n.Type == "agent" || n.Type == "tool" ||
+					n.Type == "module" || n.Type == "plugin" || n.Type == "collab" || n.Type == "review" {
 					actionReachable = true
 				}
 			}
@@ -393,10 +435,13 @@ func validateCanvasFlow(flow CanvasFlow) CanvasValidation {
 			}
 		}
 		if !actionReachable {
-			addErr("从 trigger 出发至少需要到达一个可执行节点（关键点/模型/智能体/工具/复核）")
+			addErr("从 trigger 出发至少需要到达一个可执行节点（关键点/模型/智能体/工具/模块/插件/跨端智能体/复核）")
 		}
 	}
 
+	if flow.Schedule != nil {
+		validateCanvasSchedule(flow.Schedule, flow.Persona, addErr)
+	}
 	v.OK = len(v.Errors) == 0
 	if v.OK {
 		for _, n := range canvasLinearPath(flow, "", flow.Persona) {
@@ -463,23 +508,24 @@ func canvasLinearPath(flow CanvasFlow, goal, personaID string) []CanvasNode {
 
 // canvasCompiled 画布编译后的可执行计划。
 type canvasCompiled struct {
-	FlowID        string       `json:"flowId"`
-	FlowName      string       `json:"flowName"`
-	Persona       string       `json:"persona"`
-	AgentID       string       `json:"agentId,omitempty"`
-	AgentPrompt   string       `json:"agentPrompt,omitempty"`
-	Model         string       `json:"model,omitempty"`
-	Reviewer      string       `json:"reviewer,omitempty"`
-	ReviewEnabled bool         `json:"reviewEnabled"`
-	ReviewPrompt  string       `json:"-"`
-	Tools         []string     `json:"tools"`
-	NodeIDs       []string     `json:"nodeIds,omitempty"`
-	Path          []string     `json:"path,omitempty"`
-	MaxTurns      int          `json:"maxTurns"`
-	MaxToolCalls  int          `json:"maxToolCalls"`
-	Keypoint      KeypointPlan `json:"keypoint"`
-	AgentPlan     agent.Plan   `json:"agentPlan"`
-	Warnings      []string     `json:"warnings,omitempty"`
+	FlowID        string        `json:"flowId"`
+	FlowName      string        `json:"flowName"`
+	Persona       string        `json:"persona"`
+	AgentID       string        `json:"agentId,omitempty"`
+	AgentPrompt   string        `json:"agentPrompt,omitempty"`
+	Model         string        `json:"model,omitempty"`
+	Reviewer      string        `json:"reviewer,omitempty"`
+	ReviewEnabled bool          `json:"reviewEnabled"`
+	ReviewPrompt  string        `json:"-"`
+	Tools         []string      `json:"tools"`
+	Stages        []canvasStage `json:"stages,omitempty"`
+	NodeIDs       []string      `json:"nodeIds,omitempty"`
+	Path          []string      `json:"path,omitempty"`
+	MaxTurns      int           `json:"maxTurns"`
+	MaxToolCalls  int           `json:"maxToolCalls"`
+	Keypoint      KeypointPlan  `json:"keypoint"`
+	AgentPlan     agent.Plan    `json:"agentPlan"`
+	Warnings      []string      `json:"warnings,omitempty"`
 }
 
 func canvasDefaultAgentForPersona(personaID string) string {
@@ -503,259 +549,10 @@ func canvasClampInt(v, lo, hi int) int {
 	return v
 }
 
-// compileCanvasFlow 将已保存/草稿画布编译为关键点计划 + agent.Plan。
-// personaOverride/requestModel 为空时分别使用画布归属/模型库/职业默认。
-func compileCanvasFlow(flow CanvasFlow, goal, personaOverride, requestModel string) (canvasCompiled, CanvasValidation) {
-	valid := validateCanvasFlow(flow)
-	out := canvasCompiled{FlowID: flow.ID, FlowName: flow.Name}
-	if !valid.OK {
-		return out, valid
-	}
-	pid := strings.TrimSpace(personaOverride)
-	if pid == "" && flow.Persona != "" {
-		pid = flow.Persona
-	}
-	if pid == "" {
-		pid = currentPersona().ID
-	}
-	if personaByID(pid) == nil {
-		pid = "general"
-	}
-	out.Persona = pid
-	plan := resolveKeypointPlanWith(pid, &flow)
-	out.Keypoint = plan
-	if goal == "" {
-		goal = "（画布预览）"
-	}
-
-	path := canvasLinearPath(flow, goal, pid)
-	agentID := ""
-	canvasModel := ""
-	reviewer := ""
-	reviewEnabled := false
-	reviewPrompt := ""
-	var tools []string
-	seenTool := map[string]bool{}
-	maxTurnsOverride, maxToolOverride := 0, 0
-	var steps []agent.Step
-	for _, n := range path {
-		out.NodeIDs = append(out.NodeIDs, n.ID)
-		if n.Label != "" {
-			out.Path = append(out.Path, n.Label)
-		} else {
-			out.Path = append(out.Path, n.Type+":"+n.ID)
-		}
-		var title string
-		switch n.Type {
-		case "trigger":
-			continue
-		case "keypoint":
-			def, _ := keypointByID(n.Keypoint)
-			title = "关键点：" + def.Name
-		case "model":
-			canvasModel = strings.TrimSpace(n.Model)
-			if canvasModel == "" {
-				canvasModel = ""
-				title = "模型：自动选择"
-			} else {
-				title = "模型：" + canvasModel
-			}
-		case "agent":
-			if strings.TrimSpace(n.AgentID) != "" {
-				agentID = strings.TrimSpace(n.AgentID)
-				title = "智能体：" + agentName(agentID)
-			} else {
-				title = "智能体：按职业默认"
-			}
-			if v, err := strconv.Atoi(strings.TrimSpace(n.Config["maxTurns"])); err == nil {
-				maxTurnsOverride = v
-			}
-			if v, err := strconv.Atoi(strings.TrimSpace(n.Config["maxToolCalls"])); err == nil {
-				maxToolOverride = v
-			}
-		case "tool":
-			t := strings.TrimSpace(n.Tool)
-			if t != "" && !seenTool[t] {
-				seenTool[t] = true
-				tools = append(tools, t)
-			}
-			title = "工具：" + t
-		case "condition":
-			title = "分支条件：" + pickStr(strings.TrimSpace(n.Config["when"]), "always")
-		case "review":
-			if strings.ToLower(strings.TrimSpace(n.Config["enabled"])) != "false" {
-				reviewEnabled = true
-			}
-			if m := strings.TrimSpace(n.Model); m != "" {
-				reviewer = m
-			}
-			reviewPrompt = n.Config["prompt"]
-			title = "复核：" + pickStr(reviewer, "自动选择复核模型")
-		case "note":
-			if n.Label != "" {
-				title = "备注：" + n.Label
-			} else {
-				continue
-			}
-		}
-		if len(steps) < agent.MaxSteps {
-			steps = append(steps, agent.Step{ID: n.ID, Kind: agent.KindNote, Title: truncateCanvasText(title, 120)})
-		}
-	}
-	if !reviewEnabled && keypointStepEnabled(plan, "review.verify") {
-		reviewEnabled = true
-	}
-	if reviewer == "" {
-		reviewer = plan.ReviewerModel
-	}
-	if reviewEnabled && reviewer == "" {
-		out.Warnings = append(out.Warnings, "复核节点未配置模型且模型库无复核模型，运行时将跳过复核")
-	}
-	out.Reviewer = reviewer
-	out.ReviewEnabled = reviewEnabled
-	out.ReviewPrompt = reviewPrompt
-	if agentID == "" {
-		agentID = canvasDefaultAgentForPersona(pid)
-	}
-	out.AgentID = agentID
-	agentPrompt := ""
-	if agentID != "" {
-		agentPrompt = strings.TrimSpace(getAgentPrompt(agentID))
-	}
-	if keypointStepEnabled(plan, "persona.profile") {
-		if hint := strings.TrimSpace(keypointPersonaHint(pid)); hint != "" {
-			if agentPrompt != "" {
-				agentPrompt += "\n\n" + hint
-			} else {
-				agentPrompt = hint
-			}
-		}
-	}
-	out.AgentPrompt = agentPrompt
-
-	// 模型优先级：画布显式 model 节点 > 请求显式模型 > model.select 关键点选择的就绪模型。
-	selected := ""
-	if canvasModel != "" {
-		selected = canvasModel
-	} else if strings.TrimSpace(requestModel) != "" && !strings.EqualFold(strings.TrimSpace(requestModel), "auto") {
-		selected = strings.TrimSpace(requestModel)
-	} else if keypointStepEnabled(plan, "model.select") {
-		selected = keypointStepModel(plan, "model.select")
-	}
-	out.Model = selected
-	out.Tools = tools
-
-	profile := plan.Profile
-	out.MaxTurns = canvasClampInt(profile.MaxSteps, 1, agent.MaxSteps)
-	out.MaxToolCalls = canvasClampInt(profile.ToolBudget, 1, 32)
-	if maxTurnsOverride > 0 {
-		out.MaxTurns = canvasClampInt(maxTurnsOverride, 1, agent.MaxSteps)
-	}
-	if maxToolOverride > 0 {
-		out.MaxToolCalls = canvasClampInt(maxToolOverride, 1, 32)
-	}
-	if len(steps) == 0 {
-		// 校验已保证至少一个可执行节点；这里只是兜底，保持计划可读。
-		steps = append(steps, agent.Step{ID: "canvas", Kind: agent.KindNote, Title: "画布工作流"})
-	}
-	out.AgentPlan = agent.Plan{
-		ID: agent.NewID(), Goal: goal, Planner: "canvas:" + pickStr(flow.ID, "draft"),
-		Steps: steps, Warnings: append([]string(nil), valid.Warnings...), CreatedAt: time.Now(),
-	}
-	out.Warnings = append(out.Warnings, valid.Warnings...)
-	out.Warnings = append(out.Warnings, plan.Warnings...)
-	return out, valid
-}
-
 func truncateCanvasText(s string, maxRunes int) string {
 	r := []rune(s)
 	if len(r) <= maxRunes {
 		return s
 	}
 	return string(r[:maxRunes]) + "…"
-}
-
-// canvasRunRequest 画布运行入参。
-type canvasRunRequest struct {
-	CanvasID     string `json:"canvasId"`
-	Goal         string `json:"goal"`
-	Model        string `json:"model"`
-	Persona      string `json:"persona"`
-	MaxTurns     int    `json:"maxTurns"`
-	MaxToolCalls int    `json:"maxToolCalls"`
-	TimeoutSec   int    `json:"timeoutSec"`
-	DryRun       bool   `json:"dryRun"`
-}
-
-// canvasRunOutcome 运行结果（不直接依赖 HTTP）。
-type canvasRunOutcome struct {
-	Compiled      canvasCompiled    `json:"compiled"`
-	Result        *agent.LoopResult `json:"result,omitempty"`
-	Review        string            `json:"review,omitempty"`
-	ReviewBackend string            `json:"reviewBackend,omitempty"`
-	ReviewError   string            `json:"reviewError,omitempty"`
-	SkippedReview bool              `json:"skippedReview,omitempty"`
-}
-
-// runCanvasCompiled 执行编译后的画布（调用点已完成安全链与权限校验）。
-func runCanvasCompiled(ctx context.Context, id Identity, compiled canvasCompiled, req canvasRunRequest) canvasRunOutcome {
-	out := canvasRunOutcome{Compiled: compiled}
-	if req.DryRun {
-		return out
-	}
-	toolNames := compiled.Tools
-	if len(toolNames) == 0 {
-		toolNames = nil
-	}
-	allowed := resolveLoopTools(toolNames)
-	toolAdapter := &loopToolAdapter{id: id, allowed: allowed.names, names: allowed.order}
-	chatAdapter := &loopChatAdapter{id: id, model: compiled.Model, defs: toolAdapter.Defs(), SystemPrompt: compiled.AgentPrompt}
-	budget := agent.DefaultBudget()
-	budget.MaxTurns = canvasClampInt(pickPositive(req.MaxTurns, compiled.MaxTurns), 1, agent.MaxSteps)
-	budget.MaxToolCalls = canvasClampInt(pickPositive(req.MaxToolCalls, compiled.MaxToolCalls), 1, 32)
-	if req.TimeoutSec > 0 && req.TimeoutSec <= 900 {
-		budget.TotalTimeout = time.Duration(req.TimeoutSec) * time.Second
-	}
-	plan := compiled.AgentPlan
-	loop := &agent.Loop{
-		Chat: chatAdapter, Tools: toolAdapter, Store: newFileLoopStore(),
-		Audit: agentAuditAdapter{}, Budget: budget,
-	}
-	res := loop.Run(ctx, &plan, nil)
-	out.Result = res
-	auditLog("CANVAS_RUN", id.Name, "flow="+compiled.FlowID+" persona="+compiled.Persona+" model="+pickStr(compiled.Model, "auto")+" turns="+strconv.Itoa(res.Turns)+" passed="+strconv.FormatBool(res.Passed))
-
-	if compiled.ReviewEnabled && res.Answer != "" {
-		if compiled.Reviewer == "" {
-			out.SkippedReview = true
-			out.ReviewError = "未配置复核模型，已跳过复核"
-		} else {
-			sys := "你是复核模型。检查回答是否完成目标、是否存在明显事实或安全错误。先给结论（通过/需修改），再给不超过 3 条理由，不要重写全文。"
-			if strings.TrimSpace(compiled.ReviewPrompt) != "" {
-				sys = strings.TrimSpace(compiled.ReviewPrompt)
-			}
-			user := "目标：\n" + truncateCanvasText(req.Goal, 2000) + "\n\n--- 待复核回答 ---\n" + truncateCanvasText(res.Answer, 6000)
-			reviewText, backend, err := routeChat(compiled.Reviewer, []Message{
-				{Role: "system", Content: sys}, {Role: "user", Content: user},
-			}, "canvas-review")
-			if err != nil {
-				out.ReviewError = err.Error()
-				auditLog("CANVAS_REVIEW_FAIL", id.Name, "flow="+compiled.FlowID+" model="+compiled.Reviewer+" err="+truncateCanvasText(err.Error(), 160))
-			} else if blocked := checkLoopOutbound(reviewText); blocked != nil {
-				out.ReviewError = "复核输出被出站防护拦截"
-				auditLog("CANVAS_REVIEW_BLOCK", id.Name, "flow="+compiled.FlowID+" err="+blocked.Error())
-			} else {
-				out.Review = reviewText
-				out.ReviewBackend = backend
-			}
-		}
-	}
-	return out
-}
-
-func pickPositive(v, fallback int) int {
-	if v > 0 {
-		return v
-	}
-	return fallback
 }

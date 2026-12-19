@@ -1,6 +1,6 @@
 package main
 
-// v5.5.97 生态契约 / 插件契约 / sidecar 代理与超时修复测试。
+// v5.5.98 生态契约 / 插件契约 / sidecar 代理与超时修复测试。
 
 import (
 	"context"
@@ -66,7 +66,7 @@ func TestPluginGatewaySpecValidation(t *testing.T) {
 	if legacy.Kind != "custom" || legacy.APIVersion != pluginProtocolVersion {
 		t.Fatalf("旧插件默认契约不对: %+v", legacy)
 	}
-	good := &sidecarGatewaySpec{Kind: "browser", Capabilities: []string{"screenshot", "click"}, MeshRoles: []string{"browser-automation"}, Tools: []string{"open_page"}, MinTSGVersion: "5.5.97"}
+	good := &sidecarGatewaySpec{Kind: "browser", Capabilities: []string{"screenshot", "click"}, MeshRoles: []string{"browser-automation"}, Tools: []string{"open_page"}, MinTSGVersion: "5.5.98"}
 	if err := validateSidecarGatewaySpec(good); err != nil {
 		t.Fatalf("合法网关声明不应被拒: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestPluginContractAndExternalModuleGateway(t *testing.T) {
 	_ = json.Unmarshal(raw, &man)
 	man["gateway"] = map[string]interface{}{
 		"kind": "browser", "capabilities": []string{"screenshot"}, "meshRoles": []string{"browser-automation"},
-		"tools": []string{"screenshot"}, "minTsgVersion": "5.5.97",
+		"tools": []string{"screenshot"}, "minTsgVersion": "5.5.98",
 	}
 	nb, _ := json.Marshal(man)
 	if err := os.WriteFile(manPath, nb, 0o644); err != nil {

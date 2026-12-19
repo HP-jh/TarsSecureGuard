@@ -338,3 +338,12 @@
 | 102 | 聊天/智能体链路接入 | `chat.go`、`agent_loop_http.go`、`agent_plan_llm.go`、`agent_plan_plan.go`、`persona.go` | `TestAgentPlan*`、`TestKeypoint*` | done |
 | 103 | 前端关键点与画布页 | `frontend/app.11.canvas.js`（760 行）、`frontend/app.12.canvas-panel.js`（442 行）、`frontend/app.css`、`app.1.core.js`、`app.5.settings-hub.js`、`index.html`；`frontend_assets.go` 正则支持多位数分节 | `node --check`、`TestFrontendBundleIsSplit`、`check-html-events.py` | done |
 | 104 | 版本与门禁收口 | `set-version.sh 5.5.97`；`CHANGELOG.md`、路由索引（201 条）、API 文档覆盖、事实表、结构账本刷新 | `gofmt`、`go build ./...`、`go vet ./...`、`go test ./...`、`bash scripts/check.sh --attacks` | done |
+
+---
+
+## v5.5.98 收口（2026-12-19）：画布模块化/定时/跨端智能体协作
+
+- 后端：`internal/collab/broker.go` 持久化跨客户端任务队列（令牌哈希落盘、心跳/原子领取/回传/吊销/等待终态/审计链持久化）；管理面与客户端面 HTTP 路由注册进 `routes.go`；画布新增 `module`/`plugin`/`collab` 节点类型、阶段流水线、cron/interval 定时调度器。
+- 前端：`frontend/app.13.orchestration-extra.js` 增加定时执行与跨客户端智能体协作面板；`app.12.canvas-panel.js` 支持新节点属性编辑与阶段失败展示；`app.11.canvas.js` 接入节点类型、元数据与序列化。
+- 验证：新增 `collab_broker_test.go`、`canvas_pipeline_test.go`（跨端 HTTP 全生命周期/重启恢复/令牌不落盘/画布模块与跨端阶段/cron 与调度 tick）；全量 `go build`/`go vet`/`go test`/`check.sh --attacks` 以本轮实际结果为准。
+- 文档：`docs/AGENT_COLLAB.md` 增补 v5.5.98 调研与协议边界；`docs/api-reference.md` 补齐 8 条跨客户端路由叙述；路由索引/接口覆盖/事实表/分层账本已重新生成。

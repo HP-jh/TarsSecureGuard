@@ -138,10 +138,10 @@ type Config struct {
 	Tripwire *TripwireCfg `json:"tripwire"`
 	MTLS     MTLSConfig   `json:"mtls"`
 	V4101Config
-	// v5.5.97 模型库自动同步与网关模型策略（用户可在面板选择速度/均衡/稳定）
+	// v5.5.98 模型库自动同步与网关模型策略（用户可在面板选择速度/均衡/稳定）
 	ModelLibrary  ModelLibraryCfg  `json:"modelLibrary"`
 	GatewayPolicy GatewayPolicyCfg `json:"gatewayPolicy"`
-	// v5.5.97 关键点编排与画布工作流（职业系统/模型库/智能体统一链路）
+	// v5.5.98 关键点编排与画布工作流（职业系统/模型库/智能体统一链路）
 	Keypoint KeypointCfg `json:"keypointOrchestration"`
 	Canvas   CanvasCfg   `json:"canvas"`
 	// v4.15.1 unified install path + persistent data
@@ -474,28 +474,47 @@ type CanvasCfg struct {
 
 // CanvasFlow 一张可保存/激活/编译为智能体计划的节点图。
 type CanvasFlow struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Description string       `json:"description,omitempty"`
-	Persona     string       `json:"persona,omitempty"`
-	Nodes       []CanvasNode `json:"nodes"`
-	Edges       []CanvasEdge `json:"edges"`
-	Version     int          `json:"version,omitempty"`
-	UpdatedAt   time.Time    `json:"updatedAt,omitempty"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Persona     string          `json:"persona,omitempty"`
+	Nodes       []CanvasNode    `json:"nodes"`
+	Edges       []CanvasEdge    `json:"edges"`
+	Schedule    *CanvasSchedule `json:"schedule,omitempty"`
+	Version     int             `json:"version,omitempty"`
+	UpdatedAt   time.Time       `json:"updatedAt,omitempty"`
+}
+
+// CanvasSchedule 画布定时触发配置（v5.5.98）：intervalMinutes 与 cron 二选一。
+type CanvasSchedule struct {
+	Enabled         bool   `json:"enabled"`
+	Mode            string `json:"mode,omitempty"` // interval | cron
+	IntervalMinutes int    `json:"intervalMinutes,omitempty"`
+	Cron            string `json:"cron,omitempty"` // 5 字段：分 时 日 月 周
+	Timezone        string `json:"timezone,omitempty"`
+	Goal            string `json:"goal,omitempty"`
+	Model           string `json:"model,omitempty"`
+	Persona         string `json:"persona,omitempty"`
 }
 
 // CanvasNode 画布节点。Type 决定哪些字段生效。
 type CanvasNode struct {
-	ID       string            `json:"id"`
-	Type     string            `json:"type"` // trigger|keypoint|model|agent|tool|condition|review|note
-	Label    string            `json:"label,omitempty"`
-	Keypoint string            `json:"keypoint,omitempty"`
-	Model    string            `json:"model,omitempty"`
-	AgentID  string            `json:"agentId,omitempty"`
-	Tool     string            `json:"tool,omitempty"`
-	Config   map[string]string `json:"config,omitempty"`
-	X        float64           `json:"x,omitempty"`
-	Y        float64           `json:"y,omitempty"`
+	ID          string            `json:"id"`
+	Type        string            `json:"type"` // trigger|keypoint|model|agent|tool|module|plugin|collab|condition|review|note
+	Label       string            `json:"label,omitempty"`
+	Keypoint    string            `json:"keypoint,omitempty"`
+	Model       string            `json:"model,omitempty"`
+	AgentID     string            `json:"agentId,omitempty"`
+	Tool        string            `json:"tool,omitempty"`
+	Module      string            `json:"module,omitempty"`
+	Action      string            `json:"action,omitempty"`
+	Plugin      string            `json:"plugin,omitempty"`
+	RemoteAgent string            `json:"remoteAgent,omitempty"`
+	Skill       string            `json:"skill,omitempty"`
+	Input       string            `json:"input,omitempty"`
+	Config      map[string]string `json:"config,omitempty"`
+	X           float64           `json:"x,omitempty"`
+	Y           float64           `json:"y,omitempty"`
 }
 
 // CanvasEdge 画布有向边。Condition 节点用 Label=true/false 区分分支。

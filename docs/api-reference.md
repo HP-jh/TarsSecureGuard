@@ -902,3 +902,19 @@ API Key 不是会话，注销它没有语义。
 
 ### GET /api/admin/oauth/status
 OAuth 配置健康视图：是否启用、缺哪几项、当前会话数。只给开关与计数，不泄密。
+
+
+## 跨客户端智能体协作（v5.5.98）
+
+> 仅当 `state/collab-policy.json` 的 `enabled=true` 时开放；关闭时以下客户端面与管理面均返回 404。
+> 客户端面走独立令牌头 `X-TSG-Collab-Token: tsgcol_…`（或 `Authorization: Bearer tsgcol_…`），
+> 网关只保存令牌 SHA-256 哈希，状态持久化在 `state/collab-bus.json`；管理面沿用登录身份与角色下限。
+
+- `GET /api/collab/clients`：列出已登记远端客户端（在线状态、技能、排队/运行任务数）；`POST /api/collab/clients` 需 admin 写权限，登记或轮换客户端并一次性返回 `token`（`agent`、`name`、`skills`、`expiresMinutes`、`replace`）。
+- `POST /api/collab/clients/revoke`：吊销指定 `agent` 的客户端，排队/运行中任务标记 `cancelled`。
+- `POST /api/collab/dispatch`：管理面发跨端任务（角色下限 `admin`/`global_admin`/`team_lead`/`user`）；网关签发深度 1 的委托票据并排队，`waitSeconds` 0–120 可选同步等待终态（超时返回 HTTP 202 与 `pending:true`）。
+- `GET /api/collab/tasks`：管理面查询任务列表（`?limit=`/`?status=`）或单条详情（`?id=`），含 `ticketJti`，不返回票据本体。
+- `POST /api/collab/client/heartbeat`：客户端心跳，刷新在线状态（45 秒在线窗口），可更新名称、技能与元数据。
+- `GET /api/collab/client/inbox`：客户端查看发往自己的排队/运行任务摘要（不含正文与结果）。
+- `POST /api/collab/client/claim`：客户端原子领取最早排队任务（可指定 `taskId`），任务从 `queued` 变 `running`。
+- `POST /api/collab/client/result`：客户端回传所属运行中任务的结果（`status=completed|failed`，结果上限 64000 字）；结束后通过通知通道唤醒等待中的发单请求。

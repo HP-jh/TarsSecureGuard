@@ -1,6 +1,6 @@
 package main
 
-// keypoint_http.go —— 关键点编排管理端接口（v5.5.97）。
+// keypoint_http.go —— 关键点编排管理端接口（v5.5.98）。
 //   GET  /api/admin/keypoints   注册表 + 当前配置 + 解析后的关键点计划
 //   POST /api/admin/keypoints   更新预设/顺序/禁用/覆盖/生效画布（reset=true 恢复默认）
 

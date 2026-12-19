@@ -3,8 +3,21 @@
 > 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
 > 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
 
-共 201 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+共 209 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
 本索引不做方法推断——宁可少写，也不写错。
+
+## registerRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/collab/clients` | `collabGuard(handleCollabClients)` |
+| `/api/collab/clients/revoke` | `collabWrite(handleCollabClientsRevoke)` |
+| `/api/collab/dispatch` | `collabGuard(guardRoles("/api/collab/dispatch", handleCollabDispatch, "admin", "global_admin", "team_lead", "user"))` |
+| `/api/collab/tasks` | `collabGuard(handleCollabTasks)` |
+| `/api/collab/client/heartbeat` | `collabClientGuard(handleCollabClientHeartbeat)` |
+| `/api/collab/client/inbox` | `collabClientGuard(handleCollabClientInbox)` |
+| `/api/collab/client/claim` | `collabClientGuard(handleCollabClientClaim)` |
+| `/api/collab/client/result` | `collabClientGuard(handleCollabClientResult)` |
 
 ## registerFrontendRoutes
 

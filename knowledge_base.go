@@ -75,9 +75,9 @@ type KnowledgeEntry struct {
 	Checksum    string                 `json:"checksum"`               // SHA-256(content) 用于完整性校验
 	EncryptedBy string                 `json:"encrypted_by"`           // "system" / "user" / "dual" / ""
 	Builtin     bool                   `json:"builtin"`                // v5.5.83：随二进制提供的内置常识，不允许删除
-	Format      string                 `json:"format,omitempty"`       // v5.5.97：markdown | text
-	FrontMatter map[string]interface{} `json:"front_matter,omitempty"` // v5.5.97：Markdown YAML frontmatter
-	Links       []string               `json:"links,omitempty"`        // v5.5.97：Obsidian [[wikilinks]] 目标
+	Format      string                 `json:"format,omitempty"`       // v5.5.98：markdown | text
+	FrontMatter map[string]interface{} `json:"front_matter,omitempty"` // v5.5.98：Markdown YAML frontmatter
+	Links       []string               `json:"links,omitempty"`        // v5.5.98：Obsidian [[wikilinks]] 目标
 }
 
 // KnowledgeBase 知识库管理器

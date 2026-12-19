@@ -2116,3 +2116,22 @@ textarea.orch-input { resize: vertical; min-height: 54px; }
 @media (max-width: 760px) { .orch-kp-controls { grid-template-columns: 1fr; } .orch-kp-ctl { flex-basis: 100px; } }
 
 .orch-note { margin-top: 6px; }
+
+/* v5.5.98 画布扩展：定时执行与跨客户端智能体协作 */
+.orch-extra-root { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(420px, 1.35fr); gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--c-border); }
+@media (max-width: 1180px) { .orch-extra-root { grid-template-columns: 1fr; } }
+.orch-extra-card { border: 1px solid var(--c-border); border-radius: 12px; padding: 10px; background: var(--c-bg-2); display: flex; flex-direction: column; gap: 8px; }
+.orch-extra-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.orch-extra-status { color: var(--c-text-secondary, var(--c-text-2)); line-height: 1.5; }
+.orch-check { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--c-text-2); }
+.orch-collab-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; }
+.orch-collab-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 1px solid var(--c-border); border-radius: 8px; }
+.orch-collab-row-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.orch-collab-agent { font-size: 12px; font-weight: 600; word-break: break-all; }
+.orch-collab-form-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.orch-collab-token-box pre.orch-collab-token { margin: 4px 0 0; padding: 8px; border-radius: 8px; background: var(--c-bg); border: 1px solid var(--c-border); font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+.orch-collab-task { padding: 6px 0; border-bottom: 1px dashed var(--c-border); display: flex; flex-direction: column; gap: 2px; }
+.orch-collab-result { white-space: pre-wrap; word-break: break-word; }
+.orch-collab-dispatch-out { white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+.orch-collab-ok { color: var(--c-green, #22c55e); }
+.orch-collab-error { color: var(--c-red, #ef4444); }

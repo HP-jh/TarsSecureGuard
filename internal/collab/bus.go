@@ -85,6 +85,12 @@ type Bus struct {
 	audit   []AuditEntry
 	clock   func() time.Time
 	maxTTL  time.Duration
+	// v5.5.98：跨客户端任务队列与持久化（broker.go）。
+	clients   map[string]*remoteClient
+	tasks     map[string]*RemoteTask
+	taskOrder []string
+	notify    chan struct{}
+	storePath string
 	// RequirePQ 为 true 时，票据必须带可验证的 ML-DSA 证明。
 	RequirePQ bool
 }
@@ -96,6 +102,8 @@ func NewBus(pub ed25519.PublicKey) *Bus {
 		agents:  map[string]*entry{},
 		seen:    map[string]time.Time{},
 		revoked: map[string]time.Time{},
+		clients: map[string]*remoteClient{},
+		tasks:   map[string]*RemoteTask{},
 		maxTTL:  maximumTTL(),
 		clock:   time.Now,
 	}
@@ -314,6 +322,9 @@ func (b *Bus) appendAudit(t Task, from, to, outcome, code, scope string) AuditEn
 	}
 	e.Hash = auditHash(e)
 	b.audit = append(b.audit, e)
+	if b.storePath != "" {
+		_ = b.saveLocked()
+	}
 	return e
 }
 

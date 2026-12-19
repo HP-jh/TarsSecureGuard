@@ -25,6 +25,7 @@ type KeypointCfg = state.KeypointCfg
 type KeypointOverride = state.KeypointOverride
 type CanvasCfg = state.CanvasCfg
 type CanvasFlow = state.CanvasFlow
+type CanvasSchedule = state.CanvasSchedule
 type CanvasNode = state.CanvasNode
 type CanvasEdge = state.CanvasEdge
 type ModelAlias = state.ModelAlias

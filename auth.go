@@ -49,6 +49,11 @@ func isPublicRoute(p string) bool {
 	if p == "/api/i18n/bundle" || p == "/api/i18n/languages" || p == "/api/i18n/stream" {
 		return true
 	}
+	// v5.5.98 跨客户端协作客户端面：自带独立令牌鉴权（非网关 API Key），
+	// 路由处理器内 fail-closed 校验令牌且受 WAF 前置保护；未启用协作面一律 404。
+	if strings.HasPrefix(p, "/api/collab/client/") {
+		return true
+	}
 	// /ws/events 不是公共路由：它推送拦截事件、IP、路由，必须鉴权。
 	return p == "/" || p == "/index.html" || p == "/admin" || p == "/health"
 }

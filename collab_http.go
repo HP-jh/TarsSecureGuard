@@ -61,6 +61,7 @@ type collabPolicyFile struct {
 var (
 	collabBusOnce sync.Once
 	collabBusVal  *collab.Bus
+	collabBusErr  error
 	collabBroker  *agentbrowser.Broker
 	collabBrokerM sync.Mutex
 )
@@ -84,14 +85,24 @@ func collabEnabled() bool { return loadCollabPolicy().Enabled }
 // 复用 mesh 私钥：一个网关只有一份身份，避免"多把根钥"带来的吊销难题。
 func getCollabBus() (*collab.Bus, error) {
 	collabBusOnce.Do(func() {
+		collabBusErr = nil
 		priv, err := loadMeshKey()
 		if err != nil {
+			collabBusErr = err
 			return
 		}
-		collabBusVal = collab.NewBus(priv.Public().(ed25519.PublicKey))
-		collabBusVal.RequirePQ = meshRequirePQ()
+		b := collab.NewBus(priv.Public().(ed25519.PublicKey))
+		b.RequirePQ = meshRequirePQ()
+		if err := b.SetStorePath(filepath.Join(appDir(), "state", "collab-bus.json")); err != nil {
+			collabBusErr = err
+			return
+		}
+		collabBusVal = b
 	})
 	if collabBusVal == nil {
+		if collabBusErr != nil {
+			return nil, collabBusErr
+		}
 		return nil, errors.New("协作总线未初始化（网关身份密钥不可用）")
 	}
 	return collabBusVal, nil

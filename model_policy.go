@@ -1,6 +1,6 @@
 package main
 
-// model_policy.go —— v5.5.97 基于模型的网关执行策略。
+// model_policy.go —— v5.5.98 基于模型的网关执行策略。
 //
 // 用户可以选择速度优先 / 均衡 / 稳定优先，并覆盖超时、重试、缓存模式与兜底模型。
 // 模式先给基线参数，再按模型库中的模型画像微调：
@@ -159,7 +159,7 @@ func estimateMessagesTokens(msgs []Message) int {
 }
 
 // effectiveModelPolicy 计算某个模型 + 请求在用户策略下的有效执行参数。
-// v5.5.97：当 gatewayPolicy.mode 未显式设置时，是否采用关键点编排/职业默认档
+// v5.5.98：当 gatewayPolicy.mode 未显式设置时，是否采用关键点编排/职业默认档
 // 由 keypointEffectivePolicyMode 决定；用户显式设置的模式永远优先。
 func effectiveModelPolicy(model string, msgs []Message) GatewayPolicySnapshot {
 	raw := gatewayPolicyConfigSnapshot()

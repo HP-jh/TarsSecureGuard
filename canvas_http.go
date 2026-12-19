@@ -1,6 +1,6 @@
 package main
 
-// canvas_http.go —— 画布工作流管理端与智能体执行入口（v5.5.97）。
+// canvas_http.go —— 画布工作流管理端与智能体执行入口（v5.5.98）。
 //   GET  /api/admin/canvas             画布列表 + 模板 + 可选节点元数据
 //   POST /api/admin/canvas             保存/更新画布
 //   POST /api/admin/canvas/validate    校验草稿画布
@@ -118,11 +118,25 @@ func handleCanvasGet(w http.ResponseWriter) {
 		p := &builtInPersonas[i]
 		personas = append(personas, map[string]interface{}{"id": p.ID, "name": p.Name, "icon": p.Icon})
 	}
+	remoteAgents := []map[string]interface{}{}
+	if collabEnabled() {
+		if bus, err := getCollabBus(); err == nil {
+			for _, c := range bus.ListRemoteClients() {
+				remoteAgents = append(remoteAgents, map[string]interface{}{
+					"agent": c.Agent, "name": c.Name, "skills": c.Skills,
+					"online": c.Online, "revoked": c.Revoked, "pending": c.Pending, "running": c.Running,
+				})
+			}
+		}
+	}
 	kernel.WriteJSON(w, map[string]interface{}{
 		"ok": true, "moduleEnabled": moduleEnabledByID("keypointOrchestration"),
 		"flows": flows, "active": cfgSnap.ActiveCanvas, "templates": canvasTemplates(),
 		"keypoints": keypointRegistry, "agents": canvasAgentsList(), "tools": canvasToolsList(),
 		"models": canvasModelsList(), "personas": personas,
+		"modules": canvasModuleActionsList(), "plugins": canvasPluginList(),
+		"remoteAgents": remoteAgents, "scheduleStatus": canvasScheduleStatus(),
+		"collabEnabled": collabEnabled(),
 	})
 }
 
@@ -390,9 +404,19 @@ func handleCanvasRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := runCanvasCompiled(r.Context(), id, compiled, req)
+	if out.StageError != "" {
+		kernel.WriteJSONStatus(w, http.StatusBadGateway, map[string]interface{}{
+			"ok": false, "dryRun": false, "canvasId": flow.ID, "error": out.StageError,
+			"compiled": compiled, "result": out.Result, "stages": out.Stages,
+		})
+		return
+	}
 	resp := map[string]interface{}{
 		"ok": true, "dryRun": false, "canvasId": flow.ID,
-		"compiled": compiled, "result": out.Result,
+		"compiled": compiled, "result": out.Result, "stages": out.Stages,
+	}
+	if out.Output != "" {
+		resp["output"] = out.Output
 	}
 	if out.Review != "" {
 		resp["review"] = out.Review

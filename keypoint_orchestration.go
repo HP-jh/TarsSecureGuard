@@ -1,6 +1,6 @@
 package main
 
-// keypoint_orchestration.go —— v5.5.97 关键点编排。
+// keypoint_orchestration.go —— v5.5.98 关键点编排。
 //
 // 网关把一次请求经过的关键步骤显式建模为关键点（安全入站、职业提示、模型选择、
 // 策略调优、智能体规划、工具守门、模型执行、复核验证、审计留痕），并允许在
@@ -200,6 +200,10 @@ func cloneCanvasFlow(f CanvasFlow) CanvasFlow {
 		}
 	}
 	out.Edges = append([]CanvasEdge(nil), f.Edges...)
+	if f.Schedule != nil {
+		sc := *f.Schedule
+		out.Schedule = &sc
+	}
 	return out
 }
 

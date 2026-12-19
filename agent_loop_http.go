@@ -108,7 +108,7 @@ type loopChatAdapter struct {
 	id           Identity
 	model        string
 	defs         []agent.ToolDef
-	SystemPrompt string // v5.5.97：职业提示/画布智能体角色追加到系统提示
+	SystemPrompt string // v5.5.98：职业提示/画布智能体角色追加到系统提示
 }
 
 func (a *loopChatAdapter) Chat(ctx context.Context, msgs []agent.Message, tools []agent.ToolDef, maxTokens int) (agent.ChatReply, error) {
@@ -342,7 +342,7 @@ func handleAgentLoop(w http.ResponseWriter, r *http.Request) {
 			req.Model = km
 		}
 	}
-	// v5.5.97：目标文本进入智能体循环前走统一入站安全链（tripwire/PII/语义护栏）。
+	// v5.5.98：目标文本进入智能体循环前走统一入站安全链（tripwire/PII/语义护栏）。
 	{
 		cr := ChatRequest{Model: req.Model, Messages: []Message{{Role: "user", Content: req.Goal}}}
 		if _, ok := prepareChatSecurity(w, r, &cr); !ok {

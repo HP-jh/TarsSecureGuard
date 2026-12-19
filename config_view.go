@@ -59,7 +59,7 @@ var configPathAllowSet = map[string]bool{
 	"cloud.deepseek.apiKey": true, "cloud.deepseek.baseUrl": true, "cloud.deepseek.name": true,
 	"search.apiKey": true, "search.engine": true,
 	"security.mode": true, "security.auditLogEnabled": true,
-	// v5.5.97：模型库自动更新与模型驱动网关策略
+	// v5.5.98：模型库自动更新与模型驱动网关策略
 	"modelLibrary.autoUpdate": true, "modelLibrary.updateHours": true,
 	"modelLibrary.maxModels": true, "modelLibrary.query": true,
 	"gatewayPolicy.mode": true, "gatewayPolicy.timeoutMs": true,

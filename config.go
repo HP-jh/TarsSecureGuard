@@ -45,7 +45,7 @@ func loadConfig() {
 	// v5.0 接线：别名表随配置加载/热重载重建（此前 initModelAliases 从未被调用，
 	// 导致 modelAliases 配置项完全失效）
 	defer initModelAliases()
-	// v5.5.97：先在局部 next 上完成默认值/反序列化，解析完成后再一次性替换
+	// v5.5.98：先在局部 next 上完成默认值/反序列化，解析完成后再一次性替换
 	// 全局 cfg。旧实现先 cfg = Config{} 再读文件/迁移，期间并发请求会读到零值
 	// 配置（WAF 开关为 false 的撕裂窗口）；现在文件 IO 和 schema 迁移不再影响读者。
 	next := Config{}

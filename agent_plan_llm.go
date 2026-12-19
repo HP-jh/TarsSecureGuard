@@ -1,7 +1,7 @@
 package main
 
 // agentplan_llm.go —— 智能体计划的模型规划器与审计适配器（v5.5.25 从 agentplan_http.go 拆出）。
-// v5.5.97：规划器接入关键点链路 —— 模型来自职业×模型库/model.select，
+// v5.5.98：规划器接入关键点链路 —— 模型来自职业×模型库/model.select，
 // 职业提示词只在 persona.profile 关键点启用时注入；agent.plan 关闭时拒绝模型规划。
 
 import (

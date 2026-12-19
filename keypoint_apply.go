@@ -1,6 +1,6 @@
 package main
 
-// keypoint_apply.go —— v5.5.97 关键点链路的运行时接线：聊天、配置下发与校验保存。
+// keypoint_apply.go —— v5.5.98 关键点链路的运行时接线：聊天、配置下发与校验保存。
 
 import "strings"
 

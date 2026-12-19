@@ -142,3 +142,35 @@ mesh 卡/信封，也驱动 `Bus.RequirePQ` 决定是否强制要求票据带 PQ
 - 下载配额靠"导航前核算目录"实现：**驱动在某次导航期间连续下载、直到导航完才被发现超限**，这一跳的字节已经落盘；要真正实时掐断需要驱动侧 `onDownloadWillBegin` / `will-download` 钩子。核算只数普通文件、不跟随符号链接，且到达上限即停止累加（防止"几百万小文件"把核算本身变成攻击点）。
 - 解析锁要求驱动在 `Navigate` 之后按 `Session.Args()` 启动（args 里带着当时钉住的 IP）；换一个 host 需要重启驱动。白名单只能是字面域名，带 `*` 的条目会在 `NewBroker` 阶段直接报错。
 - 票据吊销只有"过期"和"JTI 一次性"，没有主动吊销列表；泄露票据的最坏窗口 = TTL（≤5 分钟）。
+
+---
+
+## 六、v5.5.98 跨客户端智能体协作调研与落地（网关持久化任务队列）
+
+### 6.1 调研结论：为什么必须依赖网关
+
+对比现有协议与工具后，跨客户端协作缺的不是"再包一层 RPC"，而是**可审计的离线任务队列 + 短票据授权 + 客户端身份**：
+
+1. **A2A（Agent2Agent）** 给出了 Agent Card、任务生命周期（submitted/working/completed/failed/canceled）与 401/403 语义，适合公网 HTTPS 的在线直连；但它默认双方可达，不解决家里/办公室客户端位于 NAT 后、离线重连、由网关统一收口鉴权与审计的问题。
+2. **MCP** 是模型到工具/资源的上下文协议，不提供跨客户端长驻任务队列、客户端心跳与领取语义；把跨端任务塞进 MCP 工具调用会丢失队列持久化与终态证据。
+3. **消息队列/自建 WebSocket 中继** 能转发消息，但把授权留给客户端自己判断，违背本仓库"网关做授权与证据签发者"的边界；也不天然复用现有委托票据、nonce/JTI 防重放与哈希链审计。
+4. **因此网关的差异化能力是**：客户端只持有网关签发的一次性明文令牌（网关落盘只存 SHA-256 哈希）；管理面发单时网关签发深度 1 的委托票据并校验角色下限；任务在网关持久化排队，客户端上线后靠心跳/收件箱/原子领取/回传完成闭环；任何状态迁移都进协作审计哈希链，网关重启后任务不丢。
+
+### 6.2 v5.5.98 落地事实
+
+| 能力 | 位置 | 关键约束 |
+|---|---|---|
+| 持久化任务 Broker | `internal/collab/broker.go`、`internal/collab/bus.go` | 状态文件 `state/collab-bus.json`（原子写入，0600）；最多 128 客户端、任务终态裁剪上限 400；客户端令牌 `tsgcol_` 仅存 SHA-256 哈希，TTL 1 分钟–7 天（默认 24 小时）；在线窗口 45 秒；吊销客户端会取消其 queued/running 任务 |
+| 任务生命周期 | `ApproveRemoteTask` / `ClaimRemoteTask` / `CompleteRemoteTask` | `queued → running → completed|failed`，过期自动 `expired`，取消 `cancelled`；仅所属客户端可领取/回传；结果上限 64000 字、错误 1000 字；nonce/JTI 一次性防重放 |
+| 管理面 HTTP | `routes.go`、`collab_client_http.go` | `/api/collab/clients`（GET 列表；POST 需 admin，仅本次返回明文 token）、`/api/collab/clients/revoke`、`/api/collab/dispatch`（角色下限 admin/global_admin/team_lead/user，`waitSeconds` 0–120，超时返回 202 + `pending:true`）、`/api/collab/tasks`（列表/按 id 查询，返回 `ticketJti` 不返回票据本体） |
+| 客户端面 HTTP | `collab_client_http.go`、`auth.go` | `X-TSG-Collab-Token` 或 `Authorization: Bearer tsgcol_*`；`/api/collab/client/heartbeat|inbox|claim|result`；协作面关闭统一 404；认证失败 401 并写 `COLLAB_CLIENT_AUTH_DENY` 审计；body 上限 512KB + `DisallowUnknownFields` |
+| 审计事件 | `internal/collab/bus.go` 持久化哈希链 | `COLLAB_CLIENT_ENROLL/ENROLL_DENY/AUTH_DENY/REVOKE/CLAIM/RESULT`、`COLLAB_DISPATCH/DENY` 及任务 `expire` |
+| 画布阶段流水线 | `canvas_compile.go`、`canvas_pipeline.go`、`canvas_modules.go` | 节点类型新增 `module`（内置模块动作经工具守门执行）、`plugin`（侧车插件 `/invoke` 声明动作）、`collab`（跨客户端智能体阶段，经网关发单并可选等待）；前一阶段输出默认作为后一阶段输入，模板支持 `{{goal}}/{{prev}}/{{context}}` |
+| 画布定时执行 | `canvas_schedule.go`、`boot.go` | 支持 `interval`（1–10080 分钟）与 5 段 cron；状态落盘 `state/canvas-schedule.json`；每 10 秒 tick、同一画布防重入、执行前过入站扫描与语义分级、5 分钟超时；审计 `CANVAS_SCHEDULE_START/SKIP/SECURITY_BLOCK/DONE` |
+| 前端 | `frontend/app.11.canvas.js`、`app.12.canvas-panel.js`、`app.13.orchestration-extra.js`、`index.html`、`app.css` | 画布工具栏新增模块动作/插件动作/跨端智能体节点；属性检查器可编辑目标客户端/技能/输入模板；新增「定时执行」与「跨客户端智能体协作」面板（令牌一次性显示、客户端心跳状态与吊销、直接派单、最近任务、审计链校验） |
+
+### 6.3 已知边界与后续
+
+- 跨端任务正文与结果会随 `state/collab-bus.json` 落盘（0600），供 NAT 后离线客户端重连领取；管理面查询可读正文，客户端面 inbox 只给摘要。不要把它当作端到端加密的不可信中继——信任根仍是网关主机。
+- `/api/collab/client/*` 在主鉴权中间件按公开前缀放行，由 WAF 与 `collabClientGuard` 独立 fail-closed 校验令牌；它不暴露任何管理面权限。
+- 侧车插件 `/invoke` 需要插件处于 running 且 manifest 声明 action；本轮测试覆盖内置模块动作与跨端阶段，插件运行路径沿用既有 sidecarHub 逻辑。

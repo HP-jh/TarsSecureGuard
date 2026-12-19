@@ -2,7 +2,6 @@
 /* TarsSecureGuard UI — 关键点编排 + 画布工作流（v5.5.97）
    纯 DOM API 构建动态内容（零 innerHTML），画布节点图可拖拽、连线、保存、
    编译成关键点计划并直接交给 /api/agent/canvas/run 执行智能体。 */
-
 const OrchState = {
   loaded: false,
   kp: null,
@@ -25,29 +24,26 @@ const OrchState = {
   io: false,
   modelListEl: null,
   canvasData: {},
+  modules: [], plugins: [], remoteAgents: [], scheduleStatus: {}, collabEnabled: false,
 };
-
 const ORCH_NODE_TYPES = [
   ['keypoint', '关键点'], ['model', '模型'], ['agent', '智能体'], ['tool', '工具'],
+  ['module', '模块动作'], ['plugin', '插件动作'], ['collab', '跨端智能体'],
   ['condition', '条件分支'], ['review', '复核'], ['trigger', '触发器'], ['note', '备注'],
 ];
-
 function orchEl(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined && text !== null) e.textContent = String(text);
   return e;
 }
-
 function orchInput(tag, cls, value) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (tag === 'input' || tag === 'textarea') e.value = value == null ? '' : String(value);
   return e;
 }
-
 function orchClone(obj) { return JSON.parse(JSON.stringify(obj)); }
-
 async function orchFetch(path, method, body) {
   const opts = { method: method || 'GET', headers: API._headers() };
   if (body !== undefined) opts.body = JSON.stringify(body);
@@ -68,7 +64,6 @@ async function orchFetch(path, method, body) {
   }
   return data;
 }
-
 function orchSetDirty(flag) {
   OrchState.dirty = !!flag;
   const tag = document.getElementById('orch-dirty');
@@ -77,18 +72,14 @@ function orchSetDirty(flag) {
     tag.className = 'tag ' + (OrchState.dirty ? 'tag-red' : 'tag-green');
   }
 }
-
 function orchFindNode(id) {
   if (!OrchState.canvas) return null;
   return (OrchState.canvas.nodes || []).find(n => n.id === id) || null;
 }
-
 function orchFlowMeta(id) {
   return (OrchState.flows || []).find(f => f.id === id) || null;
 }
-
 function orchSafeModelLabel(m) { return String(m || ''); }
-
 // ===================== 静态页面骨架 =====================
 function renderOrchestration() {
   return `
@@ -152,17 +143,17 @@ function renderOrchestration() {
         <datalist id="orch-model-options"></datalist>
         <div id="orch-run-output" class="orch-run-output text-sm"></div>
       </div>
+      <div id="orch-extra-root" class="orch-extra-root"></div>
     </section>
   </div>`;
 }
-
 // ===================== 初始化与加载 =====================
 async function initOrchestration() {
   if (!document.getElementById('canvas-stage')) return;
   orchBindStatic();
   await orchLoadAll();
+  if (window.orchAfterLoad) window.orchAfterLoad();
 }
-
 function orchBindStatic() {
   document.getElementById('orch-refresh-btn').addEventListener('click', () => orchLoadAll(true));
   document.getElementById('orch-save-kp-btn').addEventListener('click', () => orchSaveKeypoints());
@@ -190,7 +181,6 @@ function orchBindStatic() {
   });
   document.getElementById('orch-compile-btn').addEventListener('click', () => orchCompileCanvas());
   document.getElementById('orch-run-btn').addEventListener('click', () => orchRunCanvas());
-
   if (!window.__orchStageBound) {
     window.addEventListener('pointermove', orchOnPointerMove);
     window.addEventListener('pointerup', orchOnPointerUp);
@@ -198,7 +188,6 @@ function orchBindStatic() {
   }
   orchBuildPalette();
 }
-
 async function orchLoadAll(showToast) {
   const box = document.getElementById('orch-summary');
   if (box) box.textContent = '正在读取关键点链路与画布…';
@@ -213,6 +202,9 @@ async function orchLoadAll(showToast) {
     OrchState.models = cv.models || [];
     OrchState.personas = cv.personas || [];
     OrchState.keypoints = cv.keypoints || kp.registry || [];
+    OrchState.modules = cv.modules || []; OrchState.plugins = cv.plugins || [];
+    OrchState.remoteAgents = cv.remoteAgents || []; OrchState.scheduleStatus = cv.scheduleStatus || {};
+    OrchState.collabEnabled = !!cv.collabEnabled;
     OrchState.active = cv.active || '';
     OrchState.loaded = true;
     orchFillSelects();
@@ -563,6 +555,9 @@ function orchAddNode(type) {
   if (type === 'keypoint') n.keypoint = 'persona.profile';
   if (type === 'agent') n.agentId = 'default';
   if (type === 'tool') n.tool = (OrchState.tools && OrchState.tools[0]) || 'tars_status';
+  if (type === 'module') { const m = (OrchState.modules || []).find(x => x.enabled) || (OrchState.modules || [])[0]; n.module = m ? m.module : 'builtinTools'; n.action = m ? m.action : 'status'; }
+  if (type === 'plugin') { const p = (OrchState.plugins || []).find(x => x.invokeReady) || (OrchState.plugins || [])[0]; n.plugin = p ? p.id : ''; n.action = p && p.actions && p.actions[0] || ''; }
+  if (type === 'collab') { const r = (OrchState.remoteAgents || [])[0]; n.remoteAgent = r ? r.agent : ''; n.skill = r && r.skills && r.skills[0] || 'agent.run'; n.config = { waitSeconds: '60' }; }
   if (type === 'condition') n.config = { when: 'always' };
   if (type === 'note') n.label = '说明';
   c.nodes.push(n);
@@ -600,6 +595,7 @@ function orchRenderEditor() {
   orchSetDirty(OrchState.dirty);
   orchRenderStage();
   orchRenderInspector();
+  if (window.orchRenderExtra) window.orchRenderExtra();
 }
 
 function orchNodeSubtitle(n) {
@@ -610,6 +606,9 @@ function orchNodeSubtitle(n) {
   if (n.type === 'model') return n.model ? n.model : '自动选择模型';
   if (n.type === 'agent') return '智能体：' + (n.agentId || '默认');
   if (n.type === 'tool') return '工具：' + (n.tool || '未选择');
+  if (n.type === 'module') return '模块：' + (n.module || '未选') + '.' + (n.action || '');
+  if (n.type === 'plugin') return '插件：' + (n.plugin || '未选') + '.' + (n.action || '');
+  if (n.type === 'collab') return '跨端：' + (n.remoteAgent || '未选') + ' / ' + (n.skill || '');
   if (n.type === 'condition') return '当 ' + ((n.config || {}).when || 'always');
   if (n.type === 'review') return n.model ? '复核：' + n.model : '自动复核';
   if (n.type === 'note') return '备注';

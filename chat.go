@@ -297,7 +297,7 @@ func handleChat(w http.ResponseWriter, r *http.Request) {
 	// v3.0.4 [MT_ROUTER]：叠加租户/组路由偏好（Rule A 无值取全集；组优先于租户）
 	// v3.0.5：透传 trace_id（纯观测；X-Trace-Id 响应头 + 后端出站头 + 路由/后端 span）
 	pref := tenantPreferredBackends(id.Tenant, id.Groups)
-	// v5.5.97 关键点链路：职业提示注入 + 职业×模型库自动选模（显式模型优先）+ 审计。
+	// v5.5.98 关键点链路：职业提示注入 + 职业×模型库自动选模（显式模型优先）+ 审计。
 	routeModel := req.Model
 	if kp := applyKeypointChat(&req, &routeModel, currentPersona().ID, id.Name); routeModel != "" && (req.Model == "" || strings.EqualFold(strings.TrimSpace(req.Model), "auto")) {
 		req.Model = routeModel
@@ -423,7 +423,7 @@ func handleAgent(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// v5.5.97：单智能体入口同样接入关键点链路（职业提示追加、空模型时按职业模型库选模）。
+	// v5.5.98：单智能体入口同样接入关键点链路（职业提示追加、空模型时按职业模型库选模）。
 	routeModel := ""
 	applyKeypointChat(&cr, &routeModel, currentPersona().ID, id.Name)
 	opts := ChatOpts{Tenant: id.Tenant, Ctx: r.Context()}
@@ -714,13 +714,13 @@ func handleV1(w http.ResponseWriter, r *http.Request) {
 			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]interface{}{"error": map[string]string{"message": "No messages"}})
 			return
 		}
-		// v5.5.97：与 /api/chat 共用同一条入站安全链，修正此前 /v1 绕过
+		// v5.5.98：与 /api/chat 共用同一条入站安全链，修正此前 /v1 绕过
 		// tripwire/语义护栏/入站 PII 脱敏的入口分叉问题。
 		id, ok := prepareChatSecurity(w, r, &req)
 		if !ok {
 			return
 		}
-		// v5.5.97 关键点链路：职业提示 + 职业×模型库自动选模；/v1 与 /api/chat 同链路。
+		// v5.5.98 关键点链路：职业提示 + 职业×模型库自动选模；/v1 与 /api/chat 同链路。
 		routeModel := req.Model
 		applyKeypointChat(&req, &routeModel, currentPersona().ID, id.Name)
 		if routeModel != "" && (req.Model == "" || strings.EqualFold(strings.TrimSpace(req.Model), "auto")) {

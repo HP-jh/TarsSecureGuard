@@ -1,6 +1,6 @@
 package main
 
-// v5.5.97 关键点编排与画布工作流测试。
+// v5.5.98 关键点编排与画布工作流测试。
 
 import (
 	"encoding/json"

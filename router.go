@@ -106,7 +106,7 @@ func rtCandidates() []string {
 	if ollamaReachable() {
 		out = append(out, "ollama")
 	}
-	// v5.5.97：已就绪的云端 provider 也纳入 bandit 候选（修复“云端只看静态路由”）。
+	// v5.5.98：已就绪的云端 provider 也纳入 bandit 候选（修复“云端只看静态路由”）。
 	ensureProviderRegistry()
 	for _, pid := range registryOrder() {
 		spec, ok := providerSpec(pid)

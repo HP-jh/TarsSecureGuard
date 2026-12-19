@@ -119,6 +119,134 @@ function orchRenderInspector() {
     addField('工具（白名单内）', sel).addEventListener('change', e => {
       n.tool = e.target.value; orchSetDirty(true); orchRefreshNodeLabel(n);
     });
+  } else if (n.type === 'module') {
+    const ms = OrchState.modules || [];
+    const sel = orchInput('select', 'orch-input');
+    const curKey = (n.module || '') + '.' + (n.action || '');
+    if (!ms.some(m => (m.module + '.' + m.action) === curKey)) {
+      const o = document.createElement('option'); o.value = curKey; o.textContent = curKey + '（未知或未选择）'; o.selected = true; sel.appendChild(o);
+    }
+    ms.forEach(m => {
+      const o = document.createElement('option');
+      o.value = m.module + '.' + m.action;
+      o.textContent = (m.enabled ? '' : '[模块关闭] ') + m.module + '.' + m.action + ' · ' + (m.title || '');
+      if (o.value === curKey) o.selected = true;
+      sel.appendChild(o);
+    });
+    addField('模块动作', sel).addEventListener('change', e => {
+      const v = e.target.value; const idx = v.indexOf('.');
+      n.module = v.slice(0, idx); n.action = v.slice(idx + 1);
+      orchSetDirty(true); orchRefreshNodeLabel(n); orchRenderInspector();
+    });
+    const cur = ms.find(m => m.module === n.module && m.action === n.action);
+    box.appendChild(orchEl('div', 'text-xs text-muted', cur ? ((cur.enabled ? '模块已启用：' : '⚠ 模块未启用，运行会被拦截：') + (cur.desc || cur.title || '')) : '请选择内置模块动作。'));
+    const ta = orchInput('textarea', 'orch-input', n.input || '');
+    ta.rows = 2; ta.placeholder = '输入模板（可选）：支持 {{goal}} / {{prev}} / {{context}}，留空则用上一阶段输出';
+    addField('输入模板', ta).addEventListener('input', e => { n.input = e.target.value; orchSetDirty(true); });
+    const keyHints = {
+      'webSearch.search': [['count', '结果数 1-20', '5']],
+      'webFetch.fetch': [['maxLen', '最大字符 200-20000', '6000']],
+      'contextGov.sharedInfoSearch': [['limit', '返回条数 1-100', '10']],
+      'contextGov.contextBuild': [['maxChars', '上下文字符 256-32000', '4096']],
+    }[curKey] || [];
+    keyHints.forEach(([key, ph, def]) => {
+      const inp = orchInput('input', 'orch-input', (n.config || {})[key] || '');
+      inp.placeholder = ph + '（默认 ' + def + '）';
+      addField(key, inp).addEventListener('input', e => {
+        n.config = n.config || {};
+        if (e.target.value.trim()) n.config[key] = e.target.value.trim(); else delete n.config[key];
+        orchSetDirty(true);
+      });
+    });
+  } else if (n.type === 'plugin') {
+    const ps = OrchState.plugins || [];
+    const psel = orchInput('select', 'orch-input');
+    if (!ps.some(p => p.id === n.plugin)) {
+      const o = document.createElement('option'); o.value = n.plugin || ''; o.textContent = (n.plugin || '未选择插件') + '（未安装或未选择）'; o.selected = true; psel.appendChild(o);
+    }
+    ps.forEach(p => {
+      const o = document.createElement('option');
+      o.value = p.id; o.textContent = (p.state === 'running' ? '' : '[' + (p.state || '未运行') + '] ') + p.id + ' · ' + (p.name || '') + ' v' + (p.version || '');
+      if (p.id === n.plugin) o.selected = true;
+      psel.appendChild(o);
+    });
+    addField('侧车插件', psel).addEventListener('change', e => {
+      n.plugin = e.target.value;
+      const p = ps.find(x => x.id === n.plugin);
+      n.action = (p && p.actions && p.actions[0]) || '';
+      orchSetDirty(true); orchRefreshNodeLabel(n); orchRenderInspector();
+    });
+    const curP = ps.find(p => p.id === n.plugin);
+    const asel = orchInput('select', 'orch-input');
+    const acts = (curP && curP.actions) || [];
+    if (n.action && !acts.includes(n.action)) {
+      const o = document.createElement('option'); o.value = n.action; o.textContent = n.action + '（未声明）'; o.selected = true; asel.appendChild(o);
+    }
+    acts.forEach(a => {
+      const o = document.createElement('option'); o.value = a; o.textContent = a;
+      if (a === n.action) o.selected = true;
+      asel.appendChild(o);
+    });
+    addField('插件动作', asel).addEventListener('change', e => {
+      n.action = e.target.value; orchSetDirty(true); orchRefreshNodeLabel(n);
+    });
+    box.appendChild(orchEl('div', 'text-xs text-muted', curP ? (curP.invokeReady ? '插件已运行且动作已声明，可经网关 /invoke 调用。' : '⚠ 插件未运行或未声明动作，运行会失败。') : '请选择已启用的侧车插件。'));
+    const ta = orchInput('textarea', 'orch-input', n.input || '');
+    ta.rows = 2; ta.placeholder = '传给插件 action 的输入（支持 {{goal}} 等模板）';
+    addField('插件输入', ta).addEventListener('input', e => { n.input = e.target.value; orchSetDirty(true); });
+    const to = orchInput('input', 'orch-input', (n.config || {}).timeoutSeconds || '');
+    to.type = 'number'; to.min = '1'; to.max = '60'; to.placeholder = '超时秒数 1-60（默认 20）';
+    addField('超时秒数', to).addEventListener('input', e => {
+      n.config = n.config || {};
+      if (e.target.value) n.config.timeoutSeconds = e.target.value; else delete n.config.timeoutSeconds;
+      orchSetDirty(true);
+    });
+  } else if (n.type === 'collab') {
+    const ras = OrchState.remoteAgents || [];
+    const rsel = orchInput('select', 'orch-input');
+    if (!ras.some(r => r.agent === n.remoteAgent)) {
+      const o = document.createElement('option'); o.value = n.remoteAgent || ''; o.textContent = (n.remoteAgent || '未选择客户端') + '（未登记）'; o.selected = true; rsel.appendChild(o);
+    }
+    ras.forEach(r => {
+      const o = document.createElement('option');
+      o.value = r.agent;
+      o.textContent = (r.online ? '● 在线 ' : (r.revoked ? '已吊销 ' : '○ 离线 ')) + r.agent + ' · ' + (r.name || '') + (r.skills && r.skills.length ? ' · ' + r.skills.join(',') : '');
+      if (r.agent === n.remoteAgent) o.selected = true;
+      rsel.appendChild(o);
+    });
+    addField('目标客户端', rsel).addEventListener('change', e => {
+      n.remoteAgent = e.target.value;
+      const r = ras.find(x => x.agent === n.remoteAgent);
+      if (r && r.skills && r.skills.length && !r.skills.includes(n.skill)) n.skill = r.skills[0];
+      orchSetDirty(true); orchRefreshNodeLabel(n); orchRenderInspector();
+    });
+    const curR = ras.find(r => r.agent === n.remoteAgent);
+    const listId = 'orch-collab-skills';
+    let dl = document.getElementById(listId);
+    if (!dl) { dl = document.createElement('datalist'); dl.id = listId; document.body.appendChild(dl); }
+    dl.replaceChildren();
+    ((curR && curR.skills) || []).forEach(sk => { const o = document.createElement('option'); o.value = sk; dl.appendChild(o); });
+    const skInp = orchInput('input', 'orch-input', n.skill || '');
+    skInp.setAttribute('list', listId); skInp.placeholder = '目标客户端声明的技能名，如 draft / web.search';
+    addField('技能', skInp).addEventListener('input', e => { n.skill = e.target.value.trim(); orchSetDirty(true); orchRefreshNodeLabel(n); });
+    box.appendChild(orchEl('div', 'text-xs text-muted', curR ? (curR.online ? '客户端在线（' + curR.pending + ' 排队 / ' + curR.running + ' 运行中）' : '⚠ 客户端当前离线；任务仍可排队，等待客户端上线领取。') : '⚠ 尚未登记跨客户端智能体；可在下方跨客户端协作面板登记令牌。'));
+    const inInp = orchInput('input', 'orch-input', (n.config || {}).intent || '');
+    inInp.placeholder = '任务意图（可选）';
+    addField('任务意图', inInp).addEventListener('input', e => {
+      n.config = n.config || {};
+      if (e.target.value.trim()) n.config.intent = e.target.value.trim(); else delete n.config.intent;
+      orchSetDirty(true);
+    });
+    const ta = orchInput('textarea', 'orch-input', n.input || '');
+    ta.rows = 2; ta.placeholder = '任务负载（可选，支持 {{goal}} / {{prev}} / {{context}}，留空用上一阶段输出）';
+    addField('任务负载', ta).addEventListener('input', e => { n.input = e.target.value; orchSetDirty(true); });
+    const ws = orchInput('input', 'orch-input', (n.config || {}).waitSeconds || '');
+    ws.type = 'number'; ws.min = '0'; ws.max = '300'; ws.placeholder = '等待秒数 0-300（默认 60；0=只排队不等待）';
+    addField('等待秒数', ws).addEventListener('input', e => {
+      n.config = n.config || {};
+      if (e.target.value !== '') n.config.waitSeconds = e.target.value; else delete n.config.waitSeconds;
+      orchSetDirty(true);
+    });
   } else if (n.type === 'condition') {
     const wi = orchInput('input', 'orch-input', (n.config || {}).when || 'always');
     wi.placeholder = 'always / len>=120 / contains:关键词 / persona:developer';
@@ -248,9 +376,11 @@ function orchFlowPayload() {
     nodes: (c.nodes || []).map(n => ({
       id: n.id, type: n.type, label: n.label || '',
       keypoint: n.keypoint || '', model: n.model || '', agentId: n.agentId || '', tool: n.tool || '',
-      config: n.config || {}, x: Number(n.x) || 0, y: Number(n.y) || 0,
+      module: n.module || '', action: n.action || '', plugin: n.plugin || '', remoteAgent: n.remoteAgent || '',
+      skill: n.skill || '', input: n.input || '', config: n.config || {}, x: Number(n.x) || 0, y: Number(n.y) || 0,
     })),
     edges: (c.edges || []).map(e => ({ from: e.from, to: e.to, label: e.label || '' })),
+    schedule: c.schedule ? orchClone(c.schedule) : null,
     version: c.version || 0,
   };
 }
@@ -430,7 +560,11 @@ async function orchRunCanvas() {
     });
     toast('画布智能体运行完成', 'success');
   } catch (e) {
-    orchRunOutput('运行失败', { lines: [e.message], raw: e.data || null });
+    const extraLines = [];
+    if (e.data && Array.isArray(e.data.stages)) {
+      e.data.stages.forEach(st => extraLines.push('阶段 ' + (st.label || st.id || st.type) + '：' + (st.status || '') + (st.error ? ' · ' + st.error : ' · ' + String(st.output || '').slice(0, 120))));
+    }
+    orchRunOutput(e.data && e.data.stages ? '阶段执行失败' : '运行失败', { lines: [e.message].concat(extraLines), raw: e.data || null });
     toast('运行画布失败：' + e.message, 'error');
   } finally {
     OrchState.busy = false;

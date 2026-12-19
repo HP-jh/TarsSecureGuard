@@ -8,6 +8,20 @@
 
 ## [Unreleased]
 
+## [v5.5.98] - 2026-12-19
+
+画布模块化、定时执行与跨客户端智能体协作轮：把内置模块动作、侧车插件、跨端智能体纳入同一张画布链路，并交付只能依赖网关完成的持久化跨客户端任务队列。
+
+### Added
+- **跨客户端智能体协作 Broker**：新增 `internal/collab/broker.go`，网关持久化任务队列（`state/collab-bus.json`，原子写入 0600）、客户端登记/令牌轮换（`tsgcol_` 仅存 SHA-256 哈希）、45 秒在线窗口心跳、原子领取、结果回传、任务过期/吊销、`WaitRemoteTask` 终态通知与审计哈希链持久化；重启后客户端与任务不丢。
+- **跨客户端 HTTP 面**：新增 `collab_client_http.go`，管理面 `/api/collab/clients`、`clients/revoke`、`dispatch`、`tasks`；客户端面 `/api/collab/client/heartbeat|inbox|claim|result`（独立令牌，fail-closed，协作面关闭统一 404）；路由登记进 `routes.go`，`docs/api-reference.md` 与 `docs/AGENT_COLLAB.md` 补齐调研、协议与边界说明。
+- **画布模块/插件/跨端节点**：`canvas_modules.go` 提供内置模块动作注册与统一调用契约、侧车插件 `/invoke` 调用；新增 `canvas_compile.go`、`canvas_pipeline.go`，画布编译为阶段流水线（`module`/`plugin`/`collab`/`agent`），上游输出默认传递给下游，支持 `{{goal}}/{{prev}}/{{context}}` 模板；跨端阶段经网关发单并可选等待终态。
+- **画布定时调度器**：新增 `canvas_schedule.go`，支持 `interval`（1–10080 分钟）与 5 段 cron，状态落盘 `state/canvas-schedule.json`，10 秒 tick、同画布防重入、执行前入站扫描与语义分级、5 分钟超时、审计 `CANVAS_SCHEDULE_*`。
+- **前端**：新增 `frontend/app.13.orchestration-extra.js`（定时执行与跨客户端协作面板：令牌一次性显示、客户端状态/吊销、直接派单、最近任务、审计链校验）；`app.11.canvas.js`/`app.12.canvas-panel.js` 支持模块/插件/跨端节点、属性编辑与阶段失败展示；`index.html`/`app.css`/`frontend_bundle_test.go` 同步。
+
+### Tests
+- 新增 `collab_broker_test.go`（登记→心跳→发单→领取→回传→重启恢复→吊销全链路、长等待模式、令牌不落盘、协作面关闭 404）；新增 `canvas_pipeline_test.go`（模块阶段执行、跨端阶段经网关闭环、cron/间隔校验、定时保存与 tick 执行）。
+
 ## [v5.5.97] - 2026-12-17
 
 关键点编排与画布工作流轮：把「关键点」显式建模为网关请求链路，恢复职业系统与模型库的真实联动，并新增可拖拽画布，可直接编译并接入智能体运行。
