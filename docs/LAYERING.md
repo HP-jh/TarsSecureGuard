@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 195 · 顶层 var 464 · init 5 · 行数 51771（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 197 · 顶层 var 466 · init 5 · 行数 52435（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -78,10 +78,10 @@
 
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
-| `_` | `protocol_exec.go` | 151 |
-| `cfg` | `runtime_globals.go` | 77 |
+| `_` | `protocol_exec.go` | 153 |
+| `cfg` | `runtime_globals.go` | 78 |
 | `cfgMu` | `runtime_globals.go` | 63 |
-| `version` | `runtime_globals.go` | 47 |
+| `version` | `runtime_globals.go` | 48 |
 | `tools` | `tools.go` | 37 |
 | `kb` | `knowledge_base.go` | 14 |
 | `logs` | `runtime_globals.go` | 14 |
@@ -134,8 +134,8 @@
 | `protocol_exec.go` | 750 | 1 | 0 | 5 |
 | `security_360.go` | 749 | 5 | 0 | 11 |
 | `persona.go` | 741 | 1 | 0 | 10 |
-| `handlers.go` | 712 | 4 | 0 | 22 |
-| `mesh_task.go` | 705 | 4 | 0 | 7 |
+| `mesh_task.go` | 719 | 4 | 0 | 11 |
+| `handlers.go` | 718 | 4 | 0 | 22 |
 | `observability.go` | 700 | 26 | 0 | 18 |
 | `models.go` | 699 | 6 | 0 | 22 |
 | `knowledge_markdown.go` | 689 | 0 | 0 | 3 |
@@ -164,9 +164,10 @@
 | `waf_scan.go` | 440 | 4 | 0 | 6 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
 | `canvas_http.go` | 435 | 0 | 0 | 6 |
-| `modules.go` | 424 | 7 | 0 | 17 |
+| `modules.go` | 426 | 7 | 0 | 17 |
 | `firewall_driver.go` | 420 | 6 | 1 | 9 |
 | `tenant_config.go` | 409 | 4 | 0 | 5 |
+| `agent_bridge_http.go` | 407 | 1 | 0 | 8 |
 | `mesh_team.go` | 404 | 4 | 0 | 6 |
 | `perm_tier.go` | 402 | 6 | 0 | 3 |
 | `waf_rules.go` | 399 | 7 | 0 | 9 |
@@ -174,8 +175,8 @@
 | `capabilities.go` | 386 | 2 | 0 | 4 |
 | `sidecar_hub.go` | 371 | 6 | 0 | 14 |
 | `canvas_pipeline.go` | 369 | 0 | 0 | 5 |
+| `routes.go` | 366 | 0 | 0 | 1 |
 | `extender.go` | 362 | 0 | 0 | 1 |
-| `routes.go` | 360 | 0 | 0 | 1 |
 | `knowledge_merge.go` | 350 | 0 | 0 | 9 |
 | `router.go` | 350 | 4 | 0 | 13 |
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
@@ -192,6 +193,7 @@
 | `mesh_http.go` | 310 | 6 | 0 | 12 |
 | `dynamic_def.go` | 305 | 2 | 0 | 12 |
 | `canvas_modules.go` | 302 | 1 | 0 | 7 |
+| `plugin_contract.go` | 300 | 4 | 0 | 7 |
 | `chat_policy_exec.go` | 293 | 5 | 0 | 10 |
 | `hardware.go` | 292 | 0 | 0 | 3 |
 | `mcp.go` | 289 | 0 | 0 | 4 |
@@ -203,7 +205,6 @@
 | `waf.go` | 280 | 12 | 0 | 10 |
 | `sec_profile.go` | 279 | 0 | 0 | 2 |
 | `agent_intent.go` | 277 | 3 | 1 | 8 |
-| `plugin_contract.go` | 276 | 4 | 0 | 7 |
 | `model_policy.go` | 273 | 0 | 0 | 10 |
 | `adapters_cache.go` | 272 | 6 | 1 | 9 |
 | `anomaly_score.go` | 269 | 1 | 0 | 7 |
@@ -212,7 +213,7 @@
 | `ip_rep.go` | 253 | 2 | 0 | 10 |
 | `pool.go` | 249 | 9 | 0 | 10 |
 | `adapters_provider.go` | 248 | 0 | 0 | 3 |
-| `rate_limit.go` | 241 | 4 | 0 | 6 |
+| `rate_limit.go` | 247 | 4 | 0 | 6 |
 | `sidecar_http.go` | 238 | 1 | 0 | 7 |
 | `i18n_bundles.go` | 237 | 1 | 0 | 1 |
 | `adapters_request.go` | 235 | 0 | 0 | 4 |
@@ -224,6 +225,7 @@
 | `mesh_profile_http.go` | 211 | 0 | 0 | 4 |
 | `chat_route.go` | 207 | 1 | 0 | 7 |
 | `scoreboard.go` | 204 | 3 | 0 | 5 |
+| `agent_bridge_mesh.go` | 199 | 1 | 0 | 2 |
 | `chat_stream_exec.go` | 199 | 0 | 0 | 1 |
 | `clientlauncher.go` | 199 | 2 | 0 | 5 |
 | `tenant_audit_view.go` | 199 | 0 | 0 | 5 |

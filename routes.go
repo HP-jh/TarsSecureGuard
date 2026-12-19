@@ -43,6 +43,7 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/collab/client/inbox", collabClientGuard(handleCollabClientInbox))
 	mux.HandleFunc("/api/collab/client/claim", collabClientGuard(handleCollabClientClaim))
 	mux.HandleFunc("/api/collab/client/result", collabClientGuard(handleCollabClientResult))
+	mux.HandleFunc("/api/collab/client/agent/run", collabClientGuard(handleCollabClientAgentRun))
 }
 
 // registerFrontendRoutes：静态前端 / 健康检查 / SSE 事件流 / 状态面板
@@ -243,6 +244,11 @@ func registerMarketRoutes(mux *http.ServeMux) {
 
 // registerToolAgentRoutes：内置工具调用 / 多智能体 / 团队
 func registerToolAgentRoutes(mux *http.ServeMux) {
+	// v5.6.2 开源智能体内嵌桥接（目录/沙箱执行/多智能体接力/管理员配置）
+	mux.HandleFunc("/api/agents/bridge", guardRoles("/api/agents/bridge", moduleRoute("agentBridge", handleAgentBridge), "admin", "global_admin", "team_lead", "user", "agent", "verifier"))
+	mux.HandleFunc("/api/agents/bridge/run", guardRoles("/api/agents/bridge/run", moduleRoute("agentBridge", handleAgentBridgeRun), "admin", "global_admin", "team_lead", "user", "agent"))
+	mux.HandleFunc("/api/agents/bridge/swarm", guardRoles("/api/agents/bridge/swarm", moduleRoute("agentBridge", handleAgentBridgeSwarm), "admin", "global_admin", "team_lead", "user", "agent"))
+	mux.HandleFunc("/api/agents/bridge/config", guardRoles("/api/agents/bridge/config", moduleRoute("agentBridge", handleAgentBridgeConfig), "admin", "global_admin"))
 	mux.HandleFunc("/api/agents/", moduleRoute("chatApi", handleAgent))
 	mux.HandleFunc("/api/agents", moduleRoute("chatApi", handleAgentList))
 	mux.HandleFunc("/api/chat/team", moduleRoute("chatApi", handleAgentTeam))

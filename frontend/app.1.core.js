@@ -143,6 +143,9 @@ const API = {
 const TSG_ACTIONS = {
   click: {
     auditDeep: el => window._auditDeep(),
+    bridgeLoad: el => window._bridgeLoad(),
+    bridgeRun: el => window._bridgeCall(false),
+    bridgeSwarm: el => window._bridgeCall(true),
     auditExport: el => window._auditExport(),
     closeCommandPalette: el => closeCommandPalette(),
     closeModelDetail: el => closeModelDetail(),

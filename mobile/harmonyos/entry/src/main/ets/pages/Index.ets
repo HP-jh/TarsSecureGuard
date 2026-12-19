@@ -48,6 +48,7 @@ struct Index {
   @State name: string = '鸿蒙设备节点';
   @State intervalText: string = '15';
   @State echoOn: boolean = true;
+  @State bridgeOn: boolean = false;
   @State menuTaskId: string = '';
   @State selectedTaskId: string = '';
   @State nativePeers: DistributedPeer[] = [];
@@ -118,6 +119,7 @@ struct Index {
     this.name = cfg.name;
     this.intervalText = String(cfg.intervalSec);
     this.echoOn = cfg.skills.includes('harmony.echo');
+    this.bridgeOn = cfg.skills.includes('harmony.bridge');
   }
 
   startLoop(): void {
@@ -159,8 +161,8 @@ struct Index {
         this.message = '客户端令牌不能为空（tsgcol_ 开头）';
         return;
       }
-      if (!this.echoOn) {
-        this.message = '至少启用一个本机技能（harmony.echo）';
+      if (!this.echoOn && !this.bridgeOn) {
+        this.message = '至少启用一个本机技能（harmony.echo 或 harmony.bridge）';
         return;
       }
       const parsedInterval = Number(this.intervalText);
@@ -169,7 +171,14 @@ struct Index {
       cfg.baseUrl = normalized;
       cfg.token = this.token.trim();
       cfg.name = this.name.trim().length > 0 ? this.name.trim() : '鸿蒙设备节点';
-      cfg.skills = ['harmony.echo'];
+      const enabledSkills: string[] = [];
+      if (this.echoOn) {
+        enabledSkills.push('harmony.echo');
+      }
+      if (this.bridgeOn) {
+        enabledSkills.push('harmony.bridge');
+      }
+      cfg.skills = enabledSkills;
       cfg.intervalSec = interval;
       await this.prefs.saveConfig(cfg);
       this.tokenStorageNote = this.prefs.tokenStorageLabel();
@@ -206,6 +215,7 @@ struct Index {
     this.name = '鸿蒙设备节点';
     this.intervalText = '15';
     this.echoOn = true;
+    this.bridgeOn = false;
     this.runtime = new RuntimeState();
     this.beacons = [];
     this.tokenStorageNote = '尚未读取';
@@ -289,7 +299,7 @@ struct Index {
         name: this.config.name,
         role: this.isPc ? '2in1' : 'phone',
         skills: this.config.skills,
-        protocol: 'tsg/5.6.1',
+        protocol: 'tsg/5.6.2',
         updatedAt: Date.now(),
         source: 'harmonyos'
       };
@@ -418,7 +428,7 @@ struct Index {
             .fontSize(11).fontColor('#9AA7B8').margin({ top: 2 })
         }.alignItems(HorizontalAlign.Start).margin({ left: 10 })
       }.layoutWeight(1)
-      Text('v5.6.1')
+      Text('v5.6.2')
         .fontSize(11).fontColor('#39C5CF').fontWeight(FontWeight.SemiBold)
         .backgroundColor('#1A2538').borderRadius(10).padding({ left: 9, right: 9, top: 4, bottom: 4 })
     }
@@ -589,6 +599,14 @@ struct Index {
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           Toggle({ type: ToggleType.Switch, isOn: this.echoOn })
             .onChange((isOn: boolean) => { this.echoOn = isOn; })
+        }.width('100%').padding(10).backgroundColor('#0B1322').borderRadius(11)
+        Row() {
+          Column({ space: 2 }) {
+            Text('harmony.bridge').fontSize(12.5).fontColor('#E6EDF3').fontWeight(FontWeight.SemiBold)
+            Text('经网关只读沙箱调用 Codex/OpenCode 等开源智能体').fontSize(11).fontColor('#9AA7B8')
+          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          Toggle({ type: ToggleType.Switch, isOn: this.bridgeOn })
+            .onChange((isOn: boolean) => { this.bridgeOn = isOn; })
         }.width('100%').padding(10).backgroundColor('#0B1322').borderRadius(11)
         Button('保存并连接').width('100%').height(44).fontSize(14).fontWeight(FontWeight.Bold)
           .fontColor('#FFFFFF').backgroundColor('#2563EB').borderRadius(12)

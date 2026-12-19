@@ -37,6 +37,9 @@ class ProtocolTest {
     fun skillExecutionAndMask() {
         assertTrue(Skills.executable("android.echo", listOf("android.echo")))
         assertFalse(Skills.executable("android.notify", listOf("android.echo")))
+        assertTrue(Skills.executable("android.bridge", listOf("android.bridge")))
+        assertFalse(Skills.executable("android.bridge", listOf("android.echo")))
+        assertFalse(Skills.executable("evil.skill", listOf("evil.skill")))
         assertFalse(Skills.executable("", listOf("android.echo")))
         assertEquals("••••", TokenMask.mask("short"))
         assertEquals("tsgcol…abcd", TokenMask.mask("tsgcol_1234567890abcd"))

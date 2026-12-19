@@ -76,6 +76,7 @@ fun TsgApp(vm: CompanionViewModel) {
     var interval by rememberSaveable { mutableStateOf("15") }
     var echoOn by rememberSaveable { mutableStateOf(true) }
     var notifyOn by rememberSaveable { mutableStateOf(true) }
+    var bridgeOn by rememberSaveable { mutableStateOf(false) }
     var showToken by rememberSaveable { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
 
@@ -92,12 +93,14 @@ fun TsgApp(vm: CompanionViewModel) {
             interval = c.intervalSec.toString()
             echoOn = c.skills.contains("android.echo")
             notifyOn = c.skills.contains("android.notify")
+            bridgeOn = c.skills.contains("android.bridge")
         }
     }
 
     fun activeSkills(): List<String> = buildList {
         if (echoOn) add("android.echo")
         if (notifyOn) add("android.notify")
+        if (bridgeOn) add("android.bridge")
     }
 
     fun save() {
@@ -159,6 +162,7 @@ fun TsgApp(vm: CompanionViewModel) {
                             interval = interval, onInterval = { interval = it },
                             echoOn = echoOn, onEcho = { echoOn = it },
                             notifyOn = notifyOn, onNotify = { notifyOn = it },
+                            bridgeOn = bridgeOn, onBridge = { bridgeOn = it },
                             showToken = showToken, onToggleShowToken = { showToken = !showToken },
                             onSave = { save() },
                         )
@@ -187,6 +191,7 @@ fun TsgApp(vm: CompanionViewModel) {
                             interval = interval, onInterval = { interval = it },
                             echoOn = echoOn, onEcho = { echoOn = it },
                             notifyOn = notifyOn, onNotify = { notifyOn = it },
+                            bridgeOn = bridgeOn, onBridge = { bridgeOn = it },
                             showToken = showToken, onToggleShowToken = { showToken = !showToken },
                             onSave = { save() },
                         )
@@ -253,7 +258,7 @@ private fun Header(config: GatewayConfig?) {
             )
         }
         Surface(shape = RoundedCornerShape(999.dp), color = Color.White.copy(alpha = 0.07f)) {
-            Text("v5.6.1", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = AccentCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            Text("v5.6.2", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), color = AccentCyan, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -338,6 +343,7 @@ private fun PairCard(
     interval: String, onInterval: (String) -> Unit,
     echoOn: Boolean, onEcho: (Boolean) -> Unit,
     notifyOn: Boolean, onNotify: (Boolean) -> Unit,
+    bridgeOn: Boolean, onBridge: (Boolean) -> Unit,
     showToken: Boolean, onToggleShowToken: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -383,6 +389,7 @@ private fun PairCard(
         Text("本机技能（未启用/未实现的技能不会领取任务）", color = TextSecondary, fontSize = 12.sp)
         SkillRow("android.echo", "回显任务负载，用于验证跨端派工闭环", echoOn, onEcho)
         SkillRow("android.notify", "收到任务后发系统通知（需要通知权限）", notifyOn, onNotify)
+        SkillRow("android.bridge", "经网关只读沙箱调用 Codex/OpenCode 等开源智能体", bridgeOn, onBridge)
         Button(
             onClick = onSave,
             modifier = Modifier.fillMaxWidth().height(46.dp),

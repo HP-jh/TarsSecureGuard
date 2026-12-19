@@ -378,9 +378,12 @@ func handleMeshTaskDispatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Title  string `json:"title"`
-		Detail string `json:"detail"`
-		To     string `json:"to"` // 目标设备指纹；空 = 所有已连接设备
+		Title          string `json:"title"`
+		Detail         string `json:"detail"`
+		To             string `json:"to"`                       // 目标设备指纹；空 = 所有已连接设备
+		Runtime        string `json:"runtime,omitempty"`        // v5.6.2：可选，交给对端 agentBridge 沙箱执行
+		Mode           string `json:"mode,omitempty"`           // 组网只允许 readonly
+		TimeoutSeconds int    `json:"timeoutSeconds,omitempty"` // 0 = 对端默认
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON: " + err.Error()})
@@ -388,6 +391,14 @@ func handleMeshTaskDispatch(w http.ResponseWriter, r *http.Request) {
 	}
 	title := strings.TrimSpace(req.Title)
 	detail := strings.TrimSpace(req.Detail)
+	if strings.TrimSpace(req.Runtime) != "" {
+		built, berr := buildAgentBridgeDetail(req.Runtime, req.Mode, req.TimeoutSeconds, detail)
+		if berr != nil {
+			kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": berr.Error()})
+			return
+		}
+		detail = built
+	}
 	if title == "" || len([]rune(title)) > taskTitleMaxRunes {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "工单标题需为 1-60 个字符"})
 		return
@@ -674,6 +685,9 @@ func taskAcceptMessage(t Task) error {
 		}
 		taskUpsertDispatch(t, "in")
 		auditLog("TASK_RECV", "-", "id="+t.ID+" from="+t.FromNode)
+		if strings.HasPrefix(strings.TrimSpace(t.Detail), agentBridgeMarkerPrefix) {
+			go agentBridgeHandleMeshDispatch(t)
+		}
 		return nil
 	case "receipt":
 		if t.FromFP != own {

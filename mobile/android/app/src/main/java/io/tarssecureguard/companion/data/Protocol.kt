@@ -6,7 +6,7 @@ data class GatewayConfig(
     val baseUrl: String,
     val token: String,
     val name: String = "Android 手机节点",
-    val skills: List<String> = listOf("android.echo", "android.notify"),
+    val skills: List<String> = listOf("android.echo", "android.notify", "android.bridge"),
     val intervalSec: Int = 15,
 )
 
@@ -75,10 +75,10 @@ object GatewayUrl {
 }
 
 object Skills {
-    val all = listOf("android.echo", "android.notify")
+    val all = listOf("android.echo", "android.notify", "android.bridge")
 
     fun executable(taskSkill: String, enabled: List<String>): Boolean {
-        return taskSkill.isNotBlank() && enabled.contains(taskSkill)
+        return taskSkill.isNotBlank() && all.contains(taskSkill) && enabled.contains(taskSkill)
     }
 }
 

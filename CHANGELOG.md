@@ -9,6 +9,16 @@
 ## [Unreleased]
 
 ### Added
+- **开源智能体内嵌桥接（v5.6.2）**：新增 `agentBridge` 模块与 `internal/agentbridge` 零依赖包，真实拉起本机 Codex CLI（Apache-2.0）、OpenCode（MIT）、MetaGPT（MIT）、CrewAI（MIT，内嵌两角色 Crew 脚本）；Codex/OpenCode 解析无头 JSONL 事件，SWE-agent/OpenClaw/agent-framework/Aider 按配置级生态目录如实标注接入形态与许可证（不虚称 MIT）。
+- **沙箱与权限边界**：外部运行时使用独立临时目录、最小环境变量白名单（`allowEnv` 只保存变量名不落密钥）、CPU/内存/进程数约束与进程树回收、并发槽与超时，输出截断；写模式与宿主工作区仅管理员可用，且工作区先复制进临时副本，写模式只对 Codex/MetaGPT 开放；OpenCode 明确拒绝自动传 `--auto`。
+- **多智能体与组网**：`/api/agents/bridge/swarm` 支持 1–4 个运行时按规划→执行→复核接力；Mesh 派工单接口新增可选 `runtime/mode/timeoutSeconds`，在 Detail 首行写入兼容旧签名的 `[agentbridge ...]` 标记，接单端仅接受只读沙箱任务并回传签名回执；能力卡自动并入 `agentbridge:<id>` 与 `multi-agent`，生态清单增加 `agentBridge` 摘要。
+- **移动端可用**：Android 新增 `android.bridge` 技能与设置开关，HarmonyOS 新增 `harmony.bridge` 技能与设置开关；两端通过协作客户端令牌调用 `/api/collab/client/agent/run`（只读、长超时），支持 JSON 负载或纯文本自动选运行时。
+- **Web 控制台**：智能体页新增“开源智能体桥”面板，展示目录/许可证/安装态并支持单次执行与多智能体接力；新增 `/api/agents/bridge`、`/run`、`/swarm`、`/config` 与 `/api/collab/client/agent/run` 五个接口并补齐 API 文档与路由索引。
+- 版本号统一升至 `5.6.2`（根包、Android/HarmonyOS 与鸿蒙 Go 核心同步）。
+
+## [v5.6.1] - 2026-12-19
+
+### Added
 - **小白友好化**：新增“新手指南”页（4 步上手、常用词翻译、遇到问题怎么办）与首页“新手三步”入门卡；AI 助手补 3 个示例问题；设置页将各平台密钥列表和模块/插件面板折叠为 `<details>`，常用入口保持前置；导航、连接/策略枢纽与安全中心文案改为大白话。
 - **v5.6.1 UI 全量升级**：手机底部 5 tab（首页/防护/AI 助手/设备/我的）与安全区；`app.16.gesture.js` 手势速度继承（sheet 拖拽阈值 110px / 0.55px/ms、弹簧回位、左缘侧栏、tab 横滑、下拉刷新）；共享元素转场（模型行 ↔ 详情、拓扑节点 ↔ 节点详情）；`app.17.qr.js` 纯 JS 零依赖二维码（v1–10、ECC L/M、jsQR 往返验证）；`app.18.mesh-ui.js` 组网身份卡、配对/摄像头扫码诚实降级、拓扑 SVG（仅按能力卡有效期与发现连接态标注）、能力卡登记与任务信封准入 UI；Windows/HarmonyOS 现代系统字体栈；390px 功能开关溢出修复；≤899px 触控目标 ≥44px；900–1100px 图标侧栏。
 - 版本号统一升至 `5.6.1`（根包与 Android/HarmonyOS 版本引用同步）。

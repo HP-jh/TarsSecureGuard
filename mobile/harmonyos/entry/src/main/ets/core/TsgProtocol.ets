@@ -39,6 +39,13 @@ export interface ResultAck {
   ok: boolean;
 }
 
+export interface AgentRunResult {
+  runtime: string;
+  status: string;
+  output: string;
+  error: string;
+}
+
 export interface BeaconCard {
   nodeId?: string;
   agentId?: string;
@@ -89,7 +96,7 @@ export class TokenMask {
 }
 
 export class Skills {
-  static readonly ALL: string[] = ['harmony.echo'];
+  static readonly ALL: string[] = ['harmony.echo', 'harmony.bridge'];
 
   static executable(skill: string, enabled: string[]): boolean {
     if (!skill || !skill.startsWith('harmony.')) {

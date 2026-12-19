@@ -55,6 +55,16 @@ class TsgApi(private val baseUrl: String, private val token: String) {
         request("POST", "/api/collab/client/result", body)
     }
 
+    /** 通过网关协作面触发开源智能体桥接（只读沙箱；长任务放宽读超时）。 */
+    fun agentRun(runtime: String, prompt: String, timeoutSeconds: Int): JSONObject {
+        val body = JSONObject().apply {
+            put("runtime", runtime)
+            put("prompt", prompt)
+            put("timeoutSeconds", timeoutSeconds)
+        }
+        return request("POST", "/api/collab/client/agent/run", body, readTimeoutMs = 200000)
+    }
+
     private fun parseTask(o: JSONObject): TaskSummary {
         val payloadVal = o.opt("payload")
         val payload = if (payloadVal == null || payloadVal == JSONObject.NULL) "" else payloadVal.toString()
@@ -70,14 +80,14 @@ class TsgApi(private val baseUrl: String, private val token: String) {
         )
     }
 
-    private fun request(method: String, path: String, body: JSONObject?): JSONObject {
+    private fun request(method: String, path: String, body: JSONObject?, readTimeoutMs: Int = 12000): JSONObject {
         val conn = (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 5000
-            readTimeout = 12000
+            readTimeout = readTimeoutMs
             useCaches = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "TarsSecureGuard-Android/5.6.1")
+            setRequestProperty("User-Agent", "TarsSecureGuard-Android/5.6.2")
             if (token.isNotBlank()) setRequestProperty("X-TSG-Collab-Token", token)
             if (body != null) {
                 doOutput = true

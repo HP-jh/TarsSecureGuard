@@ -9,6 +9,7 @@ import io.tarssecureguard.companion.data.TaskSummary
 import io.tarssecureguard.companion.data.TsgApi
 import io.tarssecureguard.companion.data.TsgHttpException
 import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
 import kotlinx.coroutines.withContext
 
 data class TickResult(val tasks: List<TaskSummary>, val executed: Int, val flushed: Int)
@@ -17,7 +18,7 @@ object CollabNode {
     /** 一轮完整协作：心跳 → 补发离线回执 → 拉收件箱 → 领取本机技能任务 → 执行 → 回传。 */
     suspend fun tick(context: Context, config: GatewayConfig): TickResult = withContext(Dispatchers.IO) {
         val api = TsgApi(config.baseUrl, config.token)
-        val hb = api.heartbeat(config.name, config.skills, "android-companion/5.6.1")
+        val hb = api.heartbeat(config.name, config.skills, "android-companion/5.6.2")
         NodeRuntime.setConnected(hb.pending, hb.running, hb.serverTime)
         val outbox = OutboxStore(context)
         val flushed = outbox.flush(api)
@@ -29,7 +30,7 @@ object CollabNode {
         for (summary in tasks) {
             if (summary.status != "queued" || !Skills.executable(summary.skill, config.skills)) continue
             val claimed = api.claim(summary.id) ?: continue
-            val (status, resultText, errorText) = executeSkill(context, claimed)
+            val (status, resultText, errorText) = executeSkill(context, api, claimed)
             try {
                 api.result(claimed.id, status, resultText, errorText)
                 NodeRuntime.log("任务 ${claimed.id}（${claimed.skill}）→ $status")
@@ -46,7 +47,7 @@ object CollabNode {
         TickResult(tasks, executed, flushed)
     }
 
-    private fun executeSkill(context: Context, task: TaskSummary): Triple<String, String, String> {
+    private fun executeSkill(context: Context, api: TsgApi, task: TaskSummary): Triple<String, String, String> {
         return try {
             when (task.skill) {
                 "android.echo" -> {
@@ -62,10 +63,42 @@ object CollabNode {
                         Triple("failed", "", "未授予通知权限（POST_NOTIFICATIONS），无法执行 android.notify")
                     }
                 }
+                "android.bridge" -> executeBridgeTask(api, task)
                 else -> Triple("failed", "", "本机未实现技能 ${task.skill}")
             }
         } catch (e: Exception) {
             Triple("failed", "", "执行技能 ${task.skill} 失败：${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+
+    /** android.bridge：负载可写 {"runtime":"codex","prompt":"...","timeoutSeconds":60}，也支持纯文本自动选运行时。 */
+    private fun executeBridgeTask(api: TsgApi, task: TaskSummary): Triple<String, String, String> {
+        val raw = task.payload.ifBlank { task.intent }.trim()
+        if (raw.isBlank()) return Triple("failed", "", "agent bridge 任务缺少 prompt")
+        var runtime = ""
+        var prompt = raw
+        var timeout = 60
+        if (raw.startsWith("{")) {
+            try {
+                val obj = JSONObject(raw)
+                runtime = obj.optString("runtime", "").trim()
+                prompt = obj.optString("prompt", "").trim()
+                timeout = obj.optInt("timeoutSeconds", 60).coerceIn(5, 300)
+            } catch (e: Exception) {
+                return Triple("failed", "", "agent bridge 负载 JSON 非法：${e.message ?: "解析错误"}")
+            }
+        }
+        if (prompt.isBlank()) return Triple("failed", "", "agent bridge 任务缺少 prompt")
+        val resp = api.agentRun(runtime, prompt, timeout)
+        val result = resp.optJSONObject("result") ?: return Triple("failed", "", "网关未返回 result")
+        val status = result.optString("status", "")
+        val output = result.optString("output", "").take(4000)
+        val error = result.optString("error", "")
+        return if (status == "completed") {
+            Triple("completed", output.ifBlank { "网关已执行 ${result.optString("runtime", runtime)}" }, "")
+        } else {
+            Triple("failed", output.take(1000), error.ifBlank { "智能体运行状态：$status" })
         }
     }
 

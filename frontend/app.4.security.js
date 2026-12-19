@@ -414,7 +414,20 @@ window._loadWAF = async function() {
 function renderAgents() {
   return pageHeadCard('智能体', '内置与自定义角色',
     '角色决定语气与默认能力，清单来自 /api/agents；点卡片直接进对话。') +
-    '<div id="agents-body"><div class="skeleton" style="height:80px"></div></div>';
+    '<div id="agents-body"><div class="skeleton" style="height:80px"></div></div>' +
+    '<div class="card" id="agent-bridge-card" style="margin-top:var(--s-4)">' +
+      '<div class="card-header"><div class="card-title"><span class="dot"></span>开源智能体桥</div>' +
+      '<div class="card-actions"><button class="btn btn-ghost btn-sm" data-tsg-click="bridgeLoad">刷新探测</button></div></div>' +
+      '<p class="text-sm text-muted" style="margin:0 0 var(--s-3)">经网关沙箱调用本机 Codex（Apache-2.0）、OpenCode / MetaGPT / CrewAI（MIT）等开源智能体；默认只读，写模式仅管理员在临时副本中执行。</p>' +
+      '<div class="flex gap-2" style="flex-wrap:wrap;align-items:center">' +
+        '<select class="input" id="agent-bridge-runtime" style="width:auto" aria-label="选择开源智能体"></select>' +
+        '<input class="input" id="agent-bridge-prompt" style="flex:1;min-width:220px" placeholder="输入任务，例如：审查当前模块的并发风险">' +
+        '<button class="btn btn-primary btn-sm" data-tsg-click="bridgeRun">执行</button>' +
+        '<button class="btn btn-ghost btn-sm" data-tsg-click="bridgeSwarm">多智能体接力</button>' +
+      '</div>' +
+      '<div id="agent-bridge-result" class="text-sm" style="margin-top:var(--s-3);white-space:pre-wrap"></div>' +
+      '<div id="agent-bridge-list" class="grid grid-2" style="margin-top:var(--s-3)"><div class="skeleton" style="height:60px"></div></div>' +
+    '</div>';
 }
 function renderLogs() {
   return `

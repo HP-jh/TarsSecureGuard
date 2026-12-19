@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
 > 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
 
-共 215 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+共 220 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
 本索引不做方法推断——宁可少写，也不写错。
 
 ## registerRoutes
@@ -18,6 +18,7 @@
 | `/api/collab/client/inbox` | `collabClientGuard(handleCollabClientInbox)` |
 | `/api/collab/client/claim` | `collabClientGuard(handleCollabClientClaim)` |
 | `/api/collab/client/result` | `collabClientGuard(handleCollabClientResult)` |
+| `/api/collab/client/agent/run` | `collabClientGuard(handleCollabClientAgentRun)` |
 
 ## registerFrontendRoutes
 
@@ -214,6 +215,10 @@
 
 | 路径 | 处理器 |
 |---|---|
+| `/api/agents/bridge` | `guardRoles("/api/agents/bridge", moduleRoute("agentBridge", handleAgentBridge), "admin", "global_admin", "team_lead", "user", "agent", "verifier")` |
+| `/api/agents/bridge/run` | `guardRoles("/api/agents/bridge/run", moduleRoute("agentBridge", handleAgentBridgeRun), "admin", "global_admin", "team_lead", "user", "agent")` |
+| `/api/agents/bridge/swarm` | `guardRoles("/api/agents/bridge/swarm", moduleRoute("agentBridge", handleAgentBridgeSwarm), "admin", "global_admin", "team_lead", "user", "agent")` |
+| `/api/agents/bridge/config` | `guardRoles("/api/agents/bridge/config", moduleRoute("agentBridge", handleAgentBridgeConfig), "admin", "global_admin")` |
 | `/api/agents/` | `moduleRoute("chatApi", handleAgent)` |
 | `/api/agents` | `moduleRoute("chatApi", handleAgentList)` |
 | `/api/chat/team` | `moduleRoute("chatApi", handleAgentTeam)` |

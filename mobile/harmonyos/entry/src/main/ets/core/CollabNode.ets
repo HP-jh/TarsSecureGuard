@@ -2,6 +2,13 @@ import { GatewayConfig, RuntimeState, Skills, TaskSummary, TsgHttpError } from '
 import { TsgApi } from './TsgHttp';
 import { PendingResult, SecurePrefs } from './SecurePrefs';
 
+
+interface BridgeTaskPayload {
+  runtime?: string;
+  prompt?: string;
+  timeoutSeconds?: number;
+}
+
 export class CollabNode {
   static appendLog(prev: string[], line: string): string[] {
     const next: string[] = prev.slice();
@@ -34,7 +41,7 @@ export class CollabNode {
     next.tasks = prev.tasks.slice();
     next.logs = prev.logs.slice();
 
-    const hb = await api.heartbeat(config.name, config.skills, 'harmony-companion/5.6.1');
+    const hb = await api.heartbeat(config.name, config.skills, 'harmony-companion/5.6.2');
     next.connected = true;
     next.agent = hb.client ? hb.client : config.name;
     next.pending = hb.pending ? hb.pending : 0;
@@ -86,6 +93,48 @@ export class CollabNode {
         const detailSource = claimed.payload.length > 0 ? claimed.payload : claimed.intent;
         const detail = detailSource.substring(0, 600);
         resultText = '鸿蒙伴随节点已执行 ' + claimed.id + '：' + detail;
+      } else if (claimed.skill === 'harmony.bridge') {
+        const raw = (claimed.payload.length > 0 ? claimed.payload : claimed.intent).trim();
+        if (raw.length === 0) {
+          status = 'failed';
+          errorText = 'agent bridge 任务缺少 prompt';
+        } else {
+          let runtime = '';
+          let prompt = raw;
+          let timeoutSeconds = 60;
+          try {
+            if (raw.startsWith('{')) {
+              const obj = JSON.parse(raw) as BridgeTaskPayload;
+              runtime = obj.runtime ? obj.runtime.trim() : '';
+              prompt = obj.prompt ? obj.prompt.trim() : '';
+              timeoutSeconds = obj.timeoutSeconds ? obj.timeoutSeconds : 60;
+              if (timeoutSeconds < 5) {
+                timeoutSeconds = 5;
+              }
+              if (timeoutSeconds > 300) {
+                timeoutSeconds = 300;
+              }
+            }
+            if (prompt.length === 0) {
+              status = 'failed';
+              errorText = 'agent bridge 任务缺少 prompt';
+            } else {
+              const bridge = await api.agentRun(runtime, prompt, timeoutSeconds);
+              if (bridge.status === 'completed') {
+                resultText = bridge.output.length > 0 ? bridge.output.substring(0, 4000) : ('网关已执行 ' + bridge.runtime);
+                status = 'completed';
+              } else {
+                status = 'failed';
+                resultText = bridge.output.length > 0 ? bridge.output.substring(0, 1000) : '';
+                errorText = bridge.error.length > 0 ? bridge.error : ('智能体运行状态：' + bridge.status);
+              }
+            }
+          } catch (e) {
+            status = 'failed';
+            const err = e as Error;
+            errorText = err.message ? err.message : '调用网关智能体桥接失败';
+          }
+        }
       } else {
         status = 'failed';
         errorText = '本机未实现技能 ' + claimed.skill;

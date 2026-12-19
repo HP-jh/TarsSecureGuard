@@ -216,6 +216,11 @@ func ecosystemCapabilities() []string {
 		}
 	}
 	hubMu.Unlock()
+	if moduleEnabledByID("agentBridge") {
+		for _, c := range ensureAgentBridge().AvailableMeshCaps() {
+			set[c] = true
+		}
+	}
 	out := make([]string, 0, len(set))
 	for k := range set {
 		out = append(out, k)
@@ -260,12 +265,31 @@ func handleMCPEcosystem(w http.ResponseWriter, r *http.Request) {
 		}
 		sum.Kinds[st.Kind]++
 	}
+	agentBridgeSummary := map[string]interface{}{
+		"enabled": moduleEnabledByID("agentBridge"), "runnable": 0, "installed": 0, "available": []string{},
+	}
+	if moduleEnabledByID("agentBridge") {
+		available := make([]string, 0, 4)
+		for _, st := range ensureAgentBridge().Snapshot() {
+			if st.Runnable {
+				agentBridgeSummary["runnable"] = agentBridgeSummary["runnable"].(int) + 1
+			}
+			if st.Installed {
+				agentBridgeSummary["installed"] = agentBridgeSummary["installed"].(int) + 1
+			}
+			if st.Runnable && st.Installed {
+				available = append(available, st.ID)
+			}
+		}
+		agentBridgeSummary["available"] = available
+	}
 	kernel.WriteJSON(w, map[string]interface{}{
 		"apiVersion":   ecosystemAPIVersion,
 		"contract":     pluginContractDoc(),
 		"integrations": list,
 		"summary":      sum,
 		"meshCaps":     sum.MeshCaps,
+		"agentBridge":  agentBridgeSummary,
 		"runner": map[string]string{
 			"stdioEnv":      "TARS_MCP_MODE=stdio",
 			"stdioArgs":     "Registry.StdioArgs（按适配器声明；不再硬编码 --stdio）",

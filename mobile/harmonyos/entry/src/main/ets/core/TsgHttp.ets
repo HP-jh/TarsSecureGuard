@@ -1,5 +1,5 @@
 import { http } from '@kit.NetworkKit';
-import { ClaimResult, HeartbeatResult, InboxResult, ResultAck, TaskSummary, TsgHttpError } from './TsgProtocol';
+import { AgentRunResult, ClaimResult, HeartbeatResult, InboxResult, ResultAck, TaskSummary, TsgHttpError } from './TsgProtocol';
 
 interface ErrorBody {
   error?: string;
@@ -44,6 +44,24 @@ interface RawClaim {
   task?: RawTask;
 }
 
+interface BridgeRunBody {
+  runtime: string;
+  prompt: string;
+  timeoutSeconds: number;
+}
+
+interface RawBridgeResult {
+  runtime?: string;
+  status?: string;
+  output?: string;
+  error?: string;
+}
+
+interface RawBridgeResponse {
+  ok?: boolean;
+  result?: RawBridgeResult;
+}
+
 function payloadText(value: Object | undefined): string {
   if (value === undefined || value === null) {
     return '';
@@ -67,11 +85,12 @@ function normalizeTask(raw: RawTask): TaskSummary {
   };
 }
 
-async function requestText(method: http.RequestMethod, url: string, token: string, body: string): Promise<string> {
+async function requestText(method: http.RequestMethod, url: string, token: string, body: string,
+  readTimeoutMs: number = 12000): Promise<string> {
   const request = http.createHttp();
   const headers: Record<string, string> = {
     'Accept': 'application/json',
-    'User-Agent': 'TarsSecureGuard-Harmony/5.6.1'
+    'User-Agent': 'TarsSecureGuard-Harmony/5.6.2'
   };
   if (token.length > 0) {
     headers['X-TSG-Collab-Token'] = token;
@@ -83,7 +102,7 @@ async function requestText(method: http.RequestMethod, url: string, token: strin
     method: method,
     header: headers,
     connectTimeout: 5000,
-    readTimeout: 12000,
+    readTimeout: readTimeoutMs,
     expectDataType: http.HttpDataType.STRING
   };
   if (body.length > 0) {
@@ -167,6 +186,22 @@ export class TsgApi {
       return null;
     }
     return normalizeTask(parsed.task);
+  }
+
+  async agentRun(runtime: string, prompt: string, timeoutSeconds: number): Promise<AgentRunResult> {
+    const body: BridgeRunBody = { runtime: runtime, prompt: prompt, timeoutSeconds: timeoutSeconds };
+    const text = await requestText(http.RequestMethod.POST, this.baseUrl + '/api/collab/client/agent/run',
+      this.token, JSON.stringify(body), 200000);
+    const parsed = JSON.parse(text) as RawBridgeResponse;
+    if (!parsed.result) {
+      throw new TsgHttpError(0, '网关未返回智能体执行结果');
+    }
+    return {
+      runtime: parsed.result.runtime ? parsed.result.runtime : runtime,
+      status: parsed.result.status ? parsed.result.status : '',
+      output: parsed.result.output ? parsed.result.output : '',
+      error: parsed.result.error ? parsed.result.error : ''
+    };
   }
 
   async result(taskId: string, status: string, resultText: string, errorText: string): Promise<void> {

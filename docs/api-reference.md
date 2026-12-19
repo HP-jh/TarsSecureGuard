@@ -967,3 +967,24 @@ MCP/插件生态运行态：已安装、已启用、运行中的适配器汇总�
 
 ### POST /api/voice/dictation/apply
 接收识别文本与当前草稿，执行领域词纠错、口述标点与编辑指令（追加/替换/删除/撤销等），返回纠正文本、下一版草稿与变更列表；单段与草稿均有长度上限。
+
+---
+
+## 28. 开源智能体内嵌桥接与组网协同（v5.6.2）
+
+模块 `agentBridge`（默认开启，依赖 `chatApi`）。与 Extender 只生成配置片段不同，本组接口负责探测、沙箱拉起、解析与协作；许可证如实标注：Codex/Aider 为 Apache-2.0，OpenCode/MetaGPT/CrewAI/SWE-agent/OpenClaw/agent-framework 为 MIT。所有执行走临时沙箱目录、最小环境变量、资源约束与进程树回收；写模式与宿主工作区复制仅管理员可用。
+
+### GET /api/agents/bridge
+返回开源智能体目录、本机安装探测、Mesh 能力标签（`agentbridge:<id>`/`multi-agent`）、桥接配置摘要、最近 20 次运行历史与安全口径。非管理员看不到本机可执行文件绝对路径。
+
+### POST /api/agents/bridge/run
+在沙箱执行单个运行时：`runtime`（`codex`/`opencode`/`metagpt`/`crewai`）、`prompt`、`mode`（默认 `readonly`；`workspace` 仅管理员且仅 Codex/MetaGPT 支持）、`workdir`（仅管理员，复制进沙箱副本）、`timeoutSeconds`。返回状态、文本输出、事件摘要、沙箱生效项/降级原因与工作区变更文件列表；不修改宿主原目录。
+
+### POST /api/agents/bridge/swarm
+多智能体接力：`prompt` + `members:[{runtime,role}]`（最多 4 个，缺省自动选本机可用运行时），按规划→执行→复核顺序把上一步输出注入下一步上下文，每个成员独立沙箱执行。
+
+### GET|POST /api/agents/bridge/config
+仅管理员。保存运行时绝对路径覆盖、超时（5–600 秒）、并发槽（1–8）与 `allowEnv` 白名单变量名；只存变量名，不落盘任何密钥。GET 返回当前配置与配置文件路径。
+
+### POST /api/collab/client/agent/run
+供安卓/鸿蒙协作客户端用 `X-TSG-Collab-Token` 触发网关只读桥接执行（`runtime` 可留空自动选第一个可用运行时、`prompt`、`timeoutSeconds`）；拒绝写模式与工作区路径。

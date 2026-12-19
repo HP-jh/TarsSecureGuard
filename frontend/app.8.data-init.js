@@ -459,7 +459,68 @@ async function initAgents() {
       (a.builtIn ? '<span class="tag tag-blue">内置</span>' : '') + '</div>' +
       '<p class="text-sm text-muted">' + escHtml(a.description || '') + '</p></div>';
   }).join('') + '</div>';
+  await window._bridgeLoad();
 }
+
+// v5.6.2 开源智能体桥：目录与探测来自 /api/agents/bridge；执行是沙箱化的只读调用。
+window._bridgeLoad = async function() {
+  const listEl = document.getElementById('agent-bridge-list');
+  const selEl = document.getElementById('agent-bridge-runtime');
+  if (!listEl || !selEl) return;
+  let d = null;
+  try { d = await API.get('/api/agents/bridge', { fresh: true }); } catch (e) {
+    listEl.textContent = '读取开源智能体桥失败：' + (e.detail || e.message || e);
+    return;
+  }
+  const runtimes = (d && d.runtimes) || [];
+  selEl.textContent = '';
+  runtimes.filter(function(r) { return r.runnable; }).forEach(function(r) {
+    const opt = document.createElement('option');
+    opt.value = r.id;
+    opt.textContent = r.name + (r.installed ? ' · 已安装' : ' · 未安装');
+    selEl.appendChild(opt);
+  });
+  listEl.innerHTML = runtimes.map(function(r) {
+    const state = r.installed ? '<span class="tag tag-green">已安装</span>' : '<span class="tag">未安装</span>';
+    const kind = r.runnable ? '<span class="tag tag-blue">沙箱可执行</span>' : '<span class="tag">配置接入</span>';
+    const ma = r.multiAgent ? '<span class="tag tag-purple">多智能体</span>' : '';
+    return '<div class="card" style="margin:0">' +
+      '<div class="card-header"><div class="card-title"><span class="dot"></span>' + escHtml(r.name) + '</div>' +
+      '<div>' + state + ' ' + kind + ' ' + ma + '</div></div>' +
+      '<p class="text-xs text-muted" style="margin:0 0 4px">许可证：' + escHtml(r.license) + ' · ' + escHtml(r.integration) + '</p>' +
+      '<p class="text-sm text-muted" style="margin:0">' + escHtml(r.description || '') + '</p>' +
+      (r.note ? '<p class="text-xs text-muted" style="margin:6px 0 0">' + escHtml(r.note) + '</p>' : '') +
+      '</div>';
+  }).join('') || '<p class="text-sm text-muted">没有可用的运行时目录</p>';
+};
+
+window._bridgeCall = async function(swarm) {
+  const resultEl = document.getElementById('agent-bridge-result');
+  const selEl = document.getElementById('agent-bridge-runtime');
+  const promptEl = document.getElementById('agent-bridge-prompt');
+  if (!resultEl || !selEl || !promptEl) return;
+  const runtime = selEl.value || '';
+  const prompt = promptEl.value.trim();
+  if (!prompt) { resultEl.textContent = '请先输入任务内容。'; return; }
+  resultEl.textContent = swarm ? '多智能体接力中，请稍候…' : '沙箱执行中，请稍候…';
+  const body = swarm
+    ? { prompt: prompt, members: [{ runtime: runtime, role: '规划' }, { runtime: runtime, role: '复核' }] }
+    : { runtime: runtime, prompt: prompt };
+  try {
+    const d = await API.post(swarm ? '/api/agents/bridge/swarm' : '/api/agents/bridge/run', body);
+    const r = (d && d.result) || {};
+    if (swarm) {
+      const steps = (r.steps || []).map(function(st) { return '· ' + st.role + '（' + st.runtime + '）：' + st.status; }).join('\n');
+      resultEl.textContent = (r.status === 'completed' ? '协作完成\n' : '协作中断\n') + steps + '\n\n' + (r.output || '');
+    } else {
+      resultEl.textContent = (r.status === 'completed' ? '执行完成' : '执行未完成（' + (r.status || 'unknown') + '）') +
+        (r.error ? '：' + r.error : '') + '\n' + (r.output || '');
+    }
+    await window._bridgeLoad();
+  } catch (e) {
+    resultEl.textContent = '调用失败：' + (e.detail || e.message || e);
+  }
+};
 
 // ---------------- 首次启动引导（v4.27.0 的原样恢复，按现行密钥规则改校验） ----------------
 let onbStep = 1;
