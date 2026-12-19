@@ -34,7 +34,7 @@ export class CollabNode {
     next.tasks = prev.tasks.slice();
     next.logs = prev.logs.slice();
 
-    const hb = await api.heartbeat(config.name, config.skills, 'harmony-companion/5.5.99');
+    const hb = await api.heartbeat(config.name, config.skills, 'harmony-companion/5.6.0');
     next.connected = true;
     next.agent = hb.client ? hb.client : config.name;
     next.pending = hb.pending ? hb.pending : 0;

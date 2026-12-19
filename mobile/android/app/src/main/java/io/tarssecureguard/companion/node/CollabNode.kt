@@ -17,7 +17,7 @@ object CollabNode {
     /** 一轮完整协作：心跳 → 补发离线回执 → 拉收件箱 → 领取本机技能任务 → 执行 → 回传。 */
     suspend fun tick(context: Context, config: GatewayConfig): TickResult = withContext(Dispatchers.IO) {
         val api = TsgApi(config.baseUrl, config.token)
-        val hb = api.heartbeat(config.name, config.skills, "android-companion/5.5.99")
+        val hb = api.heartbeat(config.name, config.skills, "android-companion/5.6.0")
         NodeRuntime.setConnected(hb.pending, hb.running, hb.serverTime)
         val outbox = OutboxStore(context)
         val flushed = outbox.flush(api)

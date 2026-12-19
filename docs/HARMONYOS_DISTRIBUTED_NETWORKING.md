@@ -1,6 +1,6 @@
 # 鸿蒙原生分布式组网能力调研与 TSG 接入设计
 
-> 日期：2026-12-19 · 适用：TSG v5.5.99 `mobile/harmonyos` 工程
+> 日期：2026-12-19 · 适用：TSG v5.5.99 基线 + v5.6.0 增量（见 `docs/HARMONYOS_ADVANTAGE_OPTIMIZATION.md`）
 > 触发：用户要求调研鸿蒙原生组件中可直接利用的分布式组网/软总线能力，并继续开发接入。
 
 ## 0. 结论先行
@@ -87,3 +87,12 @@
 - 使用星闪传输数据：https://device.harmonyos.com/cn/docs/apiref/harmonyos-guides/nearlink-start-data-transfer
 - `@ohos.nearlink.manager`：https://developer.huawei.com/consumer/cn/doc/doccenter-references/api/js-apis-nearlink-manager?docScope=all
 - 跨设备连接 UIAbility 指南（发现窗口/漏回调分析）：https://developer.huawei.com/consumer/cn/blog/topic/03232820660783530
+
+## 6. v5.6.0 实现增量（2026-12-19）
+
+- **软总线收发双向**：新增 `core/SoftBusHub.ets`，`EntryAbility.onCollaborate` 负责创建接收会话、注册 `connect/disconnect/receiveMessage` 监听并调用 `acceptConnect`；发送端复用 `SoftBusChannel`，UI 可对可信设备“建立会话/发送 ≤2048 字符控制文本/断开”。
+- **长时任务**：新增 `core/BackgroundKeeper.ets` 与 `KEEP_BACKGROUND_RUNNING` 权限、`backgroundModes: ["dataTransfer"]`；仅在用户手动点击开启时申请，先请求通知授权，停止节点/清除配置/Ability 销毁时释放。
+- **应用接续**：`continuable: true` + `onContinue`/`onWindowStageRestore`/`onNewWant`，只迁移页签与任务 ID；接续设备仍使用本机本地凭证。
+- **Asset Store**：`core/AssetTokenStore.ets` 保存 `tsgcol_` 令牌，`SecurePrefs` 自动迁移旧 Preferences 明文令牌并清空配置中的 token。
+- **分布式 KV**：`core/DistributedCardStore.ets` 只同步白名单节点名片（`nodeId/name/role/skills/protocol/updatedAt/source`），不含令牌、网关地址与任务正文。
+- **边界**：仍无 DevEco/真机编译验证；`SoftBusHub` 消息校验拒绝 `tsgcol_` 与私钥片段，日志只记录遮蔽后的摘要。

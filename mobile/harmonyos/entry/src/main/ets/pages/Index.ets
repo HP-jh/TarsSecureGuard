@@ -5,6 +5,9 @@ import { CollabNode } from '../core/CollabNode';
 import { SecurePrefs } from '../core/SecurePrefs';
 import { UdpBeacon } from '../core/BeaconListener';
 import { DistributedPeer, OhosDistributed } from '../core/OhosDistributed';
+import { SoftBusHub } from '../core/SoftBusHub';
+import { BackgroundKeeper } from '../core/BackgroundKeeper';
+import { DistributedCardStore, NodeCard } from '../core/DistributedCardStore';
 
 @Component
 struct SectionCard {
@@ -50,13 +53,42 @@ struct Index {
   @State nativePeers: DistributedPeer[] = [];
   @State nativeBusy: boolean = false;
   @State nativeNote: string = '尚未授权分布式数据同步；授权后读取系统可信组网设备。';
+  @State softBusBusy: boolean = false;
+  @State softBusNote: string = '尚未建立软总线协同会话';
+  @State controlText: string = 'tsg.hello {"protocol":"tsg-control/1"}';
+  @StorageLink('tsg_softbus_logs') softBusLogs: string[] = [];
+  @StorageLink('tsg_softbus_connected') softBusConnected: boolean = false;
+  @StorageLink('tsg_softbus_session') softBusSession: number = -1;
+  @State nodeCards: NodeCard[] = [];
+  @State cardNote: string = '尚未同步分布式节点名片';
+  @State backgroundOn: boolean = false;
+  @State backgroundNote: string = '后台守护未开启（手动开启后通知栏会显示 dataTransfer 长时任务）';
+  @State tokenStorageNote: string = '尚未读取';
 
   private prefs: SecurePrefs = new SecurePrefs();
+  private cardStore: DistributedCardStore = new DistributedCardStore();
   private timerId: number = -1;
   private isPc: boolean = String(deviceInfo.deviceType) === '2in1';
 
   aboutToAppear(): void {
+    SoftBusHub.ensureStorage();
+    const restoredTab = AppStorage.get<number>('tsg_continue_tab');
+    if (restoredTab !== undefined && restoredTab >= 0 && restoredTab <= 2) {
+      this.setTab(restoredTab);
+    }
+    const restoredTask = AppStorage.get<string>('tsg_continue_task');
+    if (restoredTask !== undefined && restoredTask.length > 0) {
+      this.selectedTaskId = restoredTask;
+      AppStorage.setOrCreate<string>('tsg_current_task_id', restoredTask);
+    }
+    AppStorage.setOrCreate<number>('tsg_continue_tab', -1);
+    AppStorage.setOrCreate<string>('tsg_continue_task', '');
     this.bootstrap();
+  }
+
+  setTab(index: number): void {
+    this.tab = index;
+    AppStorage.setOrCreate<number>('tsg_current_tab', index);
   }
 
   aboutToDisappear(): void {
@@ -68,6 +100,7 @@ struct Index {
       const ctx = getContext(this) as common.UIAbilityContext;
       await this.prefs.init(ctx);
       const cfg = await this.prefs.loadConfig();
+      this.tokenStorageNote = this.prefs.tokenStorageLabel();
       if (cfg !== null) {
         this.applyConfig(cfg);
         this.startLoop();
@@ -139,6 +172,7 @@ struct Index {
       cfg.skills = ['harmony.echo'];
       cfg.intervalSec = interval;
       await this.prefs.saveConfig(cfg);
+      this.tokenStorageNote = this.prefs.tokenStorageLabel();
       this.config = cfg;
       this.intervalText = String(interval);
       this.message = '配置已保存，正在连接网关…';
@@ -151,6 +185,7 @@ struct Index {
 
   stopNode(): void {
     this.stopLoop();
+    this.stopBackground();
     this.runtime = CollabNode.failed(this.runtime, '已停止伴随节点');
     this.runtime.running = false;
     this.message = '已停止节点轮询';
@@ -158,6 +193,7 @@ struct Index {
 
   async clearNode(): Promise<void> {
     this.stopLoop();
+    await this.stopBackground();
     try {
       await this.prefs.clearConfig();
     } catch (e) {
@@ -172,7 +208,107 @@ struct Index {
     this.echoOn = true;
     this.runtime = new RuntimeState();
     this.beacons = [];
+    this.tokenStorageNote = '尚未读取';
     this.message = '已清除本机配置';
+  }
+
+  async toggleBackground(): Promise<void> {
+    const ctx = getContext(this) as common.UIAbilityContext;
+    if (this.backgroundOn || BackgroundKeeper.isRunning()) {
+      const err = await BackgroundKeeper.stop(ctx);
+      this.backgroundOn = false;
+      this.backgroundNote = err.length > 0 ? err : '后台守护已关闭';
+      return;
+    }
+    if (this.config === null) {
+      this.backgroundNote = '请先保存并连接网关，再开启后台守护';
+      return;
+    }
+    const result = await BackgroundKeeper.start(ctx);
+    this.backgroundOn = result.ok;
+    this.backgroundNote = result.message;
+  }
+
+  async stopBackground(): Promise<void> {
+    if (!this.backgroundOn && !BackgroundKeeper.isRunning()) {
+      return;
+    }
+    const ctx = getContext(this) as common.UIAbilityContext;
+    const err = await BackgroundKeeper.stop(ctx);
+    this.backgroundOn = false;
+    this.backgroundNote = err.length > 0 ? err : '后台守护已关闭';
+  }
+
+  async connectPeer(peer: DistributedPeer): Promise<void> {
+    if (this.softBusBusy) {
+      return;
+    }
+    this.softBusBusy = true;
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      const result = await SoftBusHub.openSource(ctx, peer);
+      this.softBusNote = result.message;
+    } catch (e) {
+      this.softBusNote = '建立软总线会话失败：' + (e as Error).message;
+    } finally {
+      this.softBusBusy = false;
+    }
+  }
+
+  async sendControlText(): Promise<void> {
+    const text = this.controlText.trim();
+    const error = await SoftBusHub.sendText(text);
+    if (error.length > 0) {
+      this.softBusNote = error;
+      return;
+    }
+    this.softBusNote = '控制文本已通过软总线发送';
+  }
+
+  disconnectSoftBus(): void {
+    SoftBusHub.closeSource();
+    this.softBusNote = '已断开软总线会话';
+  }
+
+  async refreshCards(): Promise<void> {
+    this.nodeCards = await this.cardStore.loadAll();
+    if (this.nodeCards.length > 0) {
+      this.cardNote = '分布式 KVStore 中共有 ' + this.nodeCards.length + ' 条节点名片';
+    }
+  }
+
+  async publishLocalCard(peers: DistributedPeer[]): Promise<void> {
+    if (this.config === null) {
+      this.cardNote = '尚未配置网关，本机节点名片未发布';
+      return;
+    }
+    try {
+      const nodeId = await this.prefs.getOrCreateNodeId();
+      const card: NodeCard = {
+        nodeId: nodeId,
+        name: this.config.name,
+        role: this.isPc ? '2in1' : 'phone',
+        skills: this.config.skills,
+        protocol: 'tsg/5.6.0',
+        updatedAt: Date.now(),
+        source: 'harmonyos'
+      };
+      const peerIds: string[] = [];
+      for (let i = 0; i < peers.length; i++) {
+        peerIds.push(peers[i].networkId);
+      }
+      const error = await this.cardStore.publish(card, peerIds);
+      if (error.length > 0) {
+        this.cardNote = error;
+        return;
+      }
+      this.cardNote = peers.length > 0
+        ? '本机节点名片已写入并请求同步到 ' + peers.length + ' 台可信设备'
+        : '本机节点名片已写入（当前无可信设备可同步）';
+      await this.refreshCards();
+    } catch (e) {
+      this.cardNote = '发布节点名片失败：' + (e as Error).message;
+    }
   }
 
   async scanBeacons(): Promise<void> {
@@ -210,6 +346,16 @@ struct Index {
       this.nativeNote = (peers.length === 0
         ? '已授权，但系统可信组网设备列表为空：请确认双端登录同一华为账号、开启 WLAN/蓝牙并完成组网'
         : '已读取 ' + peers.length + ' 台系统可信组网设备') + '。' + OhosDistributed.describeCapability();
+      const initError = await this.cardStore.init(ctx);
+      if (initError.length === 0) {
+        this.cardStore.setOnChange(() => {
+          this.refreshCards();
+        });
+        await this.publishLocalCard(peers);
+        await this.refreshCards();
+      } else {
+        this.cardNote = initError;
+      }
     } catch (e) {
       this.nativeNote = '读取鸿蒙分布式设备失败：' + (e as Error).message;
     } finally {
@@ -272,7 +418,7 @@ struct Index {
             .fontSize(11).fontColor('#9AA7B8').margin({ top: 2 })
         }.alignItems(HorizontalAlign.Start).margin({ left: 10 })
       }.layoutWeight(1)
-      Text('v5.5.99')
+      Text('v5.6.0')
         .fontSize(11).fontColor('#39C5CF').fontWeight(FontWeight.SemiBold)
         .backgroundColor('#1A2538').borderRadius(10).padding({ left: 9, right: 9, top: 4, bottom: 4 })
     }
@@ -304,7 +450,7 @@ struct Index {
     .width('100%').height(40).padding({ left: 10 })
     .backgroundColor(this.tab === index ? '#172746' : Color.Transparent)
     .borderRadius(11).margin({ left: 8, right: 8 })
-    .onClick(() => { this.tab = index; })
+    .onClick(() => { this.setTab(index); })
     .hoverEffect(HoverEffect.Auto)
   }
 
@@ -317,7 +463,7 @@ struct Index {
           .textAlign(TextAlign.Center).layoutWeight(1).height(38)
           .backgroundColor(this.tab === index ? '#1B2E52' : Color.Transparent)
           .borderRadius(12)
-          .onClick(() => { this.tab = index; })
+          .onClick(() => { this.setTab(index); })
       })
     }
     .width('100%').padding({ left: 12, right: 12, top: 7, bottom: 8 }).backgroundColor('#0A1120')
@@ -464,6 +610,8 @@ struct Index {
       }
       this.DiscoveryCard()
       this.NativeDistributedCard()
+      this.DistributedCardsCard()
+      this.BackgroundKeeperCard()
       if (!this.isWide) {
         this.MiniLogs()
       }
@@ -471,7 +619,7 @@ struct Index {
   }
 
   @Builder NativeDistributedCard() {
-    SectionCard({ title: '鸿蒙分布式组网（软总线）', subtitle: '读取系统可信组网设备；任务派发仍以 TSG 网关协作面为唯一事实源，不把系统组网结果伪造为网关签名卡。' }) {
+    SectionCard({ title: '鸿蒙分布式组网（软总线）', subtitle: '读取系统可信组网设备并建立双向软总线控制会话；任务派发仍以 TSG 网关协作面为唯一事实源，不把系统组网结果伪造为网关签名卡。' }) {
       Column({ space: 8 }) {
         Button(this.nativeBusy ? '正在请求授权…' : '授权并刷新可信设备')
           .width('100%').height(40).fontSize(13).fontColor('#E6EDF3').backgroundColor('#1B2B47')
@@ -479,16 +627,84 @@ struct Index {
           .onClick(() => { this.refreshNativePeers(); })
         Text(this.nativeNote).fontSize(11.5).fontColor('#9AA7B8').lineHeight(18)
         if (this.nativePeers.length === 0 && !this.nativeBusy) {
-          Text('提示：需 API 18+ 与用户授权；软总线会话（abilityConnectionManager）仅发送非敏感文本，不下发 tsgcol_ 令牌。')
+          Text('提示：需 API 18+ 与用户授权；软总线会话（abilityConnectionManager）仅承载非敏感控制文本，不下发 tsgcol_ 令牌或私钥。')
             .fontSize(11).fontColor('#6E7F96').lineHeight(17)
         }
         ForEach(this.nativePeers, (peer: DistributedPeer) => {
+          Row({ space: 8 }) {
+            Column({ space: 2 }) {
+              Text(peer.deviceName).fontSize(12.5).fontColor('#E6EDF3').fontWeight(FontWeight.SemiBold)
+              Text('networkId ' + peer.networkId).fontSize(11).fontColor('#9AA7B8')
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+            Button(this.softBusBusy ? '连接中…' : '建立会话')
+              .fontSize(11).height(32).fontColor('#58A6FF').backgroundColor('#172746')
+              .borderRadius(9).enabled(!this.softBusBusy && !this.softBusConnected)
+              .onClick(() => { this.connectPeer(peer); })
+          }.width('100%').padding(10).backgroundColor('#0B1322').borderRadius(11)
+        }, (peer: DistributedPeer) => peer.networkId)
+        if (this.softBusConnected) {
+          Text('软总线会话 #' + this.softBusSession + ' 已连接（双向接收/发送）')
+            .fontSize(11.5).fontColor('#3FB950').width('100%')
+          TextInput({ text: this.controlText })
+            .height(40).fontSize(12).fontColor('#E6EDF3').backgroundColor('#0B1322')
+            .borderRadius(10).border({ width: 1, color: '#24354F' })
+            .onChange((value: string) => { this.controlText = value; })
+          Row({ space: 8 }) {
+            Button('发送非敏感控制文本').layoutWeight(1).height(36).fontSize(12)
+              .fontColor('#FFFFFF').backgroundColor('#2563EB').borderRadius(10)
+              .onClick(() => { this.sendControlText(); })
+            Button('断开').height(36).fontSize(12).fontColor('#F85149').backgroundColor('#2A1416')
+              .borderRadius(10).onClick(() => { this.disconnectSoftBus(); })
+          }.width('100%')
+        }
+        Text(this.softBusNote).fontSize(11.5).fontColor('#9AA7B8').lineHeight(18).width('100%')
+        if (this.softBusLogs.length > 0) {
+          Text('软总线控制面日志（最多 30 条，拒绝并屏蔽令牌/私钥片段）')
+            .fontSize(11).fontColor('#6E7F96').width('100%')
+          ForEach(this.softBusLogs.slice(0, 8), (line: string, index: number) => {
+            Text(line).fontSize(10.5).fontColor('#8A9BB2').lineHeight(16).width('100%')
+          }, (line: string, index: number) => index + line)
+        }
+      }.width('100%').alignItems(HorizontalAlign.Start)
+    }
+  }
+
+  @Builder DistributedCardsCard() {
+    SectionCard({ title: '分布式节点名片（KVStore）', subtitle: '通过鸿蒙分布式键值数据库在可信设备间同步非敏感节点名片；仅白名单字段，不含令牌、网关地址或任务正文。' }) {
+      Column({ space: 8 }) {
+        Button('刷新节点名片').width('100%').height(38).fontSize(12.5).fontColor('#E6EDF3')
+          .backgroundColor('#1B2B47').borderRadius(11)
+          .onClick(() => { this.refreshCards(); })
+        Text(this.cardNote).fontSize(11.5).fontColor('#9AA7B8').lineHeight(18).width('100%')
+        if (this.nodeCards.length === 0) {
+          Text('暂无同步节点名片。先授权并刷新可信设备，本机会自动写入并 PUSH_PULL 同步。')
+            .fontSize(11.5).fontColor('#6E7F96').lineHeight(17).width('100%')
+        }
+        ForEach(this.nodeCards, (card: NodeCard) => {
           Column({ space: 2 }) {
-            Text(peer.deviceName).fontSize(12.5).fontColor('#E6EDF3').fontWeight(FontWeight.SemiBold)
-            Text('networkId ' + peer.networkId).fontSize(11).fontColor('#9AA7B8')
+            Text(card.name + ' · ' + card.role + ' · ' + card.protocol)
+              .fontSize(12.5).fontColor('#E6EDF3').fontWeight(FontWeight.SemiBold)
+            Text('nodeId ' + card.nodeId + ' · 技能 ' + card.skills.join(' · '))
+              .fontSize(11).fontColor('#9AA7B8')
+            Text('更新时间 ' + new Date(card.updatedAt).toLocaleString() + ' · 来源 ' + card.source)
+              .fontSize(10.5).fontColor('#6E7F96')
           }.width('100%').alignItems(HorizontalAlign.Start).padding(10)
           .backgroundColor('#0B1322').borderRadius(11)
-        }, (peer: DistributedPeer) => peer.networkId)
+        }, (card: NodeCard) => card.nodeId + card.updatedAt)
+      }.width('100%').alignItems(HorizontalAlign.Start)
+    }
+  }
+
+  @Builder BackgroundKeeperCard() {
+    SectionCard({ title: '后台守护（鸿蒙长时任务）', subtitle: '仅手动开启后申请 dataTransfer 长时任务，通知栏会显示；切后台/锁屏时保持节点心跳与软总线控制面，停止节点时自动释放。' }) {
+      Column({ space: 8 }) {
+        Button(this.backgroundOn ? '关闭后台守护' : '开启后台守护')
+          .width('100%').height(40).fontSize(13)
+          .fontColor(this.backgroundOn ? '#F85149' : '#E6EDF3')
+          .backgroundColor(this.backgroundOn ? '#2A1416' : '#1B2B47').borderRadius(11)
+          .onClick(() => { this.toggleBackground(); })
+        Text(this.backgroundNote).fontSize(11.5).fontColor('#9AA7B8').lineHeight(18).width('100%')
       }.width('100%').alignItems(HorizontalAlign.Start)
     }
   }
@@ -513,7 +729,7 @@ struct Index {
               .borderRadius(9).onClick(() => {
                 this.url = b.endpoint;
                 this.message = '已填入 ' + b.endpoint + '，请补全客户端令牌后保存并连接';
-                this.tab = 0;
+                this.setTab(0);
               })
           }.width('100%').padding(10).backgroundColor('#0B1322').borderRadius(11)
         }, (b: BeaconInfo) => b.nodeId + b.endpoint)
@@ -581,7 +797,10 @@ struct Index {
     .width('100%').alignItems(HorizontalAlign.Start).padding(11)
     .backgroundColor(this.selectedTaskId === task.id ? '#15294A' : '#0B1322')
     .borderRadius(13).border({ width: 1, color: '#1E2D47' })
-    .onClick(() => { this.selectedTaskId = task.id; })
+    .onClick(() => {
+      this.selectedTaskId = task.id;
+      AppStorage.setOrCreate<string>('tsg_current_task_id', task.id);
+    })
     .onMouse((event: MouseEvent) => {
       if (event.button === MouseButton.Right) {
         this.menuTaskId = task.id;
@@ -615,11 +834,13 @@ struct Index {
       SectionCard({ title: '协议与边界', subtitle: '这是设备组网里的伴随节点，不是第二个网关。' }) {
         Text('· 接入：/api/collab/client/heartbeat → inbox → claim → result\n' +
           '· 发现：UDP 18891 监听 TSG-DISCOVER/1，不广播签名卡；信任由网关管理面完成\n' +
-          '· 安全：M0 使用应用私有 Preferences 保存配置，界面与日志只显示掩码令牌；Asset Store/HUKS 加密列为 P1\n' +
+          '· 安全：客户端令牌优先写入 Asset Store Kit；旧 Preferences 明文令牌读取时自动迁移，界面与日志只显示掩码令牌\n' +
+          '· 令牌存储状态：' + this.tokenStorageNote + '\n' +
           '· 明文 HTTP 仅允许本机/局域网，公网必须 HTTPS\n' +
-          '· 鸿蒙电脑走 2in1 自由窗口 + 响应式三栏 + 键鼠交互；手机走底部 Tabs\n' +
-          '· 原生分布式：Device Manager 读取可信组网设备（DISTRIBUTED_DATASYNC 用户授权）；abilityConnectionManager（API 18+）仅承载非敏感控制文本\n' +
-          '· Go 核心（mobile/ohos-core-go）先作为可替换模块编译验证，真机门禁通过后才替换 ArkTS 核心')
+          '· 鸿蒙电脑走 2in1 自由窗口 + 响应式三栏 + 键鼠交互；手机走底部 Tabs，应用接续仅带页签与任务 ID\n' +
+          '· 原生分布式：Device Manager 读取可信组网设备；abilityConnectionManager 双向控制面仅承载 ≤2048 字符非敏感文本并拒绝令牌/私钥片段\n' +
+          '· 分布式 KVStore 只同步白名单节点名片；长时任务仅在用户手动开启后运行并在停止节点时释放\n' +
+          '· Go 核心（mobile/ohos-core-go）先作为可替换模块验证，真机门禁通过后才替换 ArkTS 核心')
           .fontSize(12).fontColor('#9AA7B8').lineHeight(20)
       }
       SectionCard({ title: '本机凭证', subtitle: '清除后需在网关重新生成 tsgcol_ 令牌；离线回执队列也会一并清除。' }) {
@@ -673,11 +894,11 @@ struct Index {
       if (event.keyCode === KeyCode.KEYCODE_F5) {
         this.syncNow();
       } else if (event.keyCode === KeyCode.KEYCODE_1) {
-        this.tab = 0;
+        this.setTab(0);
       } else if (event.keyCode === KeyCode.KEYCODE_2) {
-        this.tab = 1;
+        this.setTab(1);
       } else if (event.keyCode === KeyCode.KEYCODE_3) {
-        this.tab = 2;
+        this.setTab(2);
       }
     })
   }

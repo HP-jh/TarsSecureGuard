@@ -28,6 +28,10 @@
         "startWindowIcon": "$media:icon",
         "startWindowBackground": "$color:start_window_background",
         "exported": true,
+        "continuable": true,
+        "backgroundModes": [
+          "dataTransfer"
+        ],
         "supportWindowMode": [
           "fullscreen",
           "split",
@@ -56,6 +60,9 @@
       },
       {
         "name": "ohos.permission.SET_NETWORK_INFO"
+      },
+      {
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
       },
       {
         "name": "ohos.permission.DISTRIBUTED_DATASYNC",

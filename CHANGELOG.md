@@ -8,6 +8,30 @@
 
 ## [Unreleased]
 
+## [v5.6.0] - 2026-12-19
+
+利用鸿蒙原生优势的深化优化轮：修复鸿蒙 PC Go 核心与真实网关的两处协议不一致，补齐分布式软总线双向控制面、后台长时任务、应用接续、Asset Store 令牌存储与分布式 KV 节点名片，并增强 N-API 异步桥接与常驻循环。Android/HarmonyOS 仍为源码级交付，未在本机/云端编译或真机验证，不宣称 APK/HAP 已产出。
+
+### Added
+- **鸿蒙 Go 核心常驻循环**：`tsg-ohos-core run`（`internal/node/runner.go`）复用 HTTP 客户端，按配置间隔轮询，瞬态失败使用 1s→30s 带 ±20% 抖动的指数退避，401/404 立即停止；新增 `--outbox`/`--max-cycles`/`--interval-ms` 与 NDJSON 事件输出。
+- **Go 核心协议契约测试**：伪网关严格模拟真实网关（`metadata` 必须为 JSON 字符串、回执状态只允许 `completed/failed`），新增常驻循环退避/鉴权停止/上下文取消、旧离线队列 `succeeded` 迁移测试。
+- **N-API 异步桥与无死锁管道**：`napi_init.cpp` 新增 `runAsync(args, stdin)` Promise（工作线程执行）、非阻塞双向 `poll` 读写、参数/stdin/输出/超时上限；`GoCoreBridge.ets` 新增 `availableAsync/runAsync/versionAsync`（旧 `.so` 回退同步）。
+- **软总线双向控制面**：新增 `core/SoftBusHub.ets`，在 `EntryAbility.onCollaborate` 中创建接收会话并 `acceptConnect`，统一监听 `connect/disconnect/receiveMessage`，收发两端均校验 ≤2048 字符并拒绝/屏蔽 `tsgcol_` 令牌与私钥片段；补全会话销毁清理。
+- **后台长时任务**：新增 `core/BackgroundKeeper.ets`，用户手动开启后请求通知授权并申请 `dataTransfer` 长时任务（`KEEP_BACKGROUND_RUNNING` + `backgroundModes`），停止节点/清除配置/Ability 销毁时自动释放。
+- **应用接续**：`module.json5` 开启 `continuable`，`EntryAbility` 实现 `onContinue`、`onWindowStageRestore`、`onNewWant`，仅传递页签与选中任务 ID（不传令牌/配置）。
+- **Asset Store 令牌存储**：新增 `core/AssetTokenStore.ets`，`SecurePrefs` 将令牌优先写入系统关键资产服务，旧 Preferences 明文令牌读取时自动迁移并清空；不支持/失败时回退并明示状态。
+- **分布式 KV 节点名片**：新增 `core/DistributedCardStore.ets`，基于 `distributedKVStore` 的 `SingleKVStore`（encrypt + S1 + PUSH_PULL）同步白名单节点名片，过滤令牌/网关地址/任务正文。
+- **UI 与文档**：鸿蒙概览页新增软总线会话收发、分布式节点名片、后台守护卡片；设置页展示令牌存储状态；新增 `docs/HARMONYOS_ADVANTAGE_OPTIMIZATION.md`。
+
+### Fixed
+- **Go 核心心跳 400**：`node.go` 心跳 `metadata` 由 JSON 对象改为字符串 `openharmony-core/<version> <os>/<arch> openharmony-go`，与网关 `Metadata string` 解码一致。
+- **Go 核心回执被拒**：回执状态由 `succeeded` 改为网关唯一接受的 `completed`；`proto.NormalizeResultStatus` 兼容旧离线队列并拒绝未知状态。
+- **N-API 管道写满死锁**：`RunCore` 改为 `O_NONBLOCK` + `poll` 循环同时写 stdin/读 stdout，避免子进程先输出时父进程阻塞在 stdin 写入。
+- **软总会话泄漏**：`SoftBusChannel` 连接失败、主动关闭以及接收端 `acceptConnect` 失败/对端断开时销毁会话并移除监听。
+
+### Changed
+- 版本号统一升至 `5.6.0`（根网关 `runtime_globals.go` 及版本测试、HarmonyOS/Android 应用与 User-Agent、`tsg-ohos-core` 版本）。
+
 ## [v5.5.99] - 2026-12-19
 
 移动端从 0 源码、鸿蒙 Go 核心模块化拼接、鸿蒙原生分布式组网与 UI/知识库 3D/语音听写/外部安全引擎扩展轮。Android 与 HarmonyOS 工程与文档均为源码交付，未在本机/云端编译或真机验证，不宣称可安装包已通过。

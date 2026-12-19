@@ -12,8 +12,8 @@ android {
         applicationId = "io.tarssecureguard.companion"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5599
-        versionName = "5.5.99"
+        versionCode = 5600
+        versionName = "5.6.0"
     }
 
     buildTypes {

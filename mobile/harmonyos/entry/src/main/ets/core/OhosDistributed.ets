@@ -131,15 +131,19 @@ export class SoftBusChannel {
       this.sessionId = id;
       const result = await abilityConnectionManager.connect(id);
       this.connected = !!result.isConnected;
+      if (!this.connected) {
+        this.close();
+        return { ok: false, sessionId: -1, connected: false, message: '软总线会话连接未建立（已清理会话）' };
+      }
       return {
-        ok: this.connected,
+        ok: true,
         sessionId: id,
-        connected: this.connected,
-        message: this.connected ? '软总线会话已连接' : '软总线会话连接未建立'
+        connected: true,
+        message: '软总线会话已连接'
       };
     } catch (e) {
-      this.connected = false;
-      return { ok: false, sessionId: this.sessionId, connected: false, message: '建立软总线会话失败：' + (e as Error).message };
+      this.close();
+      return { ok: false, sessionId: -1, connected: false, message: '建立软总线会话失败：' + (e as Error).message };
     }
   }
 
@@ -164,10 +168,16 @@ export class SoftBusChannel {
 
   close(): void {
     if (this.sessionId > 100) {
+      const id = this.sessionId;
       try {
-        abilityConnectionManager.disconnect(this.sessionId);
+        abilityConnectionManager.disconnect(id);
       } catch (e) {
         // 断连失败不影响本地状态清理；真实错误由下次 open 重建会话处理
+      }
+      try {
+        abilityConnectionManager.destroyAbilityConnectionSession(id);
+      } catch (e) {
+        // 会话可能已由系统回收，销毁失败不阻塞本地状态复位
       }
     }
     this.sessionId = -1;

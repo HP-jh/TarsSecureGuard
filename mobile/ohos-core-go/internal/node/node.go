@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -174,8 +175,10 @@ func (c *Client) Heartbeat(ctx context.Context, cfg proto.GatewayConfig) (proto.
 		skills = []string{}
 	}
 	err := c.do(ctx, http.MethodPost, "/api/collab/client/heartbeat", map[string]any{
-		"name":     cfg.Name,
-		"metadata": map[string]any{"client": "openharmony-core/" + proto.Version, "platform": "openharmony-go"},
+		"name": cfg.Name,
+		// Gateway decodes metadata as a JSON string (not an object); keep the
+		// richer build details inside this string so the schema stays aligned.
+		"metadata": "openharmony-core/" + proto.Version + " " + runtime.GOOS + "/" + runtime.GOARCH + " openharmony-go",
 		"skills":   skills,
 	}, &out)
 	return out, err
@@ -201,9 +204,13 @@ func (c *Client) Claim(ctx context.Context, id string) (*proto.TaskSummary, erro
 }
 
 func (c *Client) Result(ctx context.Context, item proto.PendingResult) error {
+	status, err := proto.NormalizeResultStatus(item.Status)
+	if err != nil {
+		return err
+	}
 	return c.do(ctx, http.MethodPost, "/api/collab/client/result", map[string]string{
 		"taskId": item.TaskID,
-		"status": item.Status,
+		"status": status,
 		"result": item.Result,
 		"error":  item.Error,
 	}, nil)
@@ -215,10 +222,11 @@ type TickInput struct {
 }
 
 type TickOutput struct {
-	OK      bool               `json:"ok"`
-	State   proto.RuntimeState `json:"state"`
-	Error   string             `json:"error,omitempty"`
-	Network bool               `json:"network"`
+	OK         bool               `json:"ok"`
+	State      proto.RuntimeState `json:"state"`
+	Error      string             `json:"error,omitempty"`
+	Network    bool               `json:"network"`
+	StatusCode int                `json:"statusCode,omitempty"`
 }
 
 func statusForError(err error) int {
@@ -255,7 +263,7 @@ func Tick(ctx context.Context, client *Client, store PendingStore, in TickInput)
 		if code == 401 || code == 404 {
 			state.Running = false
 		}
-		return TickOutput{OK: false, State: state, Error: state.Status, Network: network}
+		return TickOutput{OK: false, State: state, Error: state.Status, Network: network, StatusCode: code}
 	}
 	state.Connected = true
 	state.Agent = hb.Client
@@ -267,7 +275,7 @@ func Tick(ctx context.Context, client *Client, store PendingStore, in TickInput)
 	if err != nil {
 		state.Status = proto.DescribeError(err)
 		state.Logs = proto.AppendLog(state.Logs, "离线队列读取失败："+state.Status)
-		return TickOutput{OK: false, State: state, Error: state.Status}
+		return TickOutput{OK: false, State: state, Error: state.Status, StatusCode: statusForError(err)}
 	}
 	if len(pending) > 0 {
 		flushed := make([]proto.PendingResult, 0, len(pending))
@@ -293,7 +301,7 @@ func Tick(ctx context.Context, client *Client, store PendingStore, in TickInput)
 		if flushErr != nil {
 			state.Status = proto.DescribeError(flushErr)
 			state.Logs = proto.AppendLog(state.Logs, "补发离线回执失败："+state.Status)
-			return TickOutput{OK: false, State: state, Error: state.Status}
+			return TickOutput{OK: false, State: state, Error: state.Status, StatusCode: statusForError(flushErr)}
 		}
 		state.Logs = proto.AppendLog(state.Logs, fmt.Sprintf("已补发 %d 条离线回执", len(pending)))
 	}
@@ -306,7 +314,7 @@ func Tick(ctx context.Context, client *Client, store PendingStore, in TickInput)
 		}
 		state.Status = proto.DescribeError(err)
 		state.Logs = proto.AppendLog(state.Logs, "收件箱同步失败："+state.Status)
-		return TickOutput{OK: false, State: state, Error: state.Status, Network: code == 0}
+		return TickOutput{OK: false, State: state, Error: state.Status, Network: code == 0, StatusCode: code}
 	}
 	state.Tasks = tasks
 	executed := 0
@@ -322,13 +330,13 @@ func Tick(ctx context.Context, client *Client, store PendingStore, in TickInput)
 			}
 			state.Status = proto.DescribeError(err)
 			state.Logs = proto.AppendLog(state.Logs, "领取任务失败："+state.Status)
-			return TickOutput{OK: false, State: state, Error: state.Status, Network: code == 0}
+			return TickOutput{OK: false, State: state, Error: state.Status, Network: code == 0, StatusCode: code}
 		}
 		if claimed == nil {
 			continue
 		}
 		resultText := fmt.Sprintf("鸿蒙伴随节点（Go 核心）已执行 %s：%s", claimed.ID, claimed.Payload)
-		item := proto.PendingResult{TaskID: claimed.ID, Status: "succeeded", Result: resultText, Error: ""}
+		item := proto.PendingResult{TaskID: claimed.ID, Status: proto.StatusCompleted, Result: resultText, Error: ""}
 		if err := client.Result(ctx, item); err != nil {
 			code := statusForError(err)
 			if code == 401 || code == 404 {
@@ -341,7 +349,7 @@ func Tick(ctx context.Context, client *Client, store PendingStore, in TickInput)
 			}
 			state.Status = proto.DescribeError(err)
 			state.Logs = proto.AppendLog(state.Logs, "回执发送失败，已入离线队列："+state.Status)
-			return TickOutput{OK: false, State: state, Error: state.Status, Network: code == 0}
+			return TickOutput{OK: false, State: state, Error: state.Status, Network: code == 0, StatusCode: code}
 		}
 		state.Logs = proto.AppendLog(state.Logs, "完成任务 "+claimed.ID+" ("+claimed.Skill+")")
 		executed++

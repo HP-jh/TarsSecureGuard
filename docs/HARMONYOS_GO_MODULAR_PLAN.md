@@ -1,6 +1,6 @@
 # TarsSecureGuard 鸿蒙 PC 模块化拼接方案（Go / ArkTS / 仓颉）与开工顺序
 
-> 日期：2026-12-19 · 适用：TSG v5.5.99 工作树 · 对应主报告：`docs/MOBILE_PLAN_ANDROID_HARMONY.md`
+> 日期：2026-12-19 · 适用：TSG v5.5.99 基线 + v5.6.0 增量（`docs/HARMONYOS_ADVANTAGE_OPTIMIZATION.md`）· 对应主报告：`docs/MOBILE_PLAN_ANDROID_HARMONY.md`
 > 触发：用户提出鸿蒙电脑上优先采用 Go（可编译为 OpenHarmony 可运行工具链），未来适配仓颉的模块再替换，要求模块化拼接、能替换的通用文件直接替换，并先调研 + 给出整体开工顺序，同时离线风险下尽快完成云端备份与工具链留存。
 
 ## 0. 结论先行
@@ -145,3 +145,12 @@
 - 鸿蒙电脑本地安装/侧载说明（华为云社区，2026-12-14）：https://huaweicloud.atomgit.com/articles/2190
 - 华为《电脑应用开发》最佳实践：https://developer.huawei.com/consumer/cn/doc/best-practices/bpta-pc-guide
 - 鸿蒙编程语言白皮书 V2.0（Go 为社区支持语言）：https://alliance-communityfile-drcn.dbankcdn.com/FileServer/getFile/cmtyPub/011/111/111/0000000000011111111.20261209094133.86975021212917763586164324242251:50001231000000:2800:40968F4BF5CDD610E9264086E15FAD0DCFD09222059A12E5AF69A06B7F8D0C02.pdf?needInitFileName=true
+
+## 9. v5.6.0 增量：协议修复、常驻循环与异步 N-API
+
+- **修复与真实网关的协议不一致**：心跳 `metadata` 改为字符串（网关按 `string` 解码，旧对象会导致 400）；回执状态改为 `completed`（旧 `succeeded` 会被网关拒绝）；`NormalizeResultStatus` 兼容旧离线队列并拒绝未知状态。
+- **新增 `run` 子命令**：`tsg-ohos-core run` 常驻轮询，复用 HTTP 客户端，成功按配置间隔、失败指数退避（默认 1s→30s±20%）、401/404 立即停止，输出 NDJSON 周期/退出事件；支持 `--outbox`、`--max-cycles`、`--interval-ms`。
+- **测试**：严格伪网关契约测试 + 常驻循环退避/鉴权停止/上下文取消 + 旧离线队列迁移 + `run` 子命令端到端输出，`go vet ./...` 与 `go test -count=1 ./...` 全过。
+- **交叉编译**：`GOOS=openharmony GOARCH=arm64 CGO_ENABLED=0` 产出 AArch64 静态 ELF，5,767,330 字节，SHA-256 `514d22439134087d04251916637e7ecbfade88d8d73b9cb4ed61458735a5ba1f`（仍未注入 `.permission` 节）。
+- **N-API 桥**：新增 `runAsync(args, stdin)` Promise（工作线程）并把 stdin/stdout 改为非阻塞 + `poll` 双向读写，修复子进程先输出时可能出现的管道写满死锁；`g++ -std=c++17 -fsyntax-only -Wall -Wextra` 通过官方 NAPI 头文件检查。
+- **仍未替换默认链路**：G3 真机门禁（HAP 打包、bin 解压路径、`.permission` 注入、真实网关联调）未通过前，ArkTS 核心保持默认。

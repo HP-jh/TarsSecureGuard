@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const Version = "5.5.99"
+const Version = "5.6.0"
 
 const DiscoveryMagic = "TSG-DISCOVER/1"
 const DiscoveryPort = 18891
@@ -81,11 +81,29 @@ type BeaconInfo struct {
 	Address  string `json:"address"`
 }
 
+const (
+	StatusCompleted = "completed"
+	StatusFailed    = "failed"
+)
+
 type PendingResult struct {
 	TaskID string `json:"taskId"`
 	Status string `json:"status"`
 	Result string `json:"result"`
 	Error  string `json:"error"`
+}
+
+// NormalizeResultStatus maps legacy aliases and validates the status accepted by
+// the gateway (/api/collab/client/result only accepts completed or failed).
+func NormalizeResultStatus(status string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case StatusCompleted, "succeeded", "success", "ok":
+		return StatusCompleted, nil
+	case StatusFailed, "error", "failure":
+		return StatusFailed, nil
+	default:
+		return "", errors.New("回执状态只能是 completed 或 failed，收到：" + status)
+	}
 }
 
 type HTTPError struct {

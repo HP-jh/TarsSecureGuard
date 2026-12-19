@@ -22,7 +22,7 @@ func runCLI(t *testing.T, args []string, stdin string) (int, map[string]any) {
 
 func TestCLIVersionCommand(t *testing.T) {
 	code, out := runCLI(t, []string{"version"}, "")
-	if code != 0 || out["ok"] != true || out["version"] != "5.5.99" {
+	if code != 0 || out["ok"] != true || out["version"] != "5.6.0" {
 		t.Fatalf("code=%d out=%+v", code, out)
 	}
 }
@@ -62,6 +62,15 @@ func TestTickCommandEndToEnd(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/collab/client/heartbeat":
+			var hb struct {
+				Name     string `json:"name"`
+				Metadata string `json:"metadata"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&hb); err != nil || hb.Metadata == "" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"metadata must be a string"}`))
+				return
+			}
 			_, _ = w.Write([]byte(`{"ok":true,"client":"cli-agent","pending":0,"running":0}`))
 		case "/api/collab/client/inbox":
 			_, _ = w.Write([]byte(`{"ok":true,"agent":"cli-agent","tasks":[]}`))
@@ -97,5 +106,65 @@ func TestUnknownAndScanArgs(t *testing.T) {
 	}
 	if code, _ := runCLI(t, []string{"scan", "--ms", "10"}, ""); code != 1 {
 		t.Fatalf("scan ms guard code=%d", code)
+	}
+}
+
+func TestRunCommandMaxCycles(t *testing.T) {
+	token := "tsgcol_cli_test_1234567890"
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-TSG-Collab-Token") != token {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/collab/client/heartbeat":
+			var hb struct {
+				Name     string `json:"name"`
+				Metadata string `json:"metadata"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&hb); err != nil || hb.Metadata == "" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"metadata must be a string"}`))
+				return
+			}
+			hits++
+			_, _ = w.Write([]byte(`{"ok":true,"client":"cli-agent","pending":0,"running":0}`))
+		case "/api/collab/client/inbox":
+			_, _ = w.Write([]byte(`{"ok":true,"agent":"cli-agent","tasks":[]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"not found"}`))
+		}
+	}))
+	defer srv.Close()
+	input, _ := json.Marshal(map[string]any{
+		"config": map[string]any{
+			"baseUrl": srv.URL, "token": token, "name": "cli-node",
+			"skills": []string{"harmony.echo"}, "intervalSec": 10,
+		},
+	})
+	var buf bytes.Buffer
+	code := run([]string{"run", "--max-cycles", "2", "--interval-ms", "200"}, bytes.NewReader(input), &buf)
+	if code != 0 {
+		t.Fatalf("code=%d output=%s", code, buf.String())
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("expected 2 cycle + 1 exit lines, got %d: %s", len(lines), buf.String())
+	}
+	for i := 0; i < 2; i++ {
+		var ev map[string]any
+		if err := json.Unmarshal([]byte(lines[i]), &ev); err != nil || ev["event"] != "cycle" || ev["ok"] != true {
+			t.Fatalf("cycle line %d = %s (%v)", i, lines[i], err)
+		}
+	}
+	var exit map[string]any
+	if err := json.Unmarshal([]byte(lines[2]), &exit); err != nil || exit["event"] != "exit" || exit["cycles"] != float64(2) {
+		t.Fatalf("exit line = %s (%v)", lines[2], err)
+	}
+	if hits != 2 {
+		t.Fatalf("heartbeat hits=%d, want 2", hits)
 	}
 }
