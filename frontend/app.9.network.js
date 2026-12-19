@@ -209,6 +209,7 @@ async function refreshMesh() {
   try {
     const data = await API.get('/api/mesh/discover');
     const enabled = !!data.enabled;
+    window.__tsgMeshFeatureEnabled = enabled && data.moduleEnabled !== false;
     const running = !!data.running;
     tag.textContent = !enabled ? '未开启' : (running ? '正在搜索' : '正在启动');
     tag.className = 'tag ' + (!enabled ? 'tag-yellow' : (running ? 'tag-green' : 'tag-blue'));
@@ -276,7 +277,12 @@ async function meshEnable() {
     await API.post('/api/admin/config', { 'mesh.enabled': true, 'mesh.autoDiscover': true });
     await new Promise(function(resolve) { setTimeout(resolve, 700); });
     try { await API.post('/api/mesh/discover/scan', {}); } catch (e) { /* worker 可能还在启动，轮询会接上 */ }
+    window.__tsgMeshFeatureEnabled = true;
     await refreshMesh();
+    if (typeof window.__tsgMeshRefreshAll === 'function') {
+      try { await window.__tsgMeshRefreshAll(); } catch (e) { /* 能力卡刷新失败由面板提示 */ }
+    }
+    await refreshTasks();
     toast('多设备互联已开启', 'success');
   } catch (e) {
     toast('开启失败：' + (e && e.message ? e.message : e), 'error');
@@ -373,6 +379,7 @@ async function refreshTeam() {
   try {
     const profile = await API.get('/api/mesh/profile');
     _meshTeamProfile = profile;
+    window.__tsgMeshFeatureEnabled = profile.enabled !== false;
     const nick = document.getElementById('mesh-nickname');
     const role = document.getElementById('mesh-role');
     if (nick && document.activeElement !== nick) nick.value = profile.nickname || '';
@@ -389,6 +396,7 @@ async function refreshTeam() {
     const tag = document.getElementById('mesh-team-role-tag');
     if (tag) tag.textContent = '读取失败';
   }
+  if (State.get('currentPage') !== 'network') return;
   try {
     const pl = await API.get('/api/admin/v38/personas?lite=1');
     const sel = document.getElementById('mesh-persona-select');
@@ -407,6 +415,7 @@ async function refreshTeam() {
     }
     if (sel) sel.value = pl.current || 'general';
   } catch (e) { /* 职业读取失败不影响设备页 */ }
+  if (State.get('currentPage') !== 'network') return;
   try {
     const inbox = await API.get('/api/mesh/inbox');
     renderTeamInbox(inbox.messages || []);
@@ -632,6 +641,22 @@ function renderMeshTasks(data) {
 }
 
 async function refreshTasks() {
+  // 默认配置 mesh.enabled=false 时，/api/mesh/tasks 按后端约定返回 404；
+  // 前端已知未开启就不再发这个请求，只显示提示，避免控制台一片红。
+  if (window.__tsgMeshFeatureEnabled === false) {
+    const box = document.getElementById('mesh-task-list');
+    if (box) {
+      const p = document.createElement('p');
+      p.className = 'mesh-empty';
+      p.textContent = '开启多设备互联后，这里会显示派给设备的任务。';
+      box.replaceChildren(p);
+    }
+    const badge = document.getElementById('mesh-task-badge');
+    if (badge) { badge.textContent = '未开启'; badge.className = 'tag tag-yellow'; }
+    const compose = document.getElementById('mesh-task-compose');
+    if (compose) compose.style.display = 'none';
+    return;
+  }
   try {
     const data = await API.get('/api/mesh/tasks');
     renderMeshTasks(data);
@@ -703,9 +728,13 @@ async function initNetwork() {
   if (permBtn) permBtn.addEventListener('click', meshAskNotifyPermission);
   const taskBtn = document.getElementById('mesh-task-send');
   if (taskBtn) taskBtn.addEventListener('click', meshDispatchTask);
+  window.__tsgMeshFeatureEnabled = false;
   await refreshTeam();
+  if (State.get('currentPage') !== 'network') return;
   await refreshMesh();
+  if (State.get('currentPage') !== 'network') return;
   await refreshTasks();
+  if (State.get('currentPage') !== 'network') return;
   if (window.__tsgMeshTimer) clearInterval(window.__tsgMeshTimer);
   window.__tsgMeshTimer = setInterval(function() { refreshTeam(); refreshMesh(); refreshTasks(); }, 5000);
 }

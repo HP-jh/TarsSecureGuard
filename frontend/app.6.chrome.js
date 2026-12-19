@@ -73,7 +73,7 @@ function cmdkActions() {
       } },
     { id: 'act-theme', label: '切换主题', hint: '跟随系统 / 浅色 / 深色', icon: '◐', run: () => cycleTheme() },
     { id: 'act-key', label: '录入 API Key', hint: '打开密钥弹窗', icon: '⌘', run: () => askGatewayKey() },
-    { id: 'act-audit', label: '查看安全记录', hint: '操作记录 / 校验', icon: '⛓', page: 'security_hub' },
+    { id: 'act-audit', label: '查看安全记录', hint: '操作记录 / 校验', icon: '⛓', page: 'audit' },
     { id: 'act-copy', label: '复制当前页链接', hint: '把地址复制到剪贴板', icon: '⧉', run: async () => {
         try { await navigator.clipboard.writeText(location.href); toast('链接已复制', 'success'); }
         catch (e) { toast('复制失败：浏览器不允许剪贴板', 'error'); }
@@ -524,11 +524,17 @@ window.loadAVCompat = loadAVCompat;
 // ===================== Sync Version Badge =====================
 function syncVerBadge() {
   const badge = document.getElementById('ver-badge');
-  if (!badge) return;
-  API.get('/api/status').then(data => {
-    badge.textContent = 'v' + (data.version || '?');
+  return API.get('/api/status').then(data => {
+    if (badge) badge.textContent = 'v' + (data.version || '?');
+    State.set('status', data);
+    const sb = document.getElementById('status-badge');
+    const st = document.getElementById('status-text');
+    if (sb && st) { sb.className = 'status-badge online'; st.textContent = t('status.online'); }
   }).catch(() => {
-    badge.textContent = 'v?';
+    if (badge) badge.textContent = 'v?';
+    const sb = document.getElementById('status-badge');
+    const st = document.getElementById('status-text');
+    if (sb && st) { sb.className = 'status-badge offline'; st.textContent = t('status.offline'); }
   });
 }
 window.syncVerBadge = syncVerBadge;

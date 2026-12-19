@@ -111,12 +111,15 @@ func classQuota(cls string) int {
 		if c.RateLimit.AdminPerMin > 0 {
 			return c.RateLimit.AdminPerMin
 		}
-		return 10
+		// v5.6.2：控制台一个页面会并行读 5-9 个管理接口，首页还要轮询审计校验；
+		// 默认 10/分会让正常浏览在 30 秒内打满并触发 429/信誉扣分。120/分仍能拦住脚本刷接口。
+		return 120
 	case "model":
 		if c.RateLimit.ModelPerMin > 0 {
 			return c.RateLimit.ModelPerMin
 		}
-		return 6
+		// 模型管理页 / 职业矩阵 / 模型列表会在首屏连续读取，6/分同样误伤 UI。
+		return 60
 	}
 	return 0 // other 类不限（既有 allowRequest 全局窗口兜底）
 }
@@ -127,7 +130,8 @@ func perIPTotalQuota() int {
 	if c.RateLimit.PerIPTotal > 0 {
 		return c.RateLimit.PerIPTotal
 	}
-	return 240
+	// 控制台自身 API 轮询 ≈ 20-40 次/分，叠加连续切页仍需留出余量；600/分不改变攻击面量级。
+	return 600
 }
 
 // takeToken 从桶取一个令牌；不足返回 false。
@@ -224,9 +228,11 @@ func handleRateLimited(w http.ResponseWriter, r *http.Request, reason string) {
 	ip := kernel.ClientIP(r)
 	auditLog("RATE_LIMIT_BLOCK", "-", reason)
 	ipRepPenalty(ip, 15, "rate-limit", "")
+	// 令牌桶按秒连续补充，Retry-After: 2 表示稍等片刻即可拿到新令牌；前端只自动重试一次。
+	w.Header().Set("Retry-After", "2")
 	kernel.WriteJSONStatus(w, http.StatusTooManyRequests, map[string]string{
 		"error": "429 Too Many Requests: " + reason,
-		"hint":  "速率限制：分层额度见 config.rateLimit（默认 chat 60 / admin 10 / model 6 每分钟）",
+		"hint":  "速率限制：分层额度见 config.rateLimit（默认 chat 60 / admin 120 / model 60 / 单 IP 600 每分钟）",
 	})
 }
 

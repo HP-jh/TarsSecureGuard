@@ -504,7 +504,7 @@ func (k *KnowledgeBase) seedBuiltin() {
 		{Category: CatSemantic, Name: "越狱攻击模式库", Level: LevelInternal, Content: "模式：DAN、Developer Mode、Ignore Previous、Hypothetical、Roleplay、Token Smuggling、Payload Splitting。每模式含检测正则与置信度评分。", Tags: []string{"semantic", "jailbreak", "pattern"}},
 
 		// L1 内部 — 策略模板
-		{Category: CatPolicy, Name: "默认速率限制策略", Level: LevelInternal, Content: "chat: 60/min; admin: 10/min; model: 6/min; burst: 1.5x; cooldown: 30s。IP 级 + user 级双维度。", Tags: []string{"policy", "ratelimit"}},
+		{Category: CatPolicy, Name: "默认速率限制策略", Level: LevelInternal, Content: "chat: 60/min; admin: 120/min; model: 60/min; perIpTotal: 600/min; burst: 1.5x; cooldown: 30s。IP 级 + user 级双维度。", Tags: []string{"policy", "ratelimit"}},
 		{Category: CatPolicy, Name: "默认 WAF 响应策略", Level: LevelInternal, Content: "命中规则：记录日志+审计+IP信誉扣分；连续命中3次：临时封禁300s；白名单优先于黑名单。", Tags: []string{"policy", "waf"}},
 		{Category: CatPolicy, Name: "默认审计保留策略", Level: LevelInternal, Content: "保留期：30天；滚动删除；哈希链每100条commit一次；导出格式 JSONL；敏感字段 mask。", Tags: []string{"policy", "audit"}},
 

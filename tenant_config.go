@@ -83,7 +83,7 @@ func validateTenantsCfg(tc TenantsCfg) []string {
 			}
 		}
 		// 限流阈值只允许比全局更严（放宽拒绝，TEAM_CONFIG_SCHEMA_FAIL）；
-		// 比较基准 = 全局生效值（显式配置值，未配置时按默认 chat60/admin10/model6）
+		// 比较基准 = 全局生效值（显式配置值，未配置时按默认 chat60/admin120/model60）
 		g := v3Config()
 		gec := func(v, def int) int {
 			if v > 0 {
@@ -91,7 +91,7 @@ func validateTenantsCfg(tc TenantsCfg) []string {
 			}
 			return def
 		}
-		gChat, gAdmin, gModel := gec(g.RateLimit.ChatPerMin, 60), gec(g.RateLimit.AdminPerMin, 10), gec(g.RateLimit.ModelPerMin, 6)
+		gChat, gAdmin, gModel := gec(g.RateLimit.ChatPerMin, 60), gec(g.RateLimit.AdminPerMin, 120), gec(g.RateLimit.ModelPerMin, 60)
 		if t.RateLimit.ChatPerMin > 0 && t.RateLimit.ChatPerMin > gChat {
 			errs = append(errs, fmt.Sprintf("租户 %s：chatPerMin(%d) 超过全局阈值(%d)（只允许收紧）", t.ID, t.RateLimit.ChatPerMin, gChat))
 		}

@@ -110,10 +110,10 @@
 
 | 字段 | 0 的语义 | 生效默认 |
 |---|---|---|
-| `rateLimit.perIpTotal` | 0 表示用默认（不是零配额） | 240 次/分 |
+| `rateLimit.perIpTotal` | 0 表示用默认（不是零配额） | 600 次/分 |
 | `rateLimit.chatPerMin` | 0 表示用默认 | 60 次/分 |
-| `rateLimit.adminPerMin` | 0 表示用默认 | 10 次/分 |
-| `rateLimit.modelPerMin` | 0 表示用默认 | 6 次/分 |
+| `rateLimit.adminPerMin` | 0 表示用默认 | 120 次/分 |
+| `rateLimit.modelPerMin` | 0 表示用默认 | 60 次/分 |
 | `rateLimit.windowSec` | 0 表示用默认 | 10 秒滑窗 |
 | `rateLimit.maxReq` | 0 表示用默认 | 120 次/窗 |
 | `semanticGuard.grayIpPerMin` | 0 表示用默认 | 5 次/分 |

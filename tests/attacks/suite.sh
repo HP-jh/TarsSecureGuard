@@ -72,8 +72,8 @@ if ! (cd "$ROOT" && go build -o "$TMP/tsg-audit-verify" ./cmd/tsg-audit-verify) 
 fi
 
 APP="$TMP/app"; mkdir -p "$APP"; cp "$TMP/tsg" "$APP/tsg"
-# 攻击集在一分钟内要连续切档、查审计、验链，超过 admin 默认 10 次/分；
-# 这里只抬高 admin 类额度，chat / model / 单 IP 总量仍按默认值，限速面照样被测。
+# v5.6.2 起默认 admin 120/分（控制台首屏和验链轮询需要），这里显式写死，兼容旧版网关；
+# chat / model / 单 IP 总量仍按默认值，限速面照样被测。
 cat > "$APP/config.json" <<'JSON'
 {"security":{"apiKey":"tsg-attack-suite-key-20261213-abcdef"},"rateLimit":{"adminPerMin":120}}
 JSON
@@ -260,12 +260,12 @@ fi
 # ---------- 14. 限速与拦截审计（放最后：突发会打满窗口，污染后续用例） ----------
 # 次数必须超过「单 IP 总量」配额，否则"无 429"是配额没打满，不是限速失效。
 # v5.5.62：不再猜 config.json——问网关自己要生效值（/api/admin/limits/effective）。
-# 取不到才回落 240，并且一轮发 2 倍配额：即使前面 44 条用例已经吃掉一部分额度，
+# 取不到才回落 600，并且一轮发 2 倍配额：即使前面 44 条用例已经吃掉一部分额度，
 # 也必然打穿，不再依赖"顺序刚好"这种运气。
 quota=$(curl -s -A "$UA" -H "X-API-Key: $KEY" "$BASE/api/admin/limits/effective" \
   | sed -n 's/.*"perIpTotal": *\([0-9][0-9]*\).*/\1/p' | head -1)
-case "$quota" in ''|*[!0-9]*) quota=240 ;; esac
-[ "$quota" -le 0 ] && quota=240
+case "$quota" in ''|*[!0-9]*) quota=600 ;; esac
+[ "$quota" -le 0 ] && quota=600
 burst=$((quota * 2 + 40))
 [ "$burst" -gt 800 ] && burst=800
 n429=$(seq 1 "$burst" | xargs -P 20 -I{} curl -s -o /dev/null -m 5 -w '%{http_code}\n' -A "$UA" -H "X-API-Key: $KEY" "$BASE/api/stats" | grep -c '^429$')

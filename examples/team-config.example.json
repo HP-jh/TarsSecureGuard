@@ -40,7 +40,7 @@
     { "name": "aud-a",  "apiKey": "REPLACE-ME-7", "role": "auditor",   "tenant": "team-a", "enabled": true }
   ],
   "v3": {
-    "rateLimit": { "chatPerMin": 60, "adminPerMin": 10, "modelPerMin": 6, "perIpTotal": 240 },
+    "rateLimit": { "chatPerMin": 60, "adminPerMin": 120, "modelPerMin": 60, "perIpTotal": 600 },
     "ipReputation": { "enabled": true, "whitelist": [] }
   }
 }

@@ -100,9 +100,9 @@ users:
 v3:
   rateLimit:                     # 租户阈值只许比这里更严
     chatPerMin: 60
-    adminPerMin: 10
-    modelPerMin: 6
-    perIpTotal: 240
+    adminPerMin: 120
+    modelPerMin: 60
+    perIpTotal: 600
   ipReputation:
     enabled: true
     whitelist: []                # [ZT_EXPLICIT] 只接受精确 IP；CIDR/通配一律拒绝（WHITELIST_INVALID_ENTRY）

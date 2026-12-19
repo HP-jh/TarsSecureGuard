@@ -1,5 +1,5 @@
 'use strict';
-/* TarsSecureGuard UI — 模块 1/8：核心：状态、API 层、事件委派、路由
+/* TarsSecureGuard UI — 核心：状态、API 层、事件委派、路由
    拆分自 v5.5.68：原来这些都在 index.html 的同一个 <script> 里，
    现在按分节切成独立文件，按顺序加载，共享同一全局脚本作用域。 */
 /* ================================================================
@@ -65,7 +65,13 @@ async function desktopBootstrap() {
 }
 
 // ===================== API Layer =====================
+// v5.6.2：控制台同一页面会并行发多个请求（首屏 /api/status 曾一次发 3 份）。
+// 这里做 700ms 短缓存 + 在途请求合并 + 429 单次温和重试，并保留 HTTP 状态到 Error，
+// 防止按钮/页面把 503「模块未启用」误报成笼统的「内部错误」。
 const API = {
+  _cache: {},
+  _inflight: {},
+  _epoch: 0,
   _url(path) { return API_BASE + path; },
   _headers() {
     return {
@@ -73,17 +79,58 @@ const API = {
       'Authorization': 'Bearer ' + State.get('apiKey'),
     };
   },
-  async get(path) {
+  async _fail(r) {
+    let detail = '';
+    try {
+      const d = await r.json();
+      if (d && typeof d.error === 'string') detail = d.error;
+    } catch (_) { /* 非 JSON 错误体按状态码兜底 */ }
+    let msg = humanErrMsg(r.status);
+    if (r.status === 503 && detail) msg = detail;
+    const err = new Error(msg);
+    err.status = r.status;
+    err.detail = detail;
+    return err;
+  },
+  _sleep(ms) { return new Promise(function(resolve) { setTimeout(resolve, ms); }); },
+  async _getOnce(path, retried) {
     const r = await fetch(this._url(path), { headers: this._headers() });
-    if (r.status === 401) { askGatewayKey(); throw new Error(humanErrMsg(401)); }
-    if (!r.ok) { throw new Error(humanErrMsg(r.status)); }
+    if (r.status === 401) { askGatewayKey(); throw await this._fail(r); }
+    if (r.status === 429 && !retried) {
+      const sec = parseInt(r.headers.get('Retry-After') || '1', 10);
+      await this._sleep(Math.min(3000, Math.max(400, (isFinite(sec) ? sec : 1) * 1000)));
+      return this._getOnce(path, true);
+    }
+    if (!r.ok) throw await this._fail(r);
     return r.json();
+  },
+  get(path, opts) {
+    const fresh = !!(opts && opts.fresh);
+    const now = Date.now();
+    const hit = this._cache[path];
+    if (!fresh && hit && now - hit.at < 700) return Promise.resolve(hit.data);
+    if (!fresh && this._inflight[path]) return this._inflight[path];
+    const epoch = this._epoch;
+    const p = this._getOnce(path, false).then(data => {
+      if (epoch === this._epoch) this._cache[path] = { at: Date.now(), data: data };
+      return data;
+    }).finally(() => {
+      if (this._inflight[path] === p) delete this._inflight[path];
+    });
+    if (!fresh) this._inflight[path] = p;
+    return p;
+  },
+  invalidate() {
+    this._epoch++;
+    this._cache = {};
   },
   async post(path, body) {
     const r = await fetch(this._url(path), { method: 'POST', headers: this._headers(), body: JSON.stringify(body || {}) });
-    if (r.status === 401) { askGatewayKey(); throw new Error(humanErrMsg(401)); }
-    if (!r.ok) { throw new Error(humanErrMsg(r.status)); }
-    return r.json();
+    if (r.status === 401) { askGatewayKey(); throw await this._fail(r); }
+    if (!r.ok) throw await this._fail(r);
+    const data = await r.json();
+    this.invalidate(); // 写操作后清掉 GET 短缓存，避免页面读回旧配置
+    return data;
   },
 };
 
@@ -216,13 +263,25 @@ const NAV_SECTIONS = [
     { id: 'security_hub', icon: 'security', label: '安全防护' },
     { id: 'chat', icon: 'chat', label: 'AI 助手' },
   ]},
-  { title: '更多', items: [
+  { title: '工作区', items: [
     { id: 'connect', icon: 'connect', label: '模型与连接' },
     { id: 'kb', icon: 'kb', label: '知识与工具' },
+    { id: 'policy', icon: 'policy', label: '策略与编排' },
+  ]},
+  { title: '系统', items: [
     { id: 'audit', icon: 'audit', label: '安全记录' },
     { id: 'settings', icon: 'settings', label: '设置' },
   ]},
 ];
+// 子页面归属：侧栏停在所属枢纽项上，避免进入 models/defense/persona 后侧栏“全不亮”。
+const NAV_PARENTS = {
+  models: 'connect', agents: 'connect', mcp: 'connect', connectors: 'connect', search: 'connect',
+  persona: 'policy', orchestration: 'policy', governance: 'policy', meter: 'policy', fallback: 'policy',
+  defense: 'security_hub', sec360: 'security_hub', risk: 'security_hub', security: 'security_hub', waf: 'security_hub',
+  logs: 'audit',
+  modules: 'settings', about: 'settings', opsapi: 'settings',
+};
+function navParentFor(pageId) { return NAV_PARENTS[pageId] || pageId; }
 // 手机骨架：底部 5 项 tab；PAGE_META.mobile 是唯一“主 tab 归属”声明。
 const MOBILE_TABS = [
   { id: 'dashboard', tab: 'home', label: '首页', icon: 'dashboard' },
@@ -260,6 +319,12 @@ function mobileTabIndex(pageId) {
 // 不支持或用户要求减动效时退回瞬时替换（功能不受影响）。
 const pageScrollMemory = {};
 
+function pageFromHash() {
+  const raw = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
+  if (!raw) return '';
+  return PAGE_META.some(function(m) { return m.id === raw; }) ? raw : '';
+}
+
 function applyRoute(pageId) {
   State.set('currentPage', pageId);
   renderNav();
@@ -268,7 +333,14 @@ function applyRoute(pageId) {
   closeSidebar();
 }
 
-function navigateTo(pageId) {
+function navigateTo(pageId, opts) {
+  // 只接受白名单页面，避免手输 hash 进入占位页或空页
+  if (!PAGE_META.some(function(m) { return m.id === pageId; })) return;
+  opts = opts || {};
+  if (!opts.fromLocation) {
+    const hash = '#/' + pageId;
+    if (location.hash !== hash) history.pushState({ page: pageId }, '', hash);
+  }
   const prev = State.get('currentPage');
   if (prev && prev !== pageId) pageScrollMemory[prev] = window.scrollY;
   const targetY = pageScrollMemory[pageId] || 0;
@@ -286,6 +358,14 @@ function navigateTo(pageId) {
   // 过渡期间先把位置落定，避免旧快照带着上一页的偏移
   window.scrollTo(0, 0);
 }
+
+// 前进/后退或手改 hash 时，路由跟着 URL 走；刷新不再回到首页、后退不再没反应。
+function syncRouteFromLocation() {
+  const page = pageFromHash() || 'dashboard';
+  if (page !== State.get('currentPage')) navigateTo(page, { fromLocation: true });
+}
+window.addEventListener('popstate', syncRouteFromLocation);
+window.addEventListener('hashchange', syncRouteFromLocation);
 
 function closeSidebar() {
   const sb = document.getElementById('sidebar');
@@ -310,23 +390,24 @@ function toggleSidebar() {
 // ===================== Render: Navigation =====================
 function renderNav() {
   const nav = document.getElementById('sidebar-nav');
-  const current = State.get('currentPage');
+  const pageId = State.get('currentPage');
+  const activeId = navParentFor(pageId);
   let html = '';
   for (const section of NAV_SECTIONS) {
     html += `<div class="nav-section"><div class="nav-section-title">${section.title}</div>`;
     for (const item of section.items) {
-      const active = item.id === current ? ' active' : '';
+      const active = item.id === activeId ? ' active' : '';
       const badge = item.badge ? `<span class="nav-badge">${item.badge}</span>` : '';
       const ariaCurrent = active ? ' aria-current="page"' : '';
       html += `<button type="button" class="nav-item${active}"${ariaCurrent} title="${item.label}" aria-label="${item.label}" data-tsg-click="nav" data-tsg-arg="${escHtml(item.id)}"><span class="nav-icon">${ICONS[item.icon] || ''}</span><span class="nav-label">${item.label}</span>${badge}</button>`;
     }
     html += '</div>';
   }
-  // 不把 28 个页面全塞进侧栏：常用 8 项之外，统一从一个"全部功能"入口找。
+  // 不把 28 个页面全塞进侧栏：固定入口之外，统一从“全部功能”与 Ctrl K 找。
   html += `<button type="button" class="nav-item nav-more" title="全部功能" aria-label="全部功能" data-tsg-click="openCommandPalette">
     <span class="nav-icon">${ICONS.search || ''}</span><span class="nav-label">全部功能</span><span class="nav-more-hint">Ctrl K</span></button>`;
   nav.innerHTML = html;
-  renderBottomNav(current);
+  renderBottomNav(pageId);
 }
 
 function renderBottomNav(current) {
@@ -359,37 +440,39 @@ window.toggleSidebar = toggleSidebar;
 // ===================== 页面元数据 =====================
 // 一处声明，渲染宏标题、面包屑、命令面板索引都从这里取，避免三处各写一份走偏。
 const PAGE_META = [
-  // 常用（侧栏只展示这一组）
+  // 常用（侧栏常用组）
   { id: 'dashboard', label: '首页', crumb: '今天的状态与常用入口', group: '常用', icon: 'dashboard', mobile: { tab: 'home', order: 1 } },
   { id: 'network', label: '我的团队', crumb: '身份、职业与多设备通知', group: '常用', icon: 'network', mobile: { tab: 'network', order: 4 } },
   { id: 'security_hub', label: '安全防护', crumb: '体检、拦截记录和风险判定', group: '常用', icon: 'security', mobile: { tab: 'security', order: 2 } },
   { id: 'chat', label: 'AI 助手', crumb: '直接提问，或让助手调用工具', group: '常用', icon: 'chat', mobile: { tab: 'chat', order: 3 } },
-  // 更多
-  { id: 'connect', label: '模型与连接', crumb: '接入模型、扩展工具和外部服务', group: '更多', icon: 'connect', mobile: { tab: 'me' } },
-  { id: 'kb', label: '知识与工具', crumb: '搜索、知识库与可调用的工具', group: '更多', icon: 'kb', mobile: { tab: 'me' } },
-  { id: 'audit', label: '安全记录', crumb: '可验证的操作与拦截记录', group: '更多', icon: 'audit', mobile: { tab: 'security' } },
-  { id: 'settings', label: '设置', crumb: '密钥、界面和高级选项', group: '更多', icon: 'settings', mobile: { tab: 'me', order: 5 } },
-  // 以下页面仍可通过“全部功能”和命令面板进入
-  { id: 'defense', label: '防护设置', crumb: '五层防护的开关与状态', group: '高级', icon: 'security' , mobile: { tab: 'me' } },
-  { id: 'opsapi', label: '接口能力', crumb: '高级：只有接口、没有独立页面的能力', group: '高级', icon: 'policy' , mobile: { tab: 'me' } },
-  { id: 'policy', label: '权限与配额', crumb: '谁能做什么、每天用多少', group: '高级', icon: 'policy' , mobile: { tab: 'me' } },
-  { id: 'sec360', label: '一键体检', crumb: '检查这台电脑的防护状态', group: '安全', icon: 'security' , mobile: { tab: 'security' } },
-  { id: 'risk', label: '风险判定', crumb: '哪些请求被拦下、为什么', group: '安全', icon: 'risk' , mobile: { tab: 'security' } },
-  { id: 'security', label: '防护状态', crumb: '各项防护是否正常', group: '安全', icon: 'security' , mobile: { tab: 'security' } },
-  { id: 'waf', label: '拦截记录', crumb: '被规则挡住的请求', group: '安全', icon: 'waf' , mobile: { tab: 'security' } },
-  { id: 'models', label: '模型管理', crumb: '本机模型与云端模型', group: '模型', icon: 'models' , mobile: { tab: 'me' } },
-  { id: 'meter', label: '用量与费用', crumb: '模型调用花了多少', group: '模型', icon: 'meter' , mobile: { tab: 'me' } },
-  { id: 'fallback', label: '备用模型', crumb: '主模型失败时用哪个', group: '模型', icon: 'fallback' , mobile: { tab: 'me' } },
-  { id: 'search', label: '网页搜索', crumb: '搜索来源与抓取', group: '工具', icon: 'search' , mobile: { tab: 'me' } },
-  { id: 'mcp', label: '扩展工具', crumb: '通过 MCP 接入的工具', group: '工具', icon: 'mcp' , mobile: { tab: 'me' } },
-  { id: 'connectors', label: '外部服务', crumb: '飞书、Notion 等外部系统', group: '工具', icon: 'connectors' , mobile: { tab: 'me' } },
-  { id: 'governance', label: '共享状态', crumb: '配额与团队共享信息', group: '高级', icon: 'governance' , mobile: { tab: 'me' } },
-  { id: 'logs', label: '运行日志', crumb: '系统运行信息', group: '高级', icon: 'logs' , mobile: { tab: 'me' } },
-  { id: 'modules', label: '功能开关', crumb: '打开或关闭功能模块', group: '高级', icon: 'modules' , mobile: { tab: 'me' } },
-  { id: 'about', label: '关于', crumb: '版本与桌面客户端', group: '高级', icon: 'about' , mobile: { tab: 'me' } },
-  { id: 'agents', label: '自动化助手', crumb: '让多个助手分工', group: '高级', icon: 'agents' , mobile: { tab: 'me' } },
-  { id: 'persona', label: '职业模板', crumb: '按职业预设能力与模型', group: '高级', icon: 'persona' , mobile: { tab: 'me' } },
-  { id: 'orchestration', label: '关键点与画布', crumb: '编排关键点链路，画布直连智能体', group: '高级', icon: 'policy' , mobile: { tab: 'me' } },
+  // 模型与连接
+  { id: 'connect', label: '模型与连接', crumb: '接入模型、扩展工具和外部服务', group: '模型与连接', icon: 'connect', mobile: { tab: 'me' } },
+  { id: 'models', label: '模型管理', crumb: '本机模型与云端模型', group: '模型与连接', icon: 'models' , mobile: { tab: 'me' } },
+  { id: 'agents', label: '自动化助手', crumb: '让多个助手分工', group: '模型与连接', icon: 'agents' , mobile: { tab: 'me' } },
+  { id: 'mcp', label: '扩展工具', crumb: '通过 MCP 接入的工具', group: '模型与连接', icon: 'mcp' , mobile: { tab: 'me' } },
+  { id: 'connectors', label: '外部服务', crumb: '飞书、Notion 等外部系统', group: '模型与连接', icon: 'connectors' , mobile: { tab: 'me' } },
+  { id: 'search', label: '网页搜索', crumb: '搜索来源与抓取', group: '模型与连接', icon: 'search' , mobile: { tab: 'me' } },
+  // 知识与策略
+  { id: 'kb', label: '知识与工具', crumb: '搜索、知识库与可调用的工具', group: '知识与策略', icon: 'kb', mobile: { tab: 'me' } },
+  { id: 'policy', label: '策略与编排', crumb: '权限、职业与画布编排', group: '知识与策略', icon: 'policy' , mobile: { tab: 'me' } },
+  { id: 'persona', label: '职业模板', crumb: '按职业预设能力与模型', group: '知识与策略', icon: 'persona' , mobile: { tab: 'me' } },
+  { id: 'orchestration', label: '关键点与画布', crumb: '编排关键点链路，画布直连智能体', group: '知识与策略', icon: 'policy' , mobile: { tab: 'me' } },
+  { id: 'governance', label: '共享状态', crumb: '配额与团队共享信息', group: '知识与策略', icon: 'governance' , mobile: { tab: 'me' } },
+  { id: 'meter', label: '用量与费用', crumb: '模型调用花了多少', group: '知识与策略', icon: 'meter' , mobile: { tab: 'me' } },
+  { id: 'fallback', label: '备用模型', crumb: '主模型失败时用哪个', group: '知识与策略', icon: 'fallback' , mobile: { tab: 'me' } },
+  // 安全与记录
+  { id: 'audit', label: '安全记录', crumb: '可验证的操作与拦截记录', group: '安全与记录', icon: 'audit', mobile: { tab: 'security' } },
+  { id: 'defense', label: '防护设置', crumb: '五层防护的开关与状态', group: '安全与记录', icon: 'security' , mobile: { tab: 'security' } },
+  { id: 'sec360', label: '一键体检', crumb: '检查这台电脑的防护状态', group: '安全与记录', icon: 'security' , mobile: { tab: 'security' } },
+  { id: 'risk', label: '风险判定', crumb: '哪些请求被拦下、为什么', group: '安全与记录', icon: 'risk' , mobile: { tab: 'security' } },
+  { id: 'security', label: '防护状态', crumb: '各项防护是否正常', group: '安全与记录', icon: 'security' , mobile: { tab: 'security' } },
+  { id: 'waf', label: '拦截记录', crumb: '被规则挡住的请求', group: '安全与记录', icon: 'waf' , mobile: { tab: 'security' } },
+  { id: 'logs', label: '运行日志', crumb: '系统运行信息', group: '安全与记录', icon: 'logs' , mobile: { tab: 'me' } },
+  // 系统
+  { id: 'settings', label: '设置', crumb: '密钥、界面和高级选项', group: '系统', icon: 'settings', mobile: { tab: 'me', order: 5 } },
+  { id: 'modules', label: '功能开关', crumb: '打开或关闭功能模块', group: '系统', icon: 'modules' , mobile: { tab: 'me' } },
+  { id: 'opsapi', label: '接口能力', crumb: '高级：只有接口、没有独立页面的能力', group: '系统', icon: 'policy' , mobile: { tab: 'me' } },
+  { id: 'about', label: '关于', crumb: '版本与桌面客户端', group: '系统', icon: 'about' , mobile: { tab: 'me' } },
 ];
 
 
@@ -397,8 +480,10 @@ const PAGE_META = [
 function renderPage() {
   const page = State.get('currentPage');
   const content = document.getElementById('page-content');
-  // 离开“我的团队”时停掉自动刷新，避免后台轮询和 429。
+  // 离开页面立即停掉它的轮询与事件监听，避免后台定时器继续打接口、把额度吃光。
+  if (State.get('pollTimer')) { clearInterval(State.get('pollTimer')); State.set('pollTimer', null); }
   if (window.__tsgMeshTimer) { clearInterval(window.__tsgMeshTimer); window.__tsgMeshTimer = null; }
+  if (window.__tsgMeshCleanup) { try { window.__tsgMeshCleanup(); } catch (_) {} }
 
   // 更新顶栏标题（PAGE_META 是唯一数据源，命令面板共用同一份）
   const meta = PAGE_META.find(m => m.id === page) || { label: page, crumb: '' };
@@ -452,7 +537,9 @@ function renderPage() {
     dashboard: initDashboard,
     network: initNetwork,
     security_hub: initSecurityHub,
+    security: initSecurity,
     chat: initChat,
+    persona: initPersona,
     models: initModels,
     sec360: initSec360,
     risk: initRisk,

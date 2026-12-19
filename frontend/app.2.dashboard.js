@@ -296,7 +296,7 @@ function renderDashboard() {
         <p class="hero-desc" id="hero-desc">正在读取运行状态…</p>
         <div class="hero-actions">
           <button class="btn btn-hero" id="hero-scan-btn" data-tsg-click="runQuickScan">一键体检</button>
-          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="security_hub">查看防护设置</button>
+          <button class="btn btn-ghost" data-tsg-click="nav" data-tsg-arg="defense">查看防护设置</button>
         </div>
         <div class="hero-chips" id="hero-chips"></div>
       </div>
@@ -439,13 +439,23 @@ async function initDashboard() {
     State.set('status', data);
     document.getElementById('ver-badge').textContent = 'v' + (data.version || '?');
     document.getElementById('uptime-display').textContent = formatDuration(uptime);
+    const sb = document.getElementById('status-badge');
+    const st = document.getElementById('status-text');
+    if (sb && st) { sb.className = 'status-badge online'; st.textContent = t('status.online'); }
 
   } catch (e) {
     console.error('Dashboard load failed:', e);
+    if (State.get('currentPage') === 'dashboard') {
+      const sb = document.getElementById('status-badge');
+      const st = document.getElementById('status-text');
+      if (sb && st) { sb.className = 'status-badge offline'; st.textContent = t('status.offline'); }
+    }
   }
 
-  // 启动轮询
+  // 启动轮询：页面已切走时不再创建新定时器，避免后台继续请求
   if (State.get('pollTimer')) clearInterval(State.get('pollTimer'));
+  State.set('pollTimer', null);
+  if (State.get('currentPage') !== 'dashboard') return;
   const timer = setInterval(() => {
     if (State.get('currentPage') === 'dashboard') initDashboard();
     else clearInterval(timer);

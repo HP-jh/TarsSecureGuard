@@ -5,19 +5,9 @@
 // ===================== Page: Settings =====================
 function renderSettings() {
   return `
-    ${renderModuleSettingsCard()}
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>软件更新</div>
-        <span class="tag tag-blue" id="update-tag">读取中…</span></div>
-      <div id="update-body"><div class="skeleton" style="height:14px;width:60%;margin:10px 0"></div></div>
-    </div>
-    <div class="card" style="margin-bottom:14px">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>硬件体检</div>
-        <span class="text-xs text-muted">本机 CPU / 内存 / 磁盘与模型推荐</span></div>
-      <div id="hw-body"><div class="skeleton" style="height:14px;width:60%;margin:10px 0"></div></div>
-    </div>
-    <div class="card">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>API 密钥</div></div>
+    <div class="card" style="margin-bottom:14px" id="settings-key-card">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>API 密钥</div>
+        <span class="text-xs text-muted">浏览器访问网关的门禁卡</span></div>
       <div class="form-group">
         <label class="form-label">当前密钥</label>
         <div class="password-wrap">
@@ -27,7 +17,27 @@ function renderSettings() {
       </div>
       <button class="btn btn-primary" data-tsg-click="saveApiKey">保存密钥</button>
     </div>
-    <div class="card">
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>系统通知</div>
+        <div class="card-actions"><button class="btn btn-ghost btn-sm" data-tsg-click="sendTestNotice">发送测试通知</button></div>
+      </div>
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <div class="text-sm" style="font-weight:600">危险请求拦截 / 请求失败 / 网关掉线</div>
+          <div class="text-xs notify-state muted" id="notify-state">正在检测本机通知权限…</div>
+        </div>
+        <label class="switch"><input type="checkbox" id="notify-toggle" data-tsg-change="toggleNotify"><span class="switch-slider"></span></label>
+      </div>
+      <p class="text-xs text-muted" style="margin:0">走系统自带的通知通道：桌面浏览器和桌面客户端都进系统通知中心，手机浏览器用同一条 API（需 HTTPS 或本机访问才会授权）。页面切到后台也照发。</p>
+    </div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>模型供应商密钥</div>
+        <button class="btn btn-ghost btn-sm" data-tsg-click="initSettings">刷新</button></div>
+      <p class="text-xs text-muted" style="margin-bottom:var(--s-4)">这里的密钥只写入本机 config.json，不会回显明文；也可以继续用同名环境变量。保存后模型页状态会变为可用。</p>
+      <div id="provider-list" class="text-muted">正在读取供应商…</div>
+    </div>
+    <div class="card" style="margin-bottom:14px">
       <div class="card-header"><div class="card-title"><span class="dot"></span>安全配置</div></div>
       <div class="flex items-center justify-between mb-4">
         <div><div class="text-sm" style="font-weight:600">请求拦截防护</div><div class="text-xs text-muted">自动挡住危险请求（始终开启）</div></div>
@@ -42,26 +52,27 @@ function renderSettings() {
         <label class="switch"><input type="checkbox" checked disabled><span class="switch-slider"></span></label>
       </div>
     </div>
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title"><span class="dot"></span>系统通知</div>
-        <div class="card-actions"><button class="btn btn-ghost btn-sm" data-tsg-click="sendTestNotice">发送测试通知</button></div>
-      </div>
-      <div class="flex items-center justify-between mb-4">
-        <div>
-          <div class="text-sm" style="font-weight:600">危险请求拦截 / 请求失败 / 网关掉线</div>
-          <div class="text-xs notify-state muted" id="notify-state">正在检测本机通知权限…</div>
-        </div>
-        <label class="switch"><input type="checkbox" id="notify-toggle" data-tsg-change="toggleNotify"><span class="switch-slider"></span></label>
-      </div>
-      <p class="text-xs text-muted" style="margin:0">走系统自带的通知通道：桌面浏览器和桌面客户端都进系统通知中心，手机浏览器用同一条 API（需 HTTPS 或本机访问才会授权）。页面切到后台也照发。</p>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>软件更新</div>
+        <span class="tag tag-blue" id="update-tag">读取中…</span></div>
+      <div id="update-body"><div class="skeleton" style="height:14px;width:60%;margin:10px 0"></div></div>
     </div>
-    <div class="card">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>模型供应商密钥</div>
-        <button class="btn btn-ghost btn-sm" data-tsg-click="initSettings">刷新</button></div>
-      <p class="text-xs text-muted" style="margin-bottom:var(--s-4)">这里的密钥只写入本机 config.json，不会回显明文；也可以继续用同名环境变量。保存后模型页状态会变为可用。</p>
-      <div id="provider-list" class="text-muted">正在读取供应商…</div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>硬件体检</div>
+        <span class="text-xs text-muted">本机 CPU / 内存 / 磁盘与模型推荐</span></div>
+      <div id="hw-body"><div class="skeleton" style="height:14px;width:60%;margin:10px 0"></div></div>
     </div>
+    <div class="card" style="margin-bottom:14px">
+      <div class="card-header"><div class="card-title"><span class="dot"></span>维护与诊断</div>
+        <span class="text-xs text-muted">低频入口集中放这里</span></div>
+      <div class="flex gap-2" style="flex-wrap:wrap">
+        <button class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="logs">运行日志</button>
+        <button class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="modules">功能开关</button>
+        <button class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="opsapi">接口能力</button>
+        <button class="btn btn-ghost btn-sm" data-tsg-click="nav" data-tsg-arg="about">关于</button>
+      </div>
+    </div>
+    ${renderModuleSettingsCard()}
   `;
 }
 
@@ -303,16 +314,15 @@ function renderConnectHub() {
       ${hubCard('mcp', 'connect', '扩展工具', '通过 MCP 接入的第三方工具。', '已实现')}
       ${hubCard('connectors', 'network', '外部服务', '飞书、Notion 等外部系统。', '已实现')}
       ${hubCard('search', 'network', '网页搜索', '搜索源、抓取与引用链路。', '已实现')}
-      ${hubCard('kb', 'network', '知识库', '内置常识与可检索索引，可增删。', '已实现')}
     </div>`;
 }
 
 function renderPolicyHub() {
   return `
     <div class="card" style="margin-bottom:14px">
-      <div class="card-header"><div class="card-title"><span class="dot"></span>策略</div>
-        <span class="text-xs text-muted">角色、配额与容灾口径</span></div>
-      <p class="text-sm text-muted">策略是控制面的“规则层”：先定角色与预算，再定回退；所有判定都应可审计。</p>
+      <div class="card-header"><div class="card-title"><span class="dot"></span>策略与编排</div>
+        <span class="text-xs text-muted">权限分档、职业模板与画布链路</span></div>
+      <p class="text-sm text-muted">先定权限与职业，再到画布里编排关键点链路；所有判定都留下审计记录。</p>
     </div>
     <div class="card" style="margin-bottom:14px" id="policy-perm">
       <div class="card-header"><div class="card-title"><span class="dot"></span>权限分档</div>
@@ -431,7 +441,7 @@ function switchSecurityTab(tab, btn) {
     overview: [renderSec360, initSec360],
     risk: [renderRisk, initRisk],
     waf: [renderWAF, initWAF],
-    status: [renderSecurity, null],
+    status: [renderSecurity, initSecurity],
   };
   const pair = map[tab]; if (!pair) return;
   const body = document.getElementById('sec-hub-body');
@@ -547,8 +557,13 @@ async function initPersona() {
         </div>`).join('') : '<div class="text-muted">暂无可展示模型</div>'}
       </div>`;
   } catch (e) {
+    const msg = '职业系统读取失败：' + (e && e.message ? e.message : e);
+    ['persona-hero', 'persona-strategy', 'persona-matrix'].forEach(function(id) {
+      const n = document.getElementById(id);
+      if (n) n.textContent = msg;
+    });
     const g = document.getElementById('persona-grid');
-    if (g) g.innerHTML = `<div class="card"><div class="text-muted">职业系统读取失败：${escHtml(e.message)}</div></div>`;
+    if (g) g.innerHTML = `<div class="card"><div class="text-muted">${escHtml(msg)}</div></div>`;
   }
 }
 

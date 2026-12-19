@@ -363,7 +363,9 @@ async function refreshSecurityPane() {
     if (box) box.innerHTML = emptyRow('⚠️', '刷新失败：' + (e && e.message ? e.message : e));
   }
 }
+async function initSecurity() { await refreshSecurityPane(); }
 window._refreshSecurity = refreshSecurityPane;
+window.initSecurity = initSecurity;
 
 function renderSecurity() {
   return `
@@ -394,14 +396,15 @@ async function initWAF() { await window._loadWAF(); }
 window._loadWAF = async function() {
   try {
     const data = await API.get('/api/admin/security/waf-logs');
-    const logs = data.logs || data || [];
+    const raw = data && Object.prototype.hasOwnProperty.call(data, 'logs') ? data.logs : data;
+    const logs = Array.isArray(raw) ? raw : (raw == null ? [] : [raw]);
     const el = document.getElementById('waf-logs');
     if (!el) return;
-    if (Array.isArray(logs) && logs.length === 0) {
+    if (logs.length === 0) {
       el.innerHTML = '<span style="color:var(--c-text-muted)">暂无拦截记录 ✨</span>';
       return;
     }
-    el.innerHTML = (Array.isArray(logs) ? logs : [logs]).map(l =>
+    el.innerHTML = logs.map(l =>
       `<span class="log-line"><span class="ts">${typeof l === 'string' ? '' : (l.time || '')}</span>${escHtml(typeof l === 'string' ? l : JSON.stringify(l))}</span>`
     ).join('');
   } catch(e) { document.getElementById('waf-logs').textContent = '加载失败: ' + e.message; }

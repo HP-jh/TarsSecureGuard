@@ -578,24 +578,13 @@ document.addEventListener('DOMContentLoaded', async function() {
   if (stLang) stLang.value = savedLang;
 
   initTheme();
+  // 支持 #/settings 这类直达链接；刷新/后退保持当前页，不再每次掉回首页
+  const bootPage = (typeof pageFromHash === 'function') ? pageFromHash() : '';
+  if (bootPage) State.set('currentPage', bootPage);
   renderNav();
   renderPage();
   startNotifyWatch(); // 开通系统通知后，页面在后台也能收到 拦截/失败/掉线告警
 
-  // 加载初始状态 + 版本同步
+  // 版本徽章、运行状态与首屏状态共用一份 /api/status（API 层 700ms 合并，不再重复打 3 次）
   syncVerBadge();
-  API.get('/api/status').then(data => {
-    State.set('status', data);
-    const badge = document.getElementById('ver-badge');
-    if (badge) badge.textContent = 'v' + (data.version || '?');
-    const sb = document.getElementById('status-badge');
-    if (sb) sb.className = 'status-badge online';
-    const st = document.getElementById('status-text');
-    if (st) st.textContent = t('status.online');
-  }).catch(() => {
-    const badge = document.getElementById('status-badge');
-    if (badge) badge.className = 'status-badge offline';
-    const st = document.getElementById('status-text');
-    if (st) st.textContent = t('status.offline');
-  });
 });

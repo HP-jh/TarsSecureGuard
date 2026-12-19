@@ -292,12 +292,18 @@ func handleWAFLogs(w http.ResponseWriter, r *http.Request) {
 	wafLogMu.Lock()
 	l := append([]string(nil), wafLogs...)
 	wafLogMu.Unlock()
+	if l == nil {
+		l = []string{} // 空切片必须编码为 []，不能是 null；面板会原样渲染 JSON
+	}
 	kernel.WriteJSON(w, map[string]interface{}{"logs": l})
 }
 func handleLogs(w http.ResponseWriter, r *http.Request) {
 	logMu.Lock()
 	l := append([]string(nil), logs...)
 	logMu.Unlock()
+	if l == nil {
+		l = []string{}
+	}
 	kernel.WriteJSON(w, map[string]interface{}{"logs": l})
 }
 func handleAuditLogs(w http.ResponseWriter, r *http.Request) {

@@ -309,9 +309,9 @@ type V3Config struct {
 	} `json:"resource"`
 	RateLimit struct {
 		ChatPerMin  int `json:"chatPerMin"`  // chat 类默认 60
-		AdminPerMin int `json:"adminPerMin"` // admin 类默认 10
-		ModelPerMin int `json:"modelPerMin"` // 模型操作默认 6
-		PerIPTotal  int `json:"perIpTotal"`  // 单 IP 总量默认 240/分（防洗端点绕过分维度）
+		AdminPerMin int `json:"adminPerMin"` // admin 类默认 120（控制台首屏并行读多个管理接口）
+		ModelPerMin int `json:"modelPerMin"` // 模型操作默认 60
+		PerIPTotal  int `json:"perIpTotal"`  // 单 IP 总量默认 600/分（防洗端点绕过分维度）
 		WindowSec   int `json:"windowSec"`   // 全局滑窗秒数，默认 10
 		MaxReq      int `json:"maxReq"`      // 全局滑窗最大请求数，默认 120
 	} `json:"rateLimit"`

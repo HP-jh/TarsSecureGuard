@@ -89,9 +89,19 @@ func TestMiddlewareRateLimit429(t *testing.T) {
 	defer onceSink.Unlock()
 	resetIPRep()
 	resetGuard()
+	// v5.6.2 默认 admin 120/分；这里显式收紧到 10，专门验证第 11 次触发 429 的桶机制。
+	v3cfgMu.Lock()
+	oldAdminLimit := v3cfg.RateLimit.AdminPerMin
+	v3cfg.RateLimit.AdminPerMin = 10
+	v3cfgMu.Unlock()
+	t.Cleanup(func() {
+		v3cfgMu.Lock()
+		v3cfg.RateLimit.AdminPerMin = oldAdminLimit
+		v3cfgMu.Unlock()
+	})
 	ok := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	h := newTestGateway(ok)
-	// /api/admin/modules 端点类=admin，默认额度 10/分钟
+	// /api/admin/modules 端点类=admin，收紧后额度 10/分钟
 	for i := 1; i <= 10; i++ {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, authedReq("GET", "/api/admin/modules", m1TestKey))
@@ -103,6 +113,9 @@ func TestMiddlewareRateLimit429(t *testing.T) {
 	h.ServeHTTP(w, authedReq("GET", "/api/admin/modules", m1TestKey))
 	if w.Code != 429 {
 		t.Fatalf("第 11 个请求应触发限流 429，实际 %d", w.Code)
+	}
+	if w.Header().Get("Retry-After") == "" {
+		t.Error("429 应带 Retry-After，前端才能做一次温和重试")
 	}
 	// 限流违规联动信誉扣分 -15
 	if s := ipRepScore("203.0.113.10"); s != 85 {

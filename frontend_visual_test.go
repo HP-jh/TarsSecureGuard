@@ -625,3 +625,48 @@ func TestFrontendSec360ShowsGradeOnInit(t *testing.T) {
 		t.Error("空态文案没交代评级与扫描的关系")
 	}
 }
+
+// v5.6.2：浏览器云端审计回归。默认配置打开 28 个页面时曾出现 27 个 429、
+// 3 个 mesh 404、职业页/防护状态卡在骨架屏、WAF 空日志显示 {"logs":null}。
+// 这里锁住前端侧的修复点，防止后续重构又退回旧行为。
+func TestFrontendCloudAuditFixes(t *testing.T) {
+	s := frontendSource(t)
+	for _, want := range []string{
+		`security: initSecurity,`,
+		`persona: initPersona,`,
+		`function initSecurity() { await refreshSecurityPane(); }`,
+		`status: [renderSecurity, initSecurity],`,
+		`const NAV_PARENTS = {`,
+		`{ id: 'policy', icon: 'policy', label: '策略与编排' },`,
+		`function pageFromHash()`,
+		`window.addEventListener('popstate', syncRouteFromLocation);`,
+		`window.addEventListener('hashchange', syncRouteFromLocation);`,
+		`if (!opts.fromLocation) {`,
+		`_inflight: {},`,
+		`if (r.status === 429 && !retried) {`,
+		`Retry-After`,
+		`raw == null ? [] : [raw]`,
+		`window.__tsgMeshFeatureEnabled === false`,
+		`page: 'audit'`,
+		`if (State.get('pollTimer')) { clearInterval(State.get('pollTimer')); State.set('pollTimer', null); }`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("v5.6.2 前端修复缺失：%s", want)
+		}
+	}
+	// 设置页必须先放 API 密钥等常用入口，模块开关沉到底部
+	start := strings.Index(s, "function renderSettings()")
+	if start < 0 {
+		t.Fatal("找不到 renderSettings")
+	}
+	body := s[start:]
+	if end := strings.Index(body, "\n}\n"); end > 0 {
+		body = body[:end]
+	}
+	if strings.Index(body, "API 密钥") > strings.Index(body, "renderModuleSettingsCard()") {
+		t.Error("设置页仍把模块卡片放在首位，常用入口被埋了")
+	}
+	if !strings.Contains(body, "维护与诊断") || !strings.Contains(body, `data-tsg-arg="logs"`) {
+		t.Error("设置页缺少低频入口区，运行日志/功能开关/接口能力/关于仍是孤儿页")
+	}
+}

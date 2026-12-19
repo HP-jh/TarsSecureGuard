@@ -548,13 +548,21 @@
   }
 
   async function refreshAll() {
-    const results = await Promise.allSettled([
-      meshGet('/api/mesh/card'), meshGet('/api/mesh/members'), meshGet('/api/mesh/discover'),
-    ]);
-    const card = results[0].status === 'fulfilled' ? results[0].value : null;
-    const cardErr = results[0].status === 'rejected' ? results[0].reason : null;
-    const members = results[1].status === 'fulfilled' ? (results[1].value.members || []) : [];
-    const discover = results[2].status === 'fulfilled' ? results[2].value : null;
+    // 先查 discover：mesh 默认关闭时 /api/mesh/card|members 会按后端契约返回 404，
+    // 前端确认未开启后就不去碰这两个端点。
+    let discover = null, discoverErr = null;
+    try { discover = await meshGet('/api/mesh/discover'); }
+    catch (e) { discoverErr = e; }
+    const enabled = !!(discover && discover.enabled);
+    window.__tsgMeshFeatureEnabled = discover ? (enabled && discover.moduleEnabled !== false) : false;
+    if (State.get('currentPage') !== 'network') return;
+    let card = null, cardErr = discoverErr, members = [];
+    if (discover && discover.enabled !== false) {
+      const results = await Promise.allSettled([meshGet('/api/mesh/card'), meshGet('/api/mesh/members')]);
+      card = results[0].status === 'fulfilled' ? results[0].value : null;
+      cardErr = results[0].status === 'rejected' ? results[0].reason : null;
+      members = results[1].status === 'fulfilled' ? (results[1].value.members || []) : [];
+    }
     pairState.card = card;
     pairState.members = members;
     pairState.discover = discover;
@@ -562,8 +570,13 @@
     renderIdentity(card, cardErr, discover);
     renderTopology(card, members, discover, cardErr);
   }
+  window.__tsgMeshRefreshAll = refreshAll;
   async function refreshTopologyOnly() {
-    if (!pairState.card || document.body.dataset.page !== 'network' || document.hidden) return;
+    if (document.body.dataset.page !== 'network' || document.hidden) return;
+    if (!pairState.card) {
+      if (pairState.discover && pairState.discover.enabled) await refreshAll();
+      return;
+    }
     const results = await Promise.allSettled([meshGet('/api/mesh/members'), meshGet('/api/mesh/discover')]);
     const members = results[0].status === 'fulfilled' ? (results[0].value.members || []) : pairState.members;
     const discover = results[1].status === 'fulfilled' ? results[1].value : pairState.discover;
