@@ -8,6 +8,24 @@
 
 ## [Unreleased]
 
+## [v5.5.99] - 2026-12-19
+
+移动端从 0 源码、鸿蒙 Go 核心模块化拼接、鸿蒙原生分布式组网与 UI/知识库 3D/语音听写/外部安全引擎扩展轮。Android 与 HarmonyOS 工程与文档均为源码交付，未在本机/云端编译或真机验证，不宣称可安装包已通过。
+
+### Added
+- **Android 原生工程**：`mobile/android`（Kotlin + Jetpack Compose Material3，`minSdk 26`，独立工程）：设备组网/跨客户端协作节点、心跳服务、UDP 发现、离线回执队列、Keystore AES-GCM 凭证存储；未编译（无 JDK/SDK）。
+- **HarmonyOS 原生工程**：`mobile/harmonyos`（ArkTS Stage，`phone/tablet/2in1` 响应式三栏、自由窗口、键鼠 hover/右键/快捷键）；`core/` 含协议、HTTP、协作节点、信标发现；`core/OhosDistributed.ets` 接入 `distributedDeviceManager` 可信设备与 `abilityConnectionManager` 文本通道封装（不传 `tsgcol_` 令牌，不替代网关签名卡）。
+- **鸿蒙 PC Go 核心**：独立 module `mobile/ohos-core-go`（纯标准库）：`tsg-ohos-core` 子命令 `version|validate-url|tick|scan`、心跳/收件箱/领取/回执状态机、离线队列、UDP 18891 信标；`build-ohos.sh` 已修正为先主机 `vet/test` 再切 `GOOS=openharmony GOARCH=arm64 CGO_ENABLED=0`；云端测试通过并产出 AArch64 静态 ELF（5,767,330 字节，SHA-256 `8dcfce190b9d18d1058cfd73d309926b728c5d6f3906d552c29c38778e18bb22`，未注入 `.permission` 节）。
+- **HAP bin / N-API 桥接**：`entry/src/main/cpp/napi_init.cpp` + `CMakeLists.txt`（fork/execv 调用 bin）、`core/GoCoreBridge.ets`、`module.json5` `executableBinaryPaths` 与权限、`.permission` JSON；C++ 仅通过 OHOS NAPI 头文件语法检查，未链接生成 `.so`/HAP，桥接未接入默认链路。
+- **调研文档**：`docs/MOBILE_PLAN_ANDROID_HARMONY.md`（含鸿蒙 PC 专项）、`docs/HARMONYOS_GO_MODULAR_PLAN.md`（工具链、G0–G5、模块边界与云端验证记录）、`docs/HARMONYOS_DISTRIBUTED_NETWORKING.md`（分布式软总线/协同/数据对象/NearLink 能力边界）。
+- **外部安全引擎与 360 云查**：`security_external.go` 适配 Gitleaks/Nuclei/Trivy/OSV-Scanner/YARA/ClamAV/Windows Defender CLI 与 360 文件安全云查 v2（按需调用，未安装明确报不可用）；新增 `/api/admin/security/external/status|scan`。
+- **知识库 3D 语义星图**：`kb_graph3d.go` 提供 `/api/kb/graph3d` 与 `/api/kb/graph3d/layout`，前端 `app.14.kb-workspace.js`/`app.14b.kb-graph3d.js` 三栏工作台与 Canvas2D 静态 3D 语义布局。
+- **语音听写「边说边改」**：`voice_dictation.go` 提供 `/api/voice/dictation/status|apply`，前端 `app.15.voice-dictation.js` 支持领域词纠正、追加/替换与编辑命令。
+- **UI 与移动端门户**：`frontend/app.4.security.js` 外部引擎面板、`app.css` 现代字体/静态 3D 光泽视觉、`app.1.core.js`/`index.html` 移动端入口与导航调整。
+
+### Fixed
+- 清理死代码 `sgEngineAsk`；新增测试改用 `t.Context()`/改名避免推高 `CTX-BG`/`TEST-VM`；`security_external.go` 非包装错误改 `errors.New`，使 `spec-check` 回到基线内（ERR-WRAP 274/275）。
+
 ## [v5.5.98] - 2026-12-19
 
 画布模块化、定时执行与跨客户端智能体协作轮：把内置模块动作、侧车插件、跨端智能体纳入同一张画布链路，并交付只能依赖网关完成的持久化跨客户端任务队列。

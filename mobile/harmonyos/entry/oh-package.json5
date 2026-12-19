@@ -1,0 +1,9 @@
+{
+  "name": "entry",
+  "version": "5.5.99",
+  "description": "TarsSecureGuard HarmonyOS entry module",
+  "main": "",
+  "author": "",
+  "license": "",
+  "dependencies": {}
+}

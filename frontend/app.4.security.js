@@ -7,12 +7,27 @@ function renderSec360() {
   return `
     <div class="card">
       <div class="card-header">
-        <div class="card-title"><span class="dot"></span>安全中心</div>
-        <div class="card-actions"><button class="btn btn-primary btn-lg" id="sec360-scan-btn" data-tsg-click="sec360Scan">🔍 一键扫描</button></div>
+        <div class="card-title"><span class="dot"></span>一键体检</div>
+        <div class="card-actions"><button class="btn btn-primary btn-lg" id="sec360-scan-btn" data-tsg-click="sec360Scan">本地安全自检</button></div>
       </div>
       <div id="sec360-content">
-        <div class="empty-state" data-sec360-placeholder><div class="empty-icon">🛡️</div><p>点击「一键扫描」开始安全检测（上面的五层评级是实时口径，扫描只补检查项覆盖率）</p></div>
+        <div class="empty-state" data-sec360-placeholder><div class="empty-icon">🛡️</div><p>点击「本地安全自检」检查网关配置、WAF、防火墙、审计与 MCP 状态。它不扫描磁盘文件，也不调用杀毒引擎；五层评级是实时口径（来自防护分级接口），与是否点过扫描无关。外部引擎请用下方卡片。</p></div>
       </div>
+    </div>
+    <div class="card sec-ext-card" id="sec-ext-card" style="margin-top:var(--s-4)">
+      <div class="card-header">
+        <div class="card-title"><span class="dot"></span>外部安全引擎</div>
+        <div class="card-actions">
+          <button class="btn btn-ghost btn-sm" data-tsg-click="secExtLoad">重新检测引擎</button>
+        </div>
+      </div>
+      <p class="text-sm text-muted" style="margin:0 0 var(--s-3)">按需调用本机已安装的开源 CLI（Gitleaks / Nuclei / Trivy / OSV-Scanner / YARA / ClamAV）、Windows Defender 或 360 文件云查；不引入 Go 依赖，也不随包分发第三方二进制。</p>
+      <div class="sec-ext-controls">
+        <label class="orch-field"><span>扫描路径（文件引擎）</span><input class="orch-input" id="sec-ext-path" placeholder="留空 = 网关目录；须在允许根目录内"></label>
+        <label class="orch-field"><span>Nuclei 目标（仅回环）</span><input class="orch-input" id="sec-ext-target" placeholder="http://127.0.0.1:18889"></label>
+      </div>
+      <div id="sec-ext-body" class="sec-ext-list"><div class="skeleton" style="height:64px"></div></div>
+      <div id="sec-ext-out" class="sec-ext-out" hidden></div>
     </div>
   `;
 }
@@ -46,6 +61,7 @@ async function initSec360() {
   } catch (e) {
     // 拿不到分级不影响扫描，保持空态即可
   }
+  if (window._secExtLoad) window._secExtLoad();
 }
 
 // ===================== Page: Guard Decisions =====================
@@ -233,7 +249,103 @@ window._sec360Scan = async function() {
   } catch (e) {
     content.innerHTML = `<div class="empty-state"><div class="empty-icon">❌</div><p>扫描失败: ${escHtml(e.message)}</p></div>`;
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = '🔍 一键扫描'; }
+    if (btn) { btn.disabled = false; btn.textContent = '本地安全自检'; }
+  }
+};
+
+// ===================== 外部安全引擎（v5.5.99） =====================
+// 关键口径：上面「本地安全自检」只读网关状态；这里是真实外部引擎调用，
+// 结果会写入威胁库（/api/admin/security/threats），未安装/未配置绝不伪装成功。
+window._secExtLoad = async function() {
+  const body = document.getElementById('sec-ext-body');
+  if (!body) return;
+  try {
+    const d = await API.get('/api/admin/security/external/status');
+    const list = d.scanners || [];
+    const parts = [];
+    parts.push('<div class="sec-ext-meta text-xs text-muted">允许扫描根目录：' + escHtml((d.scanRoots || []).join('；') || '—') + '</div>');
+    list.forEach(s => {
+      const ok = !!s.available;
+      const badge = ok ? '<span class="tag tag-green">已就绪</span>' : '<span class="tag">' + (s.id === '360' ? '未配置 Key' : '未安装') + '</span>';
+      const btnLabel = s.id === '360' ? '云查目录' : '运行扫描';
+      parts.push('<div class="sec-ext-row">' +
+        '<div class="sec-ext-main">' +
+          '<div class="sec-ext-title">' + escHtml(s.name || s.id) + ' ' + badge + ' <span class="tag">' + escHtml(s.license || '') + '</span></div>' +
+          '<div class="text-xs text-muted">' + escHtml(s.note || '') + '</div>' +
+          (ok ? '<div class="text-xs sec-ext-ok-line">可用：' + escHtml(s.path || (s.id === '360' ? (d.cloud360 || {}).endpoint || '360 云查 API' : '已配置')) + '</div>' :
+                '<div class="text-xs text-muted">接入方式：' + escHtml(s.installHint || '') + '</div>') +
+        '</div>' +
+        '<button class="btn ' + (ok ? 'btn-primary' : 'btn-ghost') + ' btn-sm" data-tsg-click="secExtScan" data-tsg-arg="' + escHtml(s.id) + '"' + (ok ? '' : ' disabled') + '>' + btnLabel + '</button>' +
+      '</div>');
+    });
+    body.innerHTML = parts.join('');
+    const target = document.getElementById('sec-ext-target');
+    if (target && !target.value) target.value = window.location.origin;
+    const path = document.getElementById('sec-ext-path');
+    if (path && !path.value && d.defaultPath) path.placeholder = '留空 = ' + d.defaultPath;
+  } catch (e) {
+    body.textContent = '读取外部引擎状态失败：' + (e && e.message ? e.message : e);
+  }
+};
+
+window._secExtScan = async function(scanner) {
+  if (!scanner) return;
+  const out = document.getElementById('sec-ext-out');
+  const pathEl = document.getElementById('sec-ext-path');
+  const targetEl = document.getElementById('sec-ext-target');
+  if (out) {
+    out.hidden = false;
+    out.textContent = '正在调用外部引擎 ' + scanner + '…（最长 100 秒）';
+  }
+  try {
+    const payload = {
+      scanner: scanner,
+      path: pathEl ? pathEl.value.trim() : '',
+      target: targetEl ? targetEl.value.trim() : '',
+    };
+    const res = await API.post('/api/admin/security/external/scan', payload);
+    if (!out) return;
+    out.replaceChildren();
+    const head = document.createElement('div');
+    head.className = 'sec-ext-result-head';
+    const okTag = document.createElement('span');
+    okTag.className = 'tag ' + ((res.findings || []).length ? 'tag-red' : 'tag-green');
+    okTag.textContent = (res.findings || []).length ? ((res.findings || []).length + ' 个发现') : '未发现风险';
+    head.appendChild(okTag);
+    const title = document.createElement('span');
+    title.className = 'text-sm';
+    title.textContent = (res.summary || '扫描完成') + ' · ' + (res.license || '') + ' · ' + (res.durationMs || 0) + 'ms';
+    head.appendChild(title);
+    out.appendChild(head);
+    const findings = res.findings || [];
+    findings.forEach(f => {
+      const row = document.createElement('div');
+      row.className = 'sec-ext-finding';
+      const dot = document.createElement('span');
+      dot.className = 'sec-ext-dot is-' + (f.severity || 'low');
+      row.appendChild(dot);
+      const info = document.createElement('div');
+      const t = document.createElement('div');
+      t.className = 'text-sm sec-ext-finding-title';
+      t.textContent = f.title || f.id || '发现';
+      const d = document.createElement('div');
+      d.className = 'text-xs text-muted';
+      d.textContent = f.detail || '';
+      info.appendChild(t); info.appendChild(d);
+      row.appendChild(info);
+      out.appendChild(row);
+    });
+    toast('外部扫描完成：' + ((res.findings || []).length) + ' 个发现', (res.findings || []).length ? 'info' : 'success');
+  } catch (e) {
+    if (out) {
+      out.hidden = false;
+      out.replaceChildren();
+      const err = document.createElement('div');
+      err.className = 'sec-ext-error text-sm';
+      err.textContent = '外部引擎调用失败：' + (e && e.message ? e.message : e);
+      out.appendChild(err);
+    }
+    toast('外部引擎调用失败：' + (e && e.message ? e.message : e), 'error');
   }
 };
 

@@ -1,0 +1,20 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "TarsSecureGuard 鸿蒙伴随节点与电脑控制台"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "接入 TarsSecureGuard 设备组网与跨客户端协作"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "TarsSecureGuard"
+    },
+    {
+      "name": "distributed_permission",
+      "value": "用于读取鸿蒙可信组网设备并建立应用间协同会话"
+    }
+  ]
+}

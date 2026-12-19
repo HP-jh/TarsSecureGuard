@@ -918,3 +918,52 @@ OAuth 配置健康视图：是否启用、缺哪几项、当前会话数。只�
 - `GET /api/collab/client/inbox`：客户端查看发往自己的排队/运行任务摘要（不含正文与结果）。
 - `POST /api/collab/client/claim`：客户端原子领取最早排队任务（可指定 `taskId`），任务从 `queued` 变 `running`。
 - `POST /api/collab/client/result`：客户端回传所属运行中任务的结果（`status=completed|failed`，结果上限 64000 字）；结束后通过通知通道唤醒等待中的发单请求。
+
+---
+
+## 27. 移动端、3D 知识库、语音听写与编排扩展（v5.5.99）
+
+### GET /api/admin/security/external/status
+安全中心外部引擎适配层状态：返回 Gitleaks/Nuclei/Trivy/OSV-Scanner/YARA/ClamAV、Windows Defender 与 360 云查的可用性/安装检测结果；未安装的引擎如实标记为不可用，不会伪装已启用。
+
+### POST /api/admin/security/external/scan
+按需调用外部引擎扫描（JSON 指定 `scanner` 与 `path`，路径经校验且不跟随越界）；外部二进制不随单文件 EXE 分发，360 云查需管理员自备企业 Key。
+
+### GET /api/v1/mcp/ecosystem
+MCP/插件生态运行态：已安装、已启用、运行中的适配器汇总，以及真实组网能力（`meshCaps`），用于与自签能力卡一致的能力声明。
+
+### GET /api/admin/modules/contract
+模块/插件标准化契约文档：生命周期、代理超时、设置项 schema 与组网声明（`gateway.kind/capabilities/meshRoles/tools/minTsgVersion`）的字段说明。
+
+### GET /api/admin/keypoints
+关键点编排配置与当前职业/画布解析结果（`?persona=`、`?canvas=`）；`POST` 校验并保存关键点配置，安全关键点锁定不可关闭/后移，`reset:true` 恢复默认。
+
+### GET /api/admin/canvas
+画布工作流管理：`GET` 列表/详情（含 `?id=`），`POST` 新建或更新；内置模板与用户画布共存，需 `keypointOrchestration` 模块启用。
+
+### POST /api/admin/canvas/validate
+校验画布 DSL：节点/边上限、唯一触发器、环、可达性、工具白名单与条件表达式；失败返回具体原因，不做静默修正。
+
+### POST /api/admin/canvas/activate
+激活指定画布为当前工作流（`id`），激活状态持久化并参与关键点计划解析。
+
+### POST /api/admin/canvas/delete
+删除指定用户画布（`id`）；内置模板不可删除。
+
+### POST /api/admin/canvas/compile
+试编译画布：输出关键点计划、工具白名单与阶段序列，供 UI 预检而不真正执行。
+
+### POST /api/agent/canvas/run
+用画布编译结果驱动智能体执行（经关键点链、工具守卫与入站安全扫描）；需要足够角色权限，模块关闭时返回 404。
+
+### GET /api/kb/graph3d
+知识库 3D 语义星图数据：节点（条目/标签）、边（相似度）与用户自定义布局覆盖，供前端 Canvas2D 静态 3D 渲染；不改动知识库事实数据。
+
+### POST /api/kb/graph3d/layout
+保存或重置用户在 3D 星图中的布局覆盖（`id` + 坐标，`reset`/`resetAll`）；带大小上限与并发锁，覆盖持久化到状态目录。
+
+### GET /api/voice/dictation/status
+语音听写能力说明：浏览器侧 ASR 模式、网关侧领域词表规模、支持的语音编辑指令（换行/删除最后一句/清空/撤销/保存/把 A 改成 B）与 `planEndpoint`。
+
+### POST /api/voice/dictation/apply
+接收识别文本与当前草稿，执行领域词纠错、口述标点与编辑指令（追加/替换/删除/撤销等），返回纠正文本、下一版草稿与变更列表；单段与草稿均有长度上限。

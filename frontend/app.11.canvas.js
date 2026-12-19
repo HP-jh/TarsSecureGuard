@@ -116,6 +116,7 @@ function renderOrchestration() {
         <button class="btn btn-ghost btn-sm" id="orch-new-template-btn">从模板新建</button>
         <button class="btn btn-ghost btn-sm" id="orch-activate-btn">激活</button>
         <button class="btn btn-ghost btn-sm" id="orch-validate-btn">校验</button>
+        <button class="btn btn-ghost btn-sm" id="orch-tidy-btn" title="按连线关系自动分层排列节点">整理布局</button>
         <button class="btn btn-primary btn-sm" id="orch-save-canvas-btn">保存画布</button>
         <button class="btn btn-ghost btn-sm" id="orch-delete-canvas-btn">删除</button>
       </div>
@@ -143,9 +144,9 @@ function renderOrchestration() {
         <datalist id="orch-model-options"></datalist>
         <div id="orch-run-output" class="orch-run-output text-sm"></div>
       </div>
-      <div id="orch-extra-root" class="orch-extra-root"></div>
     </section>
-  </div>`;
+  </div>
+  <div id="orch-extra-root" class="orch-extra-root"></div>`;
 }
 // ===================== 初始化与加载 =====================
 async function initOrchestration() {
@@ -165,6 +166,11 @@ function orchBindStatic() {
   });
   document.getElementById('orch-activate-btn').addEventListener('click', () => orchToggleActive());
   document.getElementById('orch-validate-btn').addEventListener('click', () => orchValidateCanvas());
+  document.getElementById('orch-tidy-btn').addEventListener('click', () => { if (window._orchTidyLayout) window._orchTidyLayout(); });
+  const stageEl = document.getElementById('canvas-stage');
+  if (stageEl) stageEl.addEventListener('pointerdown', ev => {
+    if (ev.target === stageEl) { OrchState.selectedNode = ''; orchRenderInspector(); orchRenderStage(); }
+  });
   document.getElementById('orch-save-canvas-btn').addEventListener('click', () => orchSaveCanvas(false));
   document.getElementById('orch-delete-canvas-btn').addEventListener('click', () => orchDeleteCanvas());
   document.getElementById('orch-flow-name').addEventListener('input', e => {
@@ -655,7 +661,6 @@ function orchRenderStage() {
     el.addEventListener('click', ev => orchOnNodeClick(ev, n));
     stage.appendChild(el);
   });
-  stage.addEventListener('pointerdown', ev => { if (ev.target === stage) { OrchState.selectedNode = ''; orchRenderInspector(); orchRenderStage(); } });
   orchDrawEdges();
 }
 

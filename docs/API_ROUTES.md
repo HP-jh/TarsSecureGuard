@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
 > 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
 
-共 209 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+共 215 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
 本索引不做方法推断——宁可少写，也不写错。
 
 ## registerRoutes
@@ -91,6 +91,8 @@
 | `/api/admin/security/waf-logs` | `handleWAFLogs` |
 | `/api/admin/security/decisions` | `handleGuardEvents` |
 | `/api/admin/security/scan` | `handleSecurity360Scan` |
+| `/api/admin/security/external/status` | `handleSecurityExternalStatus` |
+| `/api/admin/security/external/scan` | `handleSecurityExternalScan` |
 | `/api/admin/security/threats` | `handleSecurity360Threats` |
 | `/api/admin/security/anomaly` | `handleAnomalyStatus` |
 | `/api/admin/security/resolve` | `handleSecurity360ResolveThreat` |
@@ -162,11 +164,15 @@
 | `/api/kb/delete` | `handleKBUnifiedDelete` |
 | `/api/kb/stats` | `handleKBUnifiedStats` |
 | `/api/kb/reindex` | `handleKBUnifiedReindex` |
+| `/api/kb/graph3d` | `handleKBGraph3D` |
+| `/api/kb/graph3d/layout` | `handleKBGraph3DLayout` |
 | `/api/kb/markdown/import` | `handleKBMarkdownImport` |
 | `/api/kb/markdown/export` | `handleKBMarkdownExport` |
 | `/api/obsidian/sync` | `obsidian.HandleSync` |
 | `/api/obsidian/parse` | `obsidian.HandleParseNote` |
 | `/api/voicecorrection/correct` | `voicecorrection.HandleCorrect` |
+| `/api/voice/dictation/status` | `handleVoiceDictationStatus` |
+| `/api/voice/dictation/apply` | `handleVoiceDictationApply` |
 
 ## registerInteropRoutes
 

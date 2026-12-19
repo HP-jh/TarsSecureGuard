@@ -542,8 +542,30 @@ async function orchRunCanvas() {
       model: model,
       persona: OrchState.canvas.persona || '',
     });
-    const r = res.result || {};
     const cc = res.compiled || {};
+    if (!res.result) {
+      const stages = res.stages || [];
+      const failed = !!res.stageError || stages.some(st => st.status === 'failed');
+      const lines = stages.map(st => {
+        const target = st.target ? ' · ' + st.target : '';
+        const dur = st.durationMs != null ? ' · ' + st.durationMs + 'ms' : '';
+        const extra = st.error ? ' · ' + st.error : '';
+        return '阶段 ' + (st.label || st.nodeId || st.type || '?') + target + '：' + (st.status || '') + dur + extra;
+      });
+      if (res.stageError) lines.push('阶段错误：' + res.stageError);
+      if (cc.warnings && cc.warnings.length) lines.push('提示：' + cc.warnings.join('；'));
+      orchRunOutput(failed ? '画布阶段执行失败' : '画布流水线运行完成', {
+        lines: lines,
+        answer: res.output || '',
+        review: res.review || '',
+        reviewBackend: res.reviewBackend || '',
+        reviewError: res.reviewError || '',
+        raw: res,
+      });
+      toast(failed ? '画布阶段执行失败' : '画布流水线运行完成', failed ? 'error' : 'success');
+      return;
+    }
+    const r = res.result || {};
     const lines = [
       '结果：' + (r.passed ? '通过' : '未通过') + (r.reason ? '（' + r.reason + '）' : ''),
       '模型：' + (cc.model || '自动') + ' · 轮次 ' + (r.turns || 0) + ' · 工具调用 ' + (r.tool_calls || 0) + ' · 耗时 ' + (r.duration_ms || 0) + 'ms',
@@ -552,7 +574,7 @@ async function orchRunCanvas() {
     if (cc.warnings && cc.warnings.length) lines.push('提示：' + cc.warnings.join('；'));
     orchRunOutput('画布智能体运行完成', {
       lines: lines,
-      answer: r.answer || '（模型没有返回文本，查看下方详情）',
+      answer: r.answer || res.output || '（模型没有返回文本，查看下方详情）',
       review: res.review || '',
       reviewBackend: res.reviewBackend || '',
       reviewError: res.reviewError || '',

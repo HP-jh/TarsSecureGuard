@@ -335,6 +335,61 @@ function orchRenderCollabBox(root) {
   root.appendChild(box);
 }
 
+function orchTidyLayout() {
+  const c = OrchState.canvas;
+  if (!c || !Array.isArray(c.nodes) || !c.nodes.length) { toast('当前画布没有节点', 'info'); return; }
+  const nodes = c.nodes.slice();
+  const byId = {};
+  nodes.forEach(n => { byId[n.id] = n; });
+  const adj = {}, indeg = {};
+  nodes.forEach(n => { adj[n.id] = []; indeg[n.id] = 0; });
+  (c.edges || []).forEach(e => {
+    if (!byId[e.from] || !byId[e.to] || e.from === e.to) return;
+    adj[e.from].push(e.to);
+    indeg[e.to] = (indeg[e.to] || 0) + 1;
+  });
+  const level = {}, queue = [];
+  nodes.forEach(n => { if (!indeg[n.id]) { level[n.id] = 0; queue.push(n.id); } });
+  nodes.forEach(n => { if (level[n.id] === undefined) { level[n.id] = 1; queue.push(n.id); } });
+  let guard = 0;
+  while (queue.length && guard++ < 2000) {
+    const id = queue.shift();
+    (adj[id] || []).forEach(to => {
+      const next = Math.max(level[to] || 0, (level[id] || 0) + 1);
+      if (next !== level[to]) { level[to] = next; }
+      indeg[to]--;
+      if (indeg[to] === 0) queue.push(to);
+    });
+  }
+  const groups = {};
+  nodes.forEach(n => {
+    const lv = Math.min(5, Math.max(0, level[n.id] || 0));
+    (groups[lv] = groups[lv] || []).push(n);
+  });
+  const lvs = Object.keys(groups).map(Number).sort((a, b) => a - b);
+  if (lvs.length === 1) {
+    const perRow = Math.min(4, Math.ceil(Math.sqrt(nodes.length)));
+    nodes.forEach((n, i) => {
+      n.x = 80 + (i % perRow) * 300;
+      n.y = 70 + Math.floor(i / perRow) * 130;
+    });
+  } else {
+    lvs.forEach(lv => {
+      const list = groups[lv].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+      const step = Math.max(96, Math.min(118, Math.floor(820 / Math.max(1, list.length))));
+      const startY = Math.max(40, Math.round((900 - step * (list.length - 1) - 60) / 2));
+      list.forEach((n, i) => {
+        n.x = Math.min(1420, 56 + lv * 252);
+        n.y = Math.max(20, Math.min(820, startY + i * step));
+      });
+    });
+  }
+  orchSetDirty(true);
+  orchRenderStage();
+  orchRenderInspector();
+  toast('已按连线关系整理布局（记得保存画布）', 'success');
+}
+
 function orchRenderExtra() {
   const root = document.getElementById('orch-extra-root');
   if (!root) return;
@@ -345,6 +400,7 @@ function orchRenderExtra() {
 }
 
 window.orchRenderExtra = orchRenderExtra;
+window._orchTidyLayout = orchTidyLayout;
 window.orchAfterLoad = function () {
   OrchState.collabEnabled = !!OrchState.collabEnabled;
   if (OrchState.collabEnabled) setTimeout(orchRefreshCollabLists, 0);

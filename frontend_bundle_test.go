@@ -64,7 +64,8 @@ func TestFrontendBundleIsSplit(t *testing.T) {
 	// 脚本必须按序号顺序引用：作用域共享，顺序错了就是 TDZ 报错
 	want := []string{"app.1.core.js", "app.2.dashboard.js", "app.3.chat-models.js", "app.3b.models-policy.js",
 		"app.4.security.js", "app.5.settings-hub.js", "app.6.chrome.js",
-		"app.7.defense-ops.js", "app.8.data-init.js", "app.9.network.js", "app.10.extensions.js", "app.11.canvas.js", "app.12.canvas-panel.js", "app.13.orchestration-extra.js"}
+		"app.7.defense-ops.js", "app.8.data-init.js", "app.9.network.js", "app.10.extensions.js", "app.11.canvas.js", "app.12.canvas-panel.js", "app.13.orchestration-extra.js",
+		"app.14.kb-workspace.js", "app.14b.kb-graph3d.js", "app.15.voice-dictation.js"}
 	last := -1
 	for _, name := range want {
 		i := strings.Index(s, `<script src="/`+name+`"></script>`)
@@ -90,7 +91,8 @@ func TestFrontendBundleIsSplit(t *testing.T) {
 			t.Errorf("%s 开头不是 'use strict';，IIFE 拆开后严格模式要显式声明", name)
 		}
 	}
-	for _, p := range []string{"/app.3b.models-policy.js", "/app.11.canvas.js", "/app.12.canvas-panel.js", "/app.13.orchestration-extra.js"} {
+	for _, p := range []string{"/app.3b.models-policy.js", "/app.11.canvas.js", "/app.12.canvas-panel.js", "/app.13.orchestration-extra.js",
+		"/app.14.kb-workspace.js", "/app.14b.kb-graph3d.js", "/app.15.voice-dictation.js"} {
 		if _, _, ok := frontendAsset(p); !ok {
 			t.Errorf("frontendAsset 未放行合法分节脚本 %s", p)
 		}

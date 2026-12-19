@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 192 · 顶层 var 454 · init 5 · 行数 49953（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 195 · 顶层 var 464 · init 5 · 行数 51771（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -78,14 +78,14 @@
 
 | 状态 | 定义于 | 引用文件数 |
 |---|---|---|
-| `_` | `protocol_exec.go` | 148 |
+| `_` | `protocol_exec.go` | 151 |
 | `cfg` | `runtime_globals.go` | 77 |
 | `cfgMu` | `runtime_globals.go` | 63 |
-| `version` | `runtime_globals.go` | 45 |
+| `version` | `runtime_globals.go` | 47 |
 | `tools` | `tools.go` | 37 |
+| `kb` | `knowledge_base.go` | 14 |
+| `logs` | `runtime_globals.go` | 14 |
 | `memory` | `runtime_globals.go` | 14 |
-| `logs` | `runtime_globals.go` | 13 |
-| `kb` | `knowledge_base.go` | 12 |
 | `configPath` | `runtime_globals.go` | 9 |
 | `httpClientShort` | `runtime_globals.go` | 7 |
 | `hubMu` | `sidecar_hub.go` | 6 |
@@ -119,19 +119,20 @@
 | `modelLoadFuse` | `resource_guardian.go` | 3 |
 | `sgStats` | `semantic_guard.go` | 3 |
 
-（共 79 个跨文件共享的顶层 var，此处只列前 40 个）
+（共 81 个跨文件共享的顶层 var，此处只列前 40 个）
 
 ## 四、逐文件画像
 
 | 文件 | 行数 | 顶层 var | init | 顶层符号被外部引用 |
 |---|---|---|---|---|
+| `security_external.go` | 992 | 4 | 0 | 3 |
 | `model_library.go` | 959 | 12 | 0 | 12 |
 | `chat.go` | 839 | 0 | 0 | 24 |
 | `llm_stream.go` | 784 | 7 | 0 | 20 |
 | `keypoint_orchestration.go` | 765 | 4 | 0 | 16 |
 | `model_lib.go` | 761 | 7 | 0 | 14 |
 | `protocol_exec.go` | 750 | 1 | 0 | 5 |
-| `security_360.go` | 749 | 5 | 0 | 9 |
+| `security_360.go` | 749 | 5 | 0 | 11 |
 | `persona.go` | 741 | 1 | 0 | 10 |
 | `handlers.go` | 712 | 4 | 0 | 22 |
 | `mesh_task.go` | 705 | 4 | 0 | 7 |
@@ -154,10 +155,11 @@
 | `csp.go` | 536 | 5 | 0 | 5 |
 | `gatekeeper.go` | 526 | 4 | 0 | 14 |
 | `module_plugins.go` | 509 | 5 | 0 | 10 |
+| `kb_graph3d.go` | 502 | 2 | 0 | 2 |
 | `collab_http.go` | 493 | 5 | 0 | 9 |
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
 | `canvas_schedule.go` | 480 | 4 | 0 | 5 |
-| `semantic_guard.go` | 450 | 7 | 0 | 21 |
+| `semantic_guard.go` | 445 | 7 | 0 | 21 |
 | `collab_client_http.go` | 440 | 0 | 0 | 10 |
 | `waf_scan.go` | 440 | 4 | 0 | 6 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
@@ -173,8 +175,8 @@
 | `sidecar_hub.go` | 371 | 6 | 0 | 14 |
 | `canvas_pipeline.go` | 369 | 0 | 0 | 5 |
 | `extender.go` | 362 | 0 | 0 | 1 |
-| `routes.go` | 351 | 0 | 0 | 1 |
-| `knowledge_merge.go` | 350 | 0 | 0 | 8 |
+| `routes.go` | 360 | 0 | 0 | 1 |
+| `knowledge_merge.go` | 350 | 0 | 0 | 9 |
 | `router.go` | 350 | 4 | 0 | 13 |
 | `mcp_pin.go` | 349 | 5 | 1 | 4 |
 | `shared_memory.go` | 346 | 3 | 0 | 12 |
@@ -184,6 +186,7 @@
 | `agent_shell_http.go` | 327 | 1 | 0 | 8 |
 | `mcp_stdio.go` | 326 | 0 | 0 | 2 |
 | `middleware_http.go` | 326 | 0 | 0 | 2 |
+| `voice_dictation.go` | 320 | 4 | 0 | 2 |
 | `connectors.go` | 315 | 1 | 0 | 4 |
 | `audit_v2.go` | 311 | 3 | 0 | 7 |
 | `mesh_http.go` | 310 | 6 | 0 | 12 |

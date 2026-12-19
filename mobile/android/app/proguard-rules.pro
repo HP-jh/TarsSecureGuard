@@ -1,0 +1,1 @@
+# Kotlin/Compose defaults; nothing app-specific is stripped in the current non-minified build.

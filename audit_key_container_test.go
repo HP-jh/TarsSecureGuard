@@ -14,7 +14,7 @@ import (
 	"github.com/HP-jh/TarsSecureGuard/internal/keyfile"
 )
 
-// dirOf 无 build tag 的测试文件共用，不能在 !windows 文件里定义，否则 Windows 编译失败。
+// dirOf 返回路径所在目录；放在无 build tag 的测试文件里，保证 Windows 测试也能编译。
 func dirOf(p string) string {
 	return filepath.Dir(p)
 }

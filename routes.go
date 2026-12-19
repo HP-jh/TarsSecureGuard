@@ -113,6 +113,9 @@ func registerSecurityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/security/waf-logs", handleWAFLogs)
 	mux.HandleFunc("/api/admin/security/decisions", handleGuardEvents) // v5.2：防护决策短账本
 	mux.HandleFunc("/api/admin/security/scan", handleSecurity360Scan)
+	// v5.5.99：外部安全引擎（可选 CLI / Defender / 360 云查签名 API），按需调用不打包第三方二进制
+	mux.HandleFunc("/api/admin/security/external/status", handleSecurityExternalStatus)
+	mux.HandleFunc("/api/admin/security/external/scan", handleSecurityExternalScan)
 	mux.HandleFunc("/api/admin/security/threats", handleSecurity360Threats)
 	mux.HandleFunc("/api/admin/security/anomaly", handleAnomalyStatus) // v5.5.8 动态防护风险分
 	mux.HandleFunc("/api/admin/security/resolve", handleSecurity360ResolveThreat)
@@ -191,12 +194,18 @@ func registerKnowledgeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/kb/delete", handleKBUnifiedDelete)
 	mux.HandleFunc("/api/kb/stats", handleKBUnifiedStats)
 	mux.HandleFunc("/api/kb/reindex", handleKBUnifiedReindex)
+	// v5.5.99：知识库 3D 语义星图（坐标只读 + 用户自定义布局）
+	mux.HandleFunc("/api/kb/graph3d", handleKBGraph3D)
+	mux.HandleFunc("/api/kb/graph3d/layout", handleKBGraph3DLayout)
 	// v5.5.98：知识库原生 Markdown / Obsidian、Notion 导入导出
 	mux.HandleFunc("/api/kb/markdown/import", handleKBMarkdownImport)
 	mux.HandleFunc("/api/kb/markdown/export", handleKBMarkdownExport)
 	mux.HandleFunc("/api/obsidian/sync", obsidian.HandleSync)
 	mux.HandleFunc("/api/obsidian/parse", obsidian.HandleParseNote)
 	mux.HandleFunc("/api/voicecorrection/correct", voicecorrection.HandleCorrect)
+	// v5.5.99：「边说边改」听写规划（浏览器语音识别 + 网关领域纠错/编辑指令）
+	mux.HandleFunc("/api/voice/dictation/status", handleVoiceDictationStatus)
+	mux.HandleFunc("/api/voice/dictation/apply", handleVoiceDictationApply)
 }
 
 // registerInteropRoutes：v4.15.0 TSG ↔ TarsEnterprise 互操作

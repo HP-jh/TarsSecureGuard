@@ -140,6 +140,8 @@ const TSG_ACTIONS = {
     saveApiKey: el => window._saveApiKey(),
     saveProviderKey: el => window._saveProviderKey(el.dataset.tsgArg),
     sec360Scan: el => window._sec360Scan(),
+    secExtLoad: el => window._secExtLoad(),
+    secExtScan: el => window._secExtScan(el.dataset.tsgArg || ''),
     selectPersona: el => window._selectPersona(el.dataset.tsgArg),
     sendChat: el => window._sendChat(),
     sendTestNotice: el => window._sendTestNotice(),
@@ -150,6 +152,7 @@ const TSG_ACTIONS = {
     toggleSidebar: el => toggleSidebar(),
     toggleTipsCollapse: el => window._toggleTipsCollapse(),
     updateAct: el => window._updateAct(el.dataset.tsgArg),
+    voiceToggle: el => window._voiceToggle(),
   },
   change: {
     gatewayPolicyMode: el => window._gatewayPolicyModeChange(el),

@@ -253,11 +253,6 @@ func sgEngineAskCtx(ctx context.Context, engineURL, text string) (sgVerdict, str
 	}
 }
 
-// sgEngineAsk 保留给无请求上下文的旧调用点（测试/后台任务）。
-func sgEngineAsk(engineURL, text string) (sgVerdict, string, int64, error) {
-	return sgEngineAskCtx(context.Background(), engineURL, text)
-}
-
 // ===================== 主入口 =====================
 
 // sgLastUserText 提取最后一条用户消息文本
