@@ -20,6 +20,7 @@ func main() {
 		}
 	}
 	noBrowser = scanNoBrowserFlag(os.Args)
+	desktopForce, desktopDisable = scanDesktopFlags(os.Args)
 	launchClient = scanLaunchClientFlag(os.Args)
 	if mcpIsStdioFlag(os.Args[1:]) {
 		initFileLogging()

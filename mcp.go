@@ -187,6 +187,9 @@ func callExternalMCPOpt(serverName, method, toolName string, args map[string]int
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, server.Command, server.Args...)
+	if server.WorkDir != "" {
+		cmd.Dir = server.WorkDir
+	}
 	cmd.Env = platform.MinimalEnv("TARS_MCP_MODE=stdio")
 	platform.ApplyHiddenWindow(cmd)
 	stdin, _ := cmd.StdinPipe()

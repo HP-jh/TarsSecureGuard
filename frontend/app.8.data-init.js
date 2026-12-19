@@ -201,8 +201,18 @@ async function initConnectors() {
 // ---------------- MCP 工具（市场 + 社区源） ----------------
 const MCP_ACTION_LABEL = { download: '下载', enable: '启用', disable: '停用', update: '更新' };
 function renderMCPPage() {
-  return pageHeadCard('MCP 工具', '生态包与社区源',
-    '每个包是一个独立适配器（一平台一仓库），下载后才出现在工具列表。装和启用分开，装完不启用不会自己跑。') +
+  return pageHeadCard('MCP 工具', '仓库自动发现 · 生态包 · 社区源',
+    '给一个仓库地址或本机目录，网关会自动找 MCP 声明、做安全自检、下载到固定板块并真实握手测试；只有通过的才会纳入网关。') +
+    '<div class="card" style="margin-bottom:14px">' +
+    '<div class="card-header"><div class="card-title"><span class="dot"></span>目标仓库 MCP 自动发现</div>' +
+    '<span class="text-xs text-muted" id="mcp-disc-tag">读取中…</span></div>' +
+    '<p class="text-xs text-muted" style="margin:2px 0 10px">支持 Git 地址（GitHub/Gitee 等 https/ssh）或本机目录。扫描只读不执行仓库代码；安装时会复制到数据目录下的 <b>mcp-discovered/</b>，拒绝 shell 启动器与可疑参数，再执行 initialize → tools/list 真实探测。</p>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+    '<input id="mcp-disc-src" class="input" style="flex:1;min-width:220px" placeholder="https://github.com/owner/repo 或 D:\\path\\to\\repo">' +
+    '<button class="btn btn-primary" data-tsg-click="mcpScan">扫描并自检</button>' +
+    '<button class="btn btn-ghost" data-tsg-click="mcpDiscRefresh">刷新已落地</button></div>' +
+    '<div id="mcp-disc-result" class="text-xs text-muted" style="margin-top:10px"></div>' +
+    '<div id="mcp-disc-list"></div></div>' +
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>市场包</div>' +
     '<span class="text-xs text-muted" id="mcp-tag">读取中…</span></div><div id="mcp-body"></div></div>' +
     '<div class="card" style="margin-bottom:14px"><div class="card-header"><div class="card-title"><span class="dot"></span>社区源</div>' +
@@ -221,6 +231,7 @@ async function initSearch() {
 async function initMCP() {
   const box = document.getElementById('mcp-body');
   if (!box) return;
+  if (typeof initMCPDiscovery === 'function') initMCPDiscovery();
   let list = [], srcs = [];
   try { list = await API.get('/api/v1/mcp/marketplace'); } catch (e) { list = null; }
   try { srcs = await API.get('/api/v1/mcp/community/sources'); } catch (e) { srcs = []; }
@@ -535,7 +546,7 @@ function onboardShow() {
     '<div style="display:flex;gap:12px;align-items:center;margin-bottom:14px">' +
     '<div style="width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#58a6ff,#bc8cff);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800">T</div>' +
     '<div><div style="font-size:16px;font-weight:700">欢迎使用 TarsSecureGuard</div>' +
-    '<div class="text-xs text-muted">3 步搞定，30 秒跑起来</div></div></div>' +
+    '<div class="text-xs text-muted" id="onb-sub">3 步搞定，30 秒跑起来</div></div></div>' +
     '<div style="display:flex;gap:6px;align-items:center;margin-bottom:14px">' +
     '<span class="onb-dot" id="onb-d1" style="width:22px;height:22px;border-radius:50%;background:#58a6ff;color:#fff;font-size:11px;display:flex;align-items:center;justify-content:center">1</span>' +
     '<span style="flex:1;height:2px;background:#2a2e36"></span>' +
@@ -549,19 +560,31 @@ function onboardShow() {
     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px">' +
     '<button class="btn btn-ghost btn-sm" data-tsg-click="onbSkip">先跳过</button>' +
     '<button class="btn btn-primary" data-tsg-click="onbSaveKey">保存并继续 →</button></div></div>' +
-    '<div id="onb-s2" style="display:none"><div class="text-sm" style="font-weight:600;margin-bottom:6px">一键启用常用功能</div>' +
-    '<p class="text-xs text-muted" style="margin-bottom:8px">自动把常用能力打开：对话、云端模型、网页搜索、请求拦截、监控看板。样样都能一键关掉。</p>' +
+    '<div id="onb-s2" style="display:none"><div class="text-sm" id="onb-h2" style="font-weight:600;margin-bottom:6px">一键启用常用功能</div>' +
+    '<p class="text-xs text-muted" id="onb-p2" style="margin-bottom:8px">自动把常用能力打开：对话、云端模型、网页搜索、请求拦截、监控看板。样样都能一键关掉。</p>' +
     '<p class="text-xs" id="onb-e2" style="color:var(--c-accent-red);margin-bottom:6px"></p>' +
     '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
-    '<button class="btn btn-ghost btn-sm" data-tsg-click="onbBack" data-tsg-arg="1">← 返回</button>' +
+    '<button class="btn btn-ghost btn-sm" id="onb-back2" data-tsg-click="onbBack" data-tsg-arg="1">← 返回</button>' +
     '<button class="btn btn-primary" data-tsg-click="onbStartDemo">一键开启 🚀</button></div></div>' +
-    '<div id="onb-s3" style="display:none"><div class="text-sm" style="font-weight:600;margin-bottom:6px">好了</div>' +
-    '<p class="text-xs text-muted" style="margin-bottom:8px">密码已保存，常用功能已开启。首页会先把真实体检结果摆出来，红黄都带一句话怎么修。</p>' +
+    '<div id="onb-s3" style="display:none"><div class="text-sm" id="onb-h3" style="font-weight:600;margin-bottom:6px">好了</div>' +
+    '<p class="text-xs text-muted" id="onb-p3" style="margin-bottom:8px">密码已保存，常用功能已开启。首页会先把真实体检结果摆出来，红黄都带一句话怎么修。</p>' +
     '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
     '<button class="btn btn-ghost btn-sm" data-tsg-click="onbBack" data-tsg-arg="2">← 返回</button>' +
     '<button class="btn btn-primary" data-tsg-click="onbFinish">进入控制台 →</button></div></div>' +
     '</div>';
   document.body.appendChild(wrap);
+  // v5.8.0 双击即用：密钥已自动生成并填充，跳过手设密码步骤，只保留轻量欢迎与一键常用功能。
+  if (State.get('clientAutoKey')) {
+    const sub = onbEl('onb-sub'); if (sub) sub.textContent = '已自动生成本机安全密钥并登录 · 2 步完成常用设置';
+    const h2 = onbEl('onb-h2'); if (h2) h2.textContent = '一键启用常用功能';
+    const p2 = onbEl('onb-p2'); if (p2) p2.textContent = '安全密钥由本机自动生成并保存在本机，客户端会自动填充，不用手抄。下面这些常用能力可以一键打开，之后随时能关。';
+    const back2 = onbEl('onb-back2'); if (back2) back2.style.display = 'none';
+    const h3 = onbEl('onb-h3'); if (h3) h3.textContent = '准备就绪';
+    const p3 = onbEl('onb-p3'); if (p3) p3.textContent = '安全密钥已自动保存在本机，桌面客户端会自动填充。常用功能已开启，首页会先把真实体检结果摆出来，红黄都带一句话怎么修。';
+    onbStep = 1;
+    onbGo(2);
+    return;
+  }
   onbStep = 1;
 }
 function onbGo(step) {
@@ -609,6 +632,7 @@ async function onbFinish() {
 }
 function onbBack(step) { onbGo(step); }
 function onbSkip() {
+  try { API.post('/api/onboarding/complete', {}).catch(function() {}); } catch (e) { /* 忽略 */ }
   const el = onbEl('tsg-onb');
   if (el) el.remove();
   State.set('firstRun', false);
@@ -622,8 +646,14 @@ window._onbSkip = onbSkip;
 
 // ===================== Initialize =====================
 document.addEventListener('DOMContentLoaded', async function() {
-  // 桌面模式：先从 Tauri 壳取网关密钥与基址，再发起任何 API 请求
-  await desktopBootstrap();
+  // 双击启动进入：先消费 ?dt= 一次性令牌自动登录，再走 Tauri IPC / 本机回环自动填充。
+  const tokenOK = await desktopTokenBootstrap();
+  if (!tokenOK) {
+    await desktopBootstrap();
+    if (!IS_DESKTOP) await clientAutoBootstrap();
+    else if (!State.get('apiKey')) await clientAutoBootstrap();
+  }
+  loadIdentityView();
 
   // 检测首次运行
   if (document.body.getAttribute('data-first-run') === '1') {

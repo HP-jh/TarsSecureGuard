@@ -46,6 +46,7 @@ var moduleRegistry = []Module{
 	{ID: "webFetch", Name: "Web Fetch", Description: "URL 抓取转文本", Category: "tools", Default: true},
 	{ID: "openapiTools", Name: "OpenAPI Tools", Description: "OpenAPI 文档解析工具", Category: "tools", Default: true, Deps: []string{"webFetch"}},
 	{ID: "mcpExternal", Name: "External MCP", Description: "外部 MCP stdio 服务器接入", Category: "tools", Default: true},
+	{ID: "mcpDiscovery", Name: "MCP Repo Discovery", Description: "从目标仓库自动发现、自检、落地并验证 MCP 服务器", Category: "tools", Default: true, Deps: []string{"mcpExternal"}},
 	{ID: "builtinTools", Name: "Builtin Tools", Description: "内置工具注册表 /api/tools/", Category: "tools", Default: true},
 	{ID: "customTools", Name: "Custom Tools", Description: "用户自定义 HTTP 转发工具（config.customTools）", Category: "tools", Default: false, Deps: []string{"builtinTools"}},
 	{ID: "customAgents", Name: "Custom Agents", Description: "用户自定义 agent 角色（config.customAgents）", Category: "tools", Default: false, Deps: []string{"chatApi"}},

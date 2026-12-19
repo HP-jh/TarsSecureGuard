@@ -6,6 +6,22 @@
 
 ---
 
+## [v5.8.0] - 2026-12-19
+
+### Added
+- **双击即用桌面客户端**：首次启动自动生成强随机管理密钥并写入 `gateway-key.txt`（0600），关闭公开默认密钥通道；自动创建/补齐本地管理员身份（`u-local-admin` / `global_admin`）与显示名，保留 `TSG_ALLOW_DEFAULT_KEY=1` 逃生门用于旧环境排障。
+- **客户端自动引导与身份接口**：新增回环同源限定的 `GET /api/client/bootstrap`（`no-store`）、桌面一次性令牌/同源 `POST /api/desktop/bootstrap`、单实例唤醒 `POST /api/desktop/wake`、`GET /api/desktop/startup`、`POST /api/desktop/pair` 与管理员配对接口；新增 `GET /api/identity/me`、`POST /api/identity/profile`、`GET|POST|DELETE /api/admin/users`、`GET|POST /api/admin/security/key`（掩码查看，轮换后的新密钥仅返回一次）。
+- **桌面窗口体验**：双击优先以 Edge/Chrome/Chromium `--app` 独立窗口打开（不另建用户目录，沿用默认配置），失败回退默认浏览器；Tauri 壳优先读取 `gateway-key.txt` 并回退 `config.json`，不再回退公开默认密钥。
+- **欢迎引导跳过设密**：首次欢迎页检测到自动密钥时跳过手工设置密码步骤，直接展示登录与使用说明；免鉴权引导接口禁止覆盖已生成的强密钥。
+- **目标仓库 MCP 自动发现**：新增零依赖 `internal/mcphub` 包，扫描 `.mcp.json`/`mcp.json`/`claude_desktop_config.json`/`server.json`/`smithery.yaml`/`package.json`/`pyproject.toml` 等声明并做许可证、shell 启动器与参数逃逸自检；新增 `mcpDiscovery` 模块与 5 个管理员接口，支持本机目录或 Git 地址扫描、复制到固定目录 `mcp-discovered/packages/<id>`、启动路径改写、原始 `initialize → tools/list` 握手、写入网关外部 MCP 注册表并经网关真实 `tools/list` 验证；失败如实记录且不保留注册，支持重新测试与安全删除。
+- **前端 MCP 发现面板与身份改名**：MCP 页新增目标仓库扫描/候选列表/落地/重测/删除卡片；侧栏用户卡片支持修改显示名。
+- 版本号统一升至 `5.8.0`（根包、Tauri 壳、Android/HarmonyOS 版本引用与鸿蒙 Go 核心同步）。
+
+### Fixed
+- 修复思维导图在 `waiting_choice` 状态下点选路径偶发返回 409“导图已有任务在运行”的运行槽竞争：改为按句柄令牌释放，并在落盘等待状态前先释放槽位。
+- 修复 MCP 落地安装处理器的重复加锁死锁。
+- 修复桌面登录引导中无锁读取用户表的数据竞争。
+
 ## [v5.7.0] - 2026-12-19
 
 ### Added

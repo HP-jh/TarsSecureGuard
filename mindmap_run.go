@@ -31,7 +31,7 @@ type mindmapActiveHandle struct {
 
 var (
 	mindmapRunMu      sync.Mutex
-	mindmapActiveRuns = map[string]mindmapActiveHandle{}
+	mindmapActiveRuns = map[string]*mindmapActiveHandle{}
 )
 
 func mindmapNewRunID() string {
@@ -42,30 +42,36 @@ func mindmapNewRunID() string {
 	return "mmrun-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
-func mindmapReserveRun(id, runID string) (context.Context, context.CancelFunc, bool) {
+func mindmapReserveRun(id, runID string) (context.Context, context.CancelFunc, *mindmapActiveHandle, bool) {
 	mindmapRunMu.Lock()
 	defer mindmapRunMu.Unlock()
 	if _, exists := mindmapActiveRuns[id]; exists {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 	ctx, cancel := context.WithTimeout(context.TODO(), 30*time.Minute)
-	mindmapActiveRuns[id] = mindmapActiveHandle{runID: runID, cancel: cancel}
-	return ctx, cancel, true
+	h := &mindmapActiveHandle{runID: runID, cancel: cancel}
+	mindmapActiveRuns[id] = h
+	return ctx, cancel, h, true
 }
 
-func mindmapReleaseRun(id, runID string) {
+// mindmapReleaseRun 只释放自己持有的槽位：等待人工选择后旧协程与选择后的新协程
+// 共用同一个 RunID，必须按句柄指针区分，避免旧协程退出时误删新协程的占用。
+func mindmapReleaseRun(id string, token *mindmapActiveHandle) {
+	if token == nil {
+		return
+	}
 	mindmapRunMu.Lock()
-	if h, ok := mindmapActiveRuns[id]; ok && h.runID == runID {
+	if h, ok := mindmapActiveRuns[id]; ok && h == token {
 		delete(mindmapActiveRuns, id)
 	}
 	mindmapRunMu.Unlock()
 }
 
-func mindmapLaunchReserved(ctx context.Context, cancel context.CancelFunc, id string, actor Identity, doc *mindmap.Document, rt *mindmap.RunState, req mindmapRunRequest, store *mindmap.Store) {
+func mindmapLaunchReserved(ctx context.Context, cancel context.CancelFunc, token *mindmapActiveHandle, id string, actor Identity, doc *mindmap.Document, rt *mindmap.RunState, req mindmapRunRequest, store *mindmap.Store) {
 	go func() {
 		defer cancel()
-		defer mindmapReleaseRun(id, rt.RunID)
-		mindmapRunLoop(ctx, id, actor, doc, rt, req, store)
+		defer mindmapReleaseRun(id, token)
+		mindmapRunLoop(ctx, id, actor, doc, rt, req, store, token)
 	}()
 }
 
@@ -167,7 +173,7 @@ func handleMindmapRun(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	runID := mindmapNewRunID()
-	ctx, cancel, ok := mindmapReserveRun(id, runID)
+	ctx, cancel, token, ok := mindmapReserveRun(id, runID)
 	if !ok {
 		kernel.WriteJSONStatus(w, http.StatusConflict, map[string]string{"error": "导图已有运行中的任务"})
 		return
@@ -179,13 +185,13 @@ func handleMindmapRun(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if err := mindmapPlaceDevices(doc); err != nil {
 		cancel()
-		mindmapReleaseRun(id, runID)
+		mindmapReleaseRun(id, token)
 		kernel.WriteJSONStatus(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 		return
 	}
 	if err := store.Save(doc); err != nil {
 		cancel()
-		mindmapReleaseRun(id, runID)
+		mindmapReleaseRun(id, token)
 		mindmapWriteError(w, err)
 		return
 	}
@@ -198,12 +204,12 @@ func handleMindmapRun(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if err := store.SaveRuntime(id, rt); err != nil {
 		cancel()
-		mindmapReleaseRun(id, runID)
+		mindmapReleaseRun(id, token)
 		mindmapWriteError(w, err)
 		return
 	}
 	auditLog("MINDMAP_RUN", actor.Name, "map="+id+" run="+runID)
-	mindmapLaunchReserved(ctx, cancel, id, actor, doc, rt, req, store)
+	mindmapLaunchReserved(ctx, cancel, token, id, actor, doc, rt, req, store)
 	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "runId": runID, "status": "running", "runtime": rt})
 }
 
@@ -221,7 +227,7 @@ func mindmapSecurityText(doc *mindmap.Document) string {
 	return mindmapTruncateRunes(b.String(), 8000)
 }
 
-func mindmapRunLoop(ctx context.Context, id string, actor Identity, doc *mindmap.Document, rt *mindmap.RunState, req mindmapRunRequest, store *mindmap.Store) {
+func mindmapRunLoop(ctx context.Context, id string, actor Identity, doc *mindmap.Document, rt *mindmap.RunState, req mindmapRunRequest, store *mindmap.Store, token *mindmapActiveHandle) {
 	failRun := func(nodeID, title string, err error, dur int64) {
 		now := time.Now().UTC()
 		if idx := doc.NodeIndex(nodeID); idx >= 0 && nodeID != "" {
@@ -279,6 +285,8 @@ func mindmapRunLoop(ctx context.Context, id string, actor Identity, doc *mindmap
 				doc.Nodes[idx].UpdatedAt = now
 			}
 			mindmapAppendEvent(rt, "choice_wait", nodeID, node.Title, "waiting_choice", "等待人工选择路径", 0)
+			// 先释放运行槽，再落盘 waiting_choice：前端看到可决策状态后立即点选不会撞上 409。
+			mindmapReleaseRun(id, token)
 			mindmapRunPersist(store, doc, rt)
 			mindmapSyncKB(doc, rt)
 			return
@@ -553,7 +561,7 @@ func handleMindmapChoice(w http.ResponseWriter, r *http.Request, id string) {
 	if rt.RunID == "" {
 		rt.RunID = mindmapNewRunID()
 	}
-	ctx, cancel, reserved := mindmapReserveRun(id, rt.RunID)
+	ctx, cancel, token, reserved := mindmapReserveRun(id, rt.RunID)
 	if !reserved {
 		kernel.WriteJSONStatus(w, http.StatusConflict, map[string]string{"error": "导图已有任务在运行"})
 		return
@@ -588,19 +596,19 @@ func handleMindmapChoice(w http.ResponseWriter, r *http.Request, id string) {
 	mindmapAppendEvent(rt, "choice_selected", node.ID, node.Title, "done", "用户选择路径 "+key+"："+picked.Label, 0)
 	if err := store.Save(doc); err != nil {
 		cancel()
-		mindmapReleaseRun(id, rt.RunID)
+		mindmapReleaseRun(id, token)
 		mindmapWriteError(w, err)
 		return
 	}
 	if err := store.SaveRuntime(id, rt); err != nil {
 		cancel()
-		mindmapReleaseRun(id, rt.RunID)
+		mindmapReleaseRun(id, token)
 		mindmapWriteError(w, err)
 		return
 	}
 	auditLog("MINDMAP_CHOICE", actor.Name, "map="+id+" node="+node.ID+" option="+key)
 	mindmapSyncKB(doc, rt)
-	mindmapLaunchReserved(ctx, cancel, id, actor, doc, rt, mindmapRunRequest{Model: rt.Model, Persona: rt.Persona}, store)
+	mindmapLaunchReserved(ctx, cancel, token, id, actor, doc, rt, mindmapRunRequest{Model: rt.Model, Persona: rt.Persona}, store)
 	kernel.WriteJSON(w, map[string]interface{}{"ok": true, "runId": rt.RunID, "status": "running", "selected": key})
 }
 

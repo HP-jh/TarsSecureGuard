@@ -37,6 +37,14 @@ func isPublicRoute(p string) bool {
 	if strings.HasPrefix(p, "/api/onboarding/") {
 		return true
 	}
+	// v5.8.0 桌面客户端引导面：免 API Key，但处理器内部强制回环 + 一次性令牌/同源校验
+	if p == "/api/desktop/bootstrap" || p == "/api/desktop/wake" || p == "/api/desktop/pair" || p == "/api/desktop/startup" {
+		return true
+	}
+	// v5.8.0 双击即用客户端：只向本机回环同源页面提供自动填充密钥，处理器内 fail-closed
+	if p == "/api/client/bootstrap" {
+		return true
+	}
 	if p == "/i18n.js" {
 		return true
 	}

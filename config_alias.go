@@ -9,6 +9,7 @@ type AuditCfg = state.AuditCfg
 type CSPConfig = state.CSPConfig
 type ChainOptimization = state.ChainOptimization
 type CloudCfg = state.CloudCfg
+type ClientIdentity = state.ClientIdentity
 type Config = state.Config
 type ConnectorInstance = state.ConnectorInstance
 type CustomAgentDef = state.CustomAgentDef

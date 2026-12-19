@@ -33,7 +33,8 @@ func registerRoutes(mux *http.ServeMux) {
 	registerI18nRoutes(mux)
 	registerOAuthRoutes(mux)
 	registerClientRoutes(mux)
-	registerCollabRoutes(mux) // v5.5.0 智能体协作面（默认关闭）
+	registerCollabRoutes(mux)  // v5.5.0 智能体协作面（默认关闭）
+	registerDesktopRoutes(mux) // v5.8.0 双击即用桌面客户端 / 身份 / 密钥 / 配对
 	// v5.5.98 跨客户端智能体协作：管理面（令牌登记/吊销、发单、查询）与客户端面（独立客户端令牌）
 	mux.HandleFunc("/api/collab/clients", collabGuard(handleCollabClients))
 	mux.HandleFunc("/api/collab/clients/revoke", collabWrite(handleCollabClientsRevoke))
@@ -44,6 +45,19 @@ func registerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/collab/client/claim", collabClientGuard(handleCollabClientClaim))
 	mux.HandleFunc("/api/collab/client/result", collabClientGuard(handleCollabClientResult))
 	mux.HandleFunc("/api/collab/client/agent/run", collabClientGuard(handleCollabClientAgentRun))
+}
+
+// registerDesktopRoutes：v5.8.0 双击即用桌面客户端引导、身份与密钥管理。
+func registerDesktopRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/desktop/bootstrap", handleDesktopBootstrap)
+	mux.HandleFunc("/api/desktop/wake", handleDesktopWake)
+	mux.HandleFunc("/api/desktop/startup", handleDesktopStartup)
+	mux.HandleFunc("/api/desktop/pair", handleDesktopPair)
+	mux.HandleFunc("/api/identity/me", handleIdentityMe)
+	mux.HandleFunc("/api/identity/profile", handleIdentityProfile)
+	mux.HandleFunc("/api/admin/users", guardRoles("/api/admin/users", handleAdminUsers, "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/security/key", guardRoles("/api/admin/security/key", handleSecurityKey, "admin", "global_admin"))
+	mux.HandleFunc("/api/admin/desktop/pairing", guardRoles("/api/admin/desktop/pairing", handleDesktopPairingCreate, "admin", "global_admin"))
 }
 
 // registerFrontendRoutes：静态前端 / 健康检查 / SSE 事件流 / 状态面板
@@ -67,6 +81,8 @@ func registerMeshRoutes(mux *http.ServeMux) {
 
 // registerOnboardingRoutes：v4.27.0 首次启动引导 API（免鉴权，见 isPublicRoute）
 func registerOnboardingRoutes(mux *http.ServeMux) {
+	// v5.8.0 双击即用客户端：本机自动填充密钥（身份接口在 registerDesktopRoutes 注册）
+	mux.HandleFunc("/api/client/bootstrap", handleClientBootstrap)
 	mux.HandleFunc("/api/onboarding/status", handleOnboardingStatus)
 	mux.HandleFunc("/api/onboarding/apikey", handleOnboardingAPIKey)
 	mux.HandleFunc("/api/onboarding/demo", handleOnboardingDemo)
@@ -124,6 +140,12 @@ func registerSecurityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/security/quarantine/restore", handleSecurity360QuarantineRestore)
 	mux.HandleFunc("/api/admin/security/mcp/servers", handleSecurity360MCPServers)
 	mux.HandleFunc("/api/admin/security/mcp/validate", handleSecurity360MCPValidate)
+	// v5.8.0 目标仓库 MCP 自动发现：扫描/落地/验证/移除（管理员专用 + 模块开关）
+	mux.HandleFunc("/api/admin/mcp/discover/scan", moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/scan", handleMCPDiscoverScan, "admin", "global_admin")))
+	mux.HandleFunc("/api/admin/mcp/discover/list", moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/list", handleMCPDiscoverList, "admin", "global_admin")))
+	mux.HandleFunc("/api/admin/mcp/discover/install", moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/install", handleMCPDiscoverInstall, "admin", "global_admin")))
+	mux.HandleFunc("/api/admin/mcp/discover/test", moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/test", handleMCPDiscoverTest, "admin", "global_admin")))
+	mux.HandleFunc("/api/admin/mcp/discover/remove", moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/remove", handleMCPDiscoverRemove, "admin", "global_admin")))
 	// R2 工具定义钉扎管理面（只读查询 + 管理员显式批准）
 	mux.HandleFunc("/api/admin/mcp/pins", guardRoles("/api/admin/mcp/pins", handleMCPPinsStatus, "admin", "global_admin"))
 	mux.HandleFunc("/api/admin/mcp/pins/approve", guardRoles("/api/admin/mcp/pins/approve", handleMCPPinsApprove, "admin", "global_admin"))

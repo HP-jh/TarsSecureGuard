@@ -46,6 +46,8 @@ INLINE_RE = re.compile(
     r"\son(?:click|change|input|submit|keyup|keydown|blur|focus|mouseenter|mouseover|mouseleave|dblclick|contextmenu)\s*=\s*\""
 )
 ACT_RE = re.compile(r"data-tsg-(click|change|move)=\"([A-Za-z][A-Za-z0-9_]*)\"")
+# v5.8.0：动态 DOM 构建（setAttribute）同样视为动作使用点；参数通过 dataset 传入而不是拼 HTML。
+ACT_SET_RE = re.compile(r"setAttribute\(\s*['\"]data-tsg-(click|change|move)['\"]\s*,\s*['\"]([A-Za-z][A-Za-z0-9_]*)['\"]\s*\)")
 SECTION_RE = re.compile(r"^  (click|change|move): \{", re.M)
 KEY_RE = re.compile(r"^    ([A-Za-z][A-Za-z0-9_]*): el =>", re.M)
 CONCAT_ARG_RE = re.compile(r"""data-tsg-(?:arg\d*|idx)="' \+ (.+?) \+ '\"""")
@@ -81,7 +83,7 @@ def impl_keys(src):
 
 def used_acts(src):
     out = {}
-    for kind, name in ACT_RE.findall(src):
+    for kind, name in ACT_RE.findall(src) + ACT_SET_RE.findall(src):
         out.setdefault(kind, set()).add(name)
     return out
 

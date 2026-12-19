@@ -1025,3 +1025,24 @@ MCP/插件生态运行态：已安装、已启用、运行中的适配器汇总�
 - MCP / 工具注册表新增只读工具 `tars_mindmap_list`、`tars_mindmap_get`、`tars_mindmap_context`（模块 `mindmap` 关闭时不可调用）；写/运行/选择/沉淀不暴露为工具，避免绕过角色门禁。
 - Shell 新增只读命令 `mind.list`、`mind.get <id>`、`mind.context <id> [markdown|json] [maxRunes]`（`TrustObserve`，无任何写/运行命令）。
 - 3D 前端由 TypeScript 引擎（`web/mindmap3d/engine.ts` → `frontend/app.19b.mindmap3d.js`，无 WebGL/无常驻 rAF）与 `frontend/app.19.mindmap.js` 组成；Python 导图 CLI 位于 `scripts/mindmap_cli.py`。
+
+---
+
+## 30. 双击即用桌面客户端与 MCP 仓库自动发现（v5.8.0）
+
+### 客户端自动引导与身份
+- `GET /api/client/bootstrap`：仅本机回环访问（校验 `Origin` 与 `Sec-Fetch-Site`，`Cache-Control: no-store`），返回 `api_key`、`api_base`、`identity`、`first_run`、`auto_key`、`version`，供本机前端/桌面壳自动填充管理密钥；密钥绝不出现在 URL 或日志里。
+- `POST /api/desktop/bootstrap`：桌面壳凭一次性令牌或 `X-TSG-Desktop:1` 同源请求换取管理密钥。
+- `POST /api/desktop/wake`、`GET /api/desktop/startup`、`POST /api/desktop/pair`：单实例唤醒、启动状态与桌面配对。
+- `POST /api/admin/desktop/pairing`：管理员签发一次性配对码（仅 admin/global_admin）。
+- `GET /api/identity/me`：返回当前身份（ID、显示名、角色、租户、认证方式、模块、团队、能力与网关版本）。
+- `POST /api/identity/profile`：修改当前身份显示名/头像，多用户写 `Users`、单管理员写 `Identity`。
+- `GET|POST|DELETE /api/admin/users`：管理员列出/新增/删除本地用户；`GET /api/admin/security/key` 只返回掩码，`POST /api/admin/security/key` 轮换管理密钥且新密钥只在本次响应返回一次。
+
+### 目标仓库 MCP 自动发现
+模块 `mcpDiscovery`（默认开启，依赖 `mcpExternal`），均要求 `admin`/`global_admin`：
+- `POST /api/admin/mcp/discover/scan`：接受 `repoPath` 或 `repoUrl`，扫描 `.mcp.json`/`mcp.json`/`claude_desktop_config.json`/`server.json`/`smithery.yaml`/`package.json` 等声明并做许可证、启动器与可疑特征自检；结果在内存保留 2 小时。
+- `GET /api/admin/mcp/discover/list`：列出已落地到固定目录 `mcp-discovered/packages/<id>` 的包、验证状态与网关外部 MCP 注册表。
+- `POST /api/admin/mcp/discover/install`：复制仓库到固定目录、改写启动路径、先做原始 `initialize → tools/list` 探测，再写入 `mcp.externalServers` 并走网关真实 `tools/list` 调用验证；失败如实标记 `failed` 且不保留注册。
+- `POST /api/admin/mcp/discover/test`：按包 ID 经网关重新测试 `tools/list` 并更新状态。
+- `POST /api/admin/mcp/discover/remove`：仅删除固定落地目录内的包，并同步移除对应外部 MCP 注册。

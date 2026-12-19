@@ -23,6 +23,19 @@ func runGateway() {
 	exitOnConfigLoadErr()
 	// v4.15.1 unified install path + persistent data
 	resolveInstallDataRoots()
+	// v5.8.0 双击即用：首次启动自动生成高强度管理密钥 + 默认本地管理员身份（已有密钥/用户不覆盖）
+	ensureLocalIdentity()
+	// v5.8.0 单实例：再次双击时唤醒已有实例的页面并退出，不再端口冲突
+	if running, wakeURL := desktopClaimInstance(); running {
+		if wakeURL != "" && !noBrowser {
+			if !openDesktopSurface(wakeURL) {
+				platform.OpenBrowser(wakeURL)
+			}
+		}
+		logMsg("[desktop] 已有实例在运行，已唤醒已有窗口")
+		return
+	}
+	defer desktopReleaseInstance()
 	// v4.9.0 kingdom：初始化动物分类学注册中心并迁移现有配置
 	kingdomRegistry = kingdom.NewRegistry()
 	_ = kingdomRegistry.MigrateFromV4(cfg.Modules, nil, nil, nil, nil, nil, nil)
@@ -156,8 +169,11 @@ func runGateway() {
 	startUpdateDaemon()
 	// 配置热重载（新增）：轮询监听 config.json 变化，变化时自动重载
 	go watchConfig()
-	// v4.6.0：智能打开——优先本地客户端 → 回退浏览器（--no-browser 桌面客户端模式下仍抑制）
-	if !noBrowser && !isDesktopClientMode() {
+	// v5.8.0 双击即用：桌面模式等端口就绪后打开默认浏览器，并带一次性令牌自动登录
+	if desktopModeRequested() {
+		go desktopWaitAndOpen()
+	} else if !noBrowser && !isDesktopClientMode() {
+		// v4.6.0：智能打开——优先本地客户端 → 回退浏览器（--no-browser 桌面客户端模式下仍抑制）
 		go func() {
 			time.Sleep(1 * time.Second)
 			openBrowserOrClient(fmt.Sprintf("http://127.0.0.1:%d", port))

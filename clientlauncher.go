@@ -153,12 +153,16 @@ func launchDesktopClient() bool {
 //  2. 未传 --launch-client 但检测到客户端已安装 → 尝试客户端 → 失败则浏览器
 //  3. 未检测到客户端 → 直接浏览器
 func openBrowserOrClient(targetURL string) {
-	tryClient := launchClient || detectDesktopClient()
-	if tryClient {
+	if launchClient && detectDesktopClient() {
 		if launchDesktopClient() {
 			return
 		}
-		logMsg("[client-launcher] 客户端调起失败，回退到浏览器")
+		logMsg("[client-launcher] 客户端调起失败，回退到应用窗口/浏览器")
+	} else if tryOpenAppWindow(targetURL) {
+		return
+	}
+	if detectDesktopClient() && launchDesktopClient() {
+		return
 	}
 	platform.OpenBrowser(targetURL)
 }

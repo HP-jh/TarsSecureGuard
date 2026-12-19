@@ -68,9 +68,13 @@ type Config struct {
 		RequirePQ     bool     `json:"requirePQ"`     // true = 必须带可验证的 ML-DSA 证明
 	} `json:"community"`
 	Security struct {
-		WAFEnabled        bool        `json:"wafEnabled"`
-		Mode              string      `json:"mode"` // normal | strict（off 已废弃：安全模块不可关闭）
-		APIKey            string      `json:"apiKey"`
+		WAFEnabled bool   `json:"wafEnabled"`
+		Mode       string `json:"mode"` // normal | strict（off 已废弃：安全模块不可关闭）
+		APIKey     string `json:"apiKey"`
+		// v5.8.0 双击即用桌面客户端：首次启动自动生成高强度随机管理密钥并记录元信息
+		// （只记录是否生成与生成时间，不落任何额外明文；明文只在 config.json / gateway-key.txt）
+		APIKeyGenerated   bool        `json:"apiKeyGenerated,omitempty"`
+		APIKeyCreatedAt   string      `json:"apiKeyCreatedAt,omitempty"`
 		FirewallLock      *bool       `json:"firewallLock"`    // v1 兼容字段：默认 true（见 firewallPolicyLegacy）
 		AuditLogEnabled   bool        `json:"auditLogEnabled"` // 审计日志开关（默认 true）
 		Firewall          FirewallCfg `json:"firewall"`
@@ -147,6 +151,16 @@ type Config struct {
 	// v4.15.1 unified install path + persistent data
 	InstallRoot string `json:"installRoot"` // empty = platform default
 	DataRoot    string `json:"dataRoot"`    // empty = platform default
+	// v5.8.0 双击即用客户端：本机管理员身份（自动补齐，不覆盖旧配置密钥/用户）
+	Identity ClientIdentity `json:"identity"`
+}
+
+// ClientIdentity 本机客户端身份元数据。多用户 RBAC 启用后，Users 仍是权限来源；
+// 这里记录单管理员模式的展示名与本机自动初始化时间。
+type ClientIdentity struct {
+	DisplayName string `json:"displayName,omitempty"`
+	CreatedAt   string `json:"createdAt,omitempty"`
+	AutoKey     bool   `json:"autoKey,omitempty"`
 }
 
 // ModelLibraryCfg 模型库自动更新设置。零值表示默认：开启、每 24 小时、最多 300 条 HF 索引。
@@ -191,12 +205,16 @@ type CustomAgentDef struct {
 }
 
 type User struct {
-	Name    string   `json:"name"`
-	APIKey  string   `json:"apiKey"`
-	Role    string   `json:"role"`   // admin | user | readonly | team_lead | auditor | global_admin | global_auditor
-	Tenant  string   `json:"tenant"` // v3.0.4 所属租户（空 = default；全局角色忽略）
-	Groups  []string `json:"groups"` // v3.0.4 所属组（组级配额 / 组级审计视图）
-	Enabled bool     `json:"enabled"`
+	ID          string   `json:"id,omitempty"`          // v5.8.0 稳定用户 ID（桌面身份/多端共用）
+	DisplayName string   `json:"displayName,omitempty"` // v5.8.0 显示名（可改昵称）
+	Avatar      string   `json:"avatar,omitempty"`      // v5.8.0 头像（emoji 或 data URL）
+	Name        string   `json:"name"`
+	APIKey      string   `json:"apiKey"`
+	Role        string   `json:"role"`   // admin | user | readonly | team_lead | auditor | global_admin | global_auditor
+	Tenant      string   `json:"tenant"` // v3.0.4 所属租户（空 = default；全局角色忽略）
+	Groups      []string `json:"groups"` // v3.0.4 所属组（组级配额 / 组级审计视图）
+	Enabled     bool     `json:"enabled"`
+	CreatedAt   string   `json:"createdAt,omitempty"` // v5.8.0 创建时间（RFC3339）
 }
 
 type CloudCfg struct {
@@ -256,6 +274,8 @@ type ExtServer struct {
 	Command string   `json:"command"`
 	Args    []string `json:"args"`
 	Enabled bool     `json:"enabled"`
+	// v5.8.0 自动发现的仓库 MCP：进程工作目录（为空=沿用旧行为）
+	WorkDir string `json:"workDir,omitempty"`
 }
 
 // ---- 来自 connectors.go ----

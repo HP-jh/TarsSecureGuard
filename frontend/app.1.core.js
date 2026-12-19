@@ -17,7 +17,9 @@ const State = {
   _data: {
     currentPage: 'dashboard',
     status: { version: '', shieldMode: '', stats: {}, models: [], device: {} },
-    apiKey: localStorage.getItem('tsg_api_key') || 'tars-gateway-key',
+    apiKey: localStorage.getItem('tsg_api_key') || '',
+    clientAutoKey: false,
+    clientIdentity: null,
     logs: [],
     wafLogs: [],
     modules: [],
@@ -38,30 +40,111 @@ const State = {
 const IS_DESKTOP = location.protocol === 'tauri:' || location.hostname === 'tauri.localhost';
 const API_BASE = IS_DESKTOP ? 'http://127.0.0.1:18889' : '';
 
-// 桌面壳把 gateway-key.txt 里的轮换密钥通过 IPC 下发；取不到则沿用默认/本地缓存密钥。
-// 同时等本机网关 /health 就绪，避免窗口先加载、引擎后启动造成的“离线”假象。
+// 桌面壳把 gateway-key.txt 里的自动生成密钥通过 IPC 下发；同时等本机网关 /health 就绪，
+// 避免窗口先加载、引擎后启动造成的“离线”假象。v5.8.0 起不再回退公开默认密钥。
 async function desktopBootstrap() {
   if (!IS_DESKTOP) return;
-  try {
-    const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
-    if (invoke) {
+  const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
+  async function pullKey() {
+    if (!invoke) return false;
+    try {
       const info = await invoke('desktop_bootstrap');
       if (info && info.api_key) {
         State.set('apiKey', info.api_key);
         localStorage.setItem('tsg_api_key', info.api_key);
+        return true;
       }
-    }
-  } catch (e) {
-    // 壳未就绪或未授权：保持现有密钥，401 时弹窗让用户输入
+    } catch (e) { /* 壳未就绪：等健康检查通过后再取一次 */ }
+    return false;
   }
+  await pullKey();
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
     try {
       const r = await fetch(API_BASE + '/health', { cache: 'no-store' });
-      if (r.ok) return;
+      if (r.ok) { if (!State.get('apiKey')) await pullKey(); return; }
     } catch (e) { /* 引擎还没监听，继续等 */ }
     await new Promise(res => setTimeout(res, 400));
   }
+}
+
+// v5.8.0 双击即用：只在本机回环同源接口取自动生成的管理密钥与身份，不再要求用户手填。
+// 返回 true 表示拿到了有效密钥（页面已自动写入 State + localStorage）。
+let _clientBootstrapInflight = null;
+async function clientAutoBootstrap() {
+  if (_clientBootstrapInflight) return _clientBootstrapInflight;
+  _clientBootstrapInflight = (async function() {
+    try {
+      const r = await fetch(API_BASE + '/api/client/bootstrap', { cache: 'no-store', credentials: 'same-origin' });
+      if (!r.ok) return false;
+      const data = await r.json();
+      if (!data || !data.api_key) return false;
+      State.set('apiKey', data.api_key);
+      localStorage.setItem('tsg_api_key', data.api_key);
+      State.set('clientAutoKey', true);
+      if (data.identity) {
+        State.set('clientIdentity', data.identity);
+        applyIdentityView(data.identity);
+      }
+      if (data.first_run && !data.auto_key) State.set('firstRun', true);
+      return true;
+    } catch (e) {
+      return false;
+    } finally {
+      _clientBootstrapInflight = null;
+    }
+  })();
+  return _clientBootstrapInflight;
+}
+
+// 双击启动时由本机一次性令牌自动登录（?dt=...），令牌用后即废；不写入日志。
+async function desktopTokenBootstrap() {
+  let token = '';
+  try { token = new URLSearchParams(location.search).get('dt') || ''; } catch (e) { token = ''; }
+  if (!token) return false;
+  try {
+    const r = await fetch(API_BASE + '/api/desktop/bootstrap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-TSG-Desktop': '1' },
+      body: JSON.stringify({ token: token }),
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+    if (!r.ok) return false;
+    const data = await r.json();
+    if (!data || !data.apiKey) return false;
+    State.set('apiKey', data.apiKey);
+    localStorage.setItem('tsg_api_key', data.apiKey);
+    State.set('clientAutoKey', true);
+    if (data.identity) { State.set('clientIdentity', data.identity); applyIdentityView(data.identity); }
+    try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* 忽略 */ }
+    return true;
+  } catch (e) { return false; }
+}
+
+// 把当前身份写到侧栏用户块（纯 textContent，不拼 HTML）。
+function applyIdentityView(ident) {
+  if (!ident) return;
+  const name = ident.displayName || ident.name || '管理员';
+  const role = ident.roleLabel || (ident.role === 'global_admin' ? '管理员' : (ident.role || '成员'));
+  const scope = ident.multiUser ? (ident.teamName || ident.roleLabel || role) : (ident.roleLabel || role);
+  const elName = document.querySelector('.user-name');
+  const elRole = document.querySelector('.user-role');
+  const elAv = document.querySelector('.user-avatar');
+  if (elName) elName.textContent = name;
+  if (elRole) elRole.textContent = scope + ' · 点击可改名';
+  if (elAv) elAv.textContent = Array.from(name)[0] || '管';
+  const box = document.querySelector('.user-info');
+  if (box) box.title = '当前身份：' + name + '（' + role + '）';
+}
+async function loadIdentityView() {
+  try {
+    const r = await API.get('/api/identity/me', { fresh: true });
+    if (r && r.identity) {
+      State.set('clientIdentity', r.identity);
+      applyIdentityView(r.identity);
+    }
+  } catch (e) { /* 401 时由 API 层触发自动填充/密钥框 */ }
 }
 
 // ===================== API Layer =====================
@@ -95,7 +178,11 @@ const API = {
   _sleep(ms) { return new Promise(function(resolve) { setTimeout(resolve, ms); }); },
   async _getOnce(path, retried) {
     const r = await fetch(this._url(path), { headers: this._headers() });
-    if (r.status === 401) { askGatewayKey(); throw await this._fail(r); }
+    if (r.status === 401) {
+      if (!retried && await clientAutoBootstrap()) return this._getOnce(path, true);
+      if (State.get('firstRun')) { window._onbShow && window._onbShow(); return Promise.reject(await this._fail(r)); }
+      askGatewayKey(); throw await this._fail(r);
+    }
     if (r.status === 429 && !retried) {
       const sec = parseInt(r.headers.get('Retry-After') || '1', 10);
       await this._sleep(Math.min(3000, Math.max(400, (isFinite(sec) ? sec : 1) * 1000)));
@@ -126,7 +213,11 @@ const API = {
   },
   async post(path, body) {
     const r = await fetch(this._url(path), { method: 'POST', headers: this._headers(), body: JSON.stringify(body || {}) });
-    if (r.status === 401) { askGatewayKey(); throw await this._fail(r); }
+    if (r.status === 401) {
+      if (await clientAutoBootstrap()) return this.post(path, body);
+      if (State.get('firstRun')) { window._onbShow && window._onbShow(); throw await this._fail(r); }
+      askGatewayKey(); throw await this._fail(r);
+    }
     if (!r.ok) throw await this._fail(r);
     const data = await r.json();
     this.invalidate(); // 写操作后清掉 GET 短缓存，避免页面读回旧配置
@@ -153,6 +244,14 @@ const TSG_ACTIONS = {
     cmdkRun: el => cmdkRun(Number(el.dataset.tsgIdx)),
     copyModelName: el => window._copyModelName(el),
     cycleTheme: el => cycleTheme(),
+    editIdentity: el => window._editIdentity(),
+    editIdentityCancel: el => window._editIdentityCancel(),
+    editIdentitySave: el => window._editIdentitySave(),
+    mcpScan: el => window._mcpScan(),
+    mcpDiscRefresh: el => window._mcpDiscRefresh(),
+    mcpDiscInstall: el => window._mcpDiscInstall(el.dataset.tsgArg),
+    mcpDiscTest: el => window._mcpDiscTest(el.dataset.tsgArg),
+    mcpDiscRemove: el => window._mcpDiscRemove(el.dataset.tsgArg),
     doSearch: el => window._doSearch(),
     govTab: el => window._govTab(el.dataset.tsgArg),
     hwScan: el => window._hwScan(),

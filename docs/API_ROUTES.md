@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
 > 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
 
-共 224 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+共 239 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
 本索引不做方法推断——宁可少写，也不写错。
 
 ## registerRoutes
@@ -19,6 +19,20 @@
 | `/api/collab/client/claim` | `collabClientGuard(handleCollabClientClaim)` |
 | `/api/collab/client/result` | `collabClientGuard(handleCollabClientResult)` |
 | `/api/collab/client/agent/run` | `collabClientGuard(handleCollabClientAgentRun)` |
+
+## registerDesktopRoutes
+
+| 路径 | 处理器 |
+|---|---|
+| `/api/desktop/bootstrap` | `handleDesktopBootstrap` |
+| `/api/desktop/wake` | `handleDesktopWake` |
+| `/api/desktop/startup` | `handleDesktopStartup` |
+| `/api/desktop/pair` | `handleDesktopPair` |
+| `/api/identity/me` | `handleIdentityMe` |
+| `/api/identity/profile` | `handleIdentityProfile` |
+| `/api/admin/users` | `guardRoles("/api/admin/users", handleAdminUsers, "admin", "global_admin")` |
+| `/api/admin/security/key` | `guardRoles("/api/admin/security/key", handleSecurityKey, "admin", "global_admin")` |
+| `/api/admin/desktop/pairing` | `guardRoles("/api/admin/desktop/pairing", handleDesktopPairingCreate, "admin", "global_admin")` |
 
 ## registerFrontendRoutes
 
@@ -45,6 +59,7 @@
 
 | 路径 | 处理器 |
 |---|---|
+| `/api/client/bootstrap` | `handleClientBootstrap` |
 | `/api/onboarding/status` | `handleOnboardingStatus` |
 | `/api/onboarding/apikey` | `handleOnboardingAPIKey` |
 | `/api/onboarding/demo` | `handleOnboardingDemo` |
@@ -101,6 +116,11 @@
 | `/api/admin/security/quarantine/restore` | `handleSecurity360QuarantineRestore` |
 | `/api/admin/security/mcp/servers` | `handleSecurity360MCPServers` |
 | `/api/admin/security/mcp/validate` | `handleSecurity360MCPValidate` |
+| `/api/admin/mcp/discover/scan` | `moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/scan", handleMCPDiscoverScan, "admin", "global_admin"))` |
+| `/api/admin/mcp/discover/list` | `moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/list", handleMCPDiscoverList, "admin", "global_admin"))` |
+| `/api/admin/mcp/discover/install` | `moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/install", handleMCPDiscoverInstall, "admin", "global_admin"))` |
+| `/api/admin/mcp/discover/test` | `moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/test", handleMCPDiscoverTest, "admin", "global_admin"))` |
+| `/api/admin/mcp/discover/remove` | `moduleRoute("mcpDiscovery", guardRoles("/api/admin/mcp/discover/remove", handleMCPDiscoverRemove, "admin", "global_admin"))` |
 | `/api/admin/mcp/pins` | `guardRoles("/api/admin/mcp/pins", handleMCPPinsStatus, "admin", "global_admin")` |
 | `/api/admin/mcp/pins/approve` | `guardRoles("/api/admin/mcp/pins/approve", handleMCPPinsApprove, "admin", "global_admin")` |
 | `/api/admin/security/profile` | `guardRoles("/api/admin/security/profile", handleSecProfile, "admin", "global_admin")` |

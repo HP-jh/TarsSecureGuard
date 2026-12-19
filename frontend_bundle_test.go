@@ -66,7 +66,7 @@ func TestFrontendBundleIsSplit(t *testing.T) {
 		"app.4.security.js", "app.5.settings-hub.js", "app.6.chrome.js",
 		"app.7.defense-ops.js", "app.8.data-init.js", "app.9.network.js", "app.10.extensions.js", "app.11.canvas.js", "app.12.canvas-panel.js", "app.13.orchestration-extra.js",
 		"app.14.kb-workspace.js", "app.14b.kb-graph3d.js", "app.15.voice-dictation.js",
-		"app.16.gesture.js", "app.17.qr.js", "app.18.mesh-ui.js", "app.19b.mindmap3d.js", "app.19.mindmap.js"}
+		"app.16.gesture.js", "app.17.qr.js", "app.18.mesh-ui.js", "app.19b.mindmap3d.js", "app.19.mindmap.js", "app.20.mcpdiscover.js"}
 	last := -1
 	for _, name := range want {
 		i := strings.Index(s, `<script src="/`+name+`"></script>`)
@@ -94,7 +94,7 @@ func TestFrontendBundleIsSplit(t *testing.T) {
 	}
 	for _, p := range []string{"/app.3b.models-policy.js", "/app.11.canvas.js", "/app.12.canvas-panel.js", "/app.13.orchestration-extra.js",
 		"/app.14.kb-workspace.js", "/app.14b.kb-graph3d.js", "/app.15.voice-dictation.js",
-		"/app.16.gesture.js", "/app.17.qr.js", "/app.18.mesh-ui.js", "/app.19b.mindmap3d.js", "/app.19.mindmap.js"} {
+		"/app.16.gesture.js", "/app.17.qr.js", "/app.18.mesh-ui.js", "/app.19b.mindmap3d.js", "/app.19.mindmap.js", "/app.20.mcpdiscover.js"} {
 		if _, _, ok := frontendAsset(p); !ok {
 			t.Errorf("frontendAsset 未放行合法分节脚本 %s", p)
 		}

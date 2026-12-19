@@ -108,19 +108,22 @@ fn set_tray_error(app: tauri::AppHandle, error: bool) {
     }
 }
 
-// 读取 sidecar 落盘的轮换密钥（gateway-key.txt 中的 KEY= 行）。
-// 全新安装时默认密钥可用，读不到就回落到默认值，不阻塞界面。
+// 读取 sidecar 自动落盘的密钥（gateway-key.txt 中的 KEY= 行）；
+// 若文件尚未写出则回退解析 config.json 的 security.apiKey。v5.8.0 起不再回退公开默认密钥。
 fn read_gateway_key(dir: &std::path::Path) -> Option<String> {
-    let text = std::fs::read_to_string(dir.join("gateway-key.txt")).ok()?;
-    for line in text.lines() {
-        if let Some(v) = line.strip_prefix("KEY=") {
-            let t = v.trim();
-            if !t.is_empty() {
-                return Some(t.to_string());
+    if let Ok(text) = std::fs::read_to_string(dir.join("gateway-key.txt")) {
+        for line in text.lines() {
+            if let Some(v) = line.strip_prefix("KEY=") {
+                let t = v.trim();
+                if !t.is_empty() {
+                    return Some(t.to_string());
+                }
             }
         }
     }
-    None
+    let raw = std::fs::read_to_string(dir.join("config.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&raw).ok()?;
+    v.get("security")?.get("apiKey")?.as_str().map(|s| s.to_string())
 }
 
 // 桌面 UI 启动引导：WebView 里的页面由 tauri://localhost 提供，
@@ -128,7 +131,7 @@ fn read_gateway_key(dir: &std::path::Path) -> Option<String> {
 #[tauri::command]
 fn desktop_bootstrap(app: tauri::AppHandle) -> serde_json::Value {
     let dir = app.path().app_data_dir().unwrap_or_default();
-    let key = read_gateway_key(&dir).unwrap_or_else(|| "tars-gateway-key".to_string());
+    let key = read_gateway_key(&dir).unwrap_or_default();
     serde_json::json!({
         "api_base": format!("http://127.0.0.1:{GATEWAY_PORT}"),
         "api_key": key,
@@ -140,7 +143,7 @@ fn desktop_bootstrap(app: tauri::AppHandle) -> serde_json::Value {
 // 托盘“暂停/恢复防护”走管理 API：必须带鉴权头，否则会被 401 拒绝。
 fn post_admin_config(app: &tauri::AppHandle, path: &str, value: &str) {
     let dir = app.path().app_data_dir().unwrap_or_default();
-    let token = read_gateway_key(&dir).unwrap_or_else(|| "tars-gateway-key".to_string());
+    let Some(token) = read_gateway_key(&dir) else { return };
     let body = serde_json::json!({ path: value }).to_string();
     let url = format!("http://127.0.0.1:{GATEWAY_PORT}/api/admin/config");
     let _ = ureq::post(&url)

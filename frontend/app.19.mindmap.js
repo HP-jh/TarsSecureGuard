@@ -83,7 +83,7 @@ function renderMindmap() {
     return `
   <div class="card mm-hero">
     <div class="card-header"><div class="card-title"><span class="dot"></span>3D 分层思维导图工作台</div>
-      <span class="tag tag-blue">v5.7.0 · 独立导图文件</span></div>
+      <span class="tag tag-blue">v5.8.0 · 独立导图文件</span></div>
     <p class="text-sm text-muted">把项目定位放在最上层，向下依次排布提示词、智能体、多智能体协作、审计、人工选择、总结、模块沉淀与后续开发；每个节点都可以直接派给本机模型、内置智能体桥、已组网客户端或知识库。</p>
     <div class="mm-toolbar">
       <select id="mm-map-select" class="mm-input" title="选择导图"></select>

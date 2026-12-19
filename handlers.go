@@ -27,7 +27,7 @@ func handleFrontend(w http.ResponseWriter, r *http.Request) {
 		}
 		// v4.27.0：首次启动时注入标记，前端据此显示引导页
 		html := string(data)
-		if isFirstRun() && !onboardingCompleted {
+		if desktopWelcomeNeeded() && !onboardingCompleted {
 			html = strings.Replace(html, "<body", "<body data-first-run=\"1\"", 1)
 		}
 		// v7 蜜令牌注入（接线补全）：HTML 出口埋一次性令牌，
@@ -142,7 +142,11 @@ func onboardingFromLoopback(r *http.Request) bool {
 }
 
 func onboardingOpen(r *http.Request) bool {
-	if !onboardingFromLoopback(r) || !isFirstRun() {
+	if !onboardingFromLoopback(r) {
+		return false
+	}
+	// v5.8.0：自动密钥后 isFirstRun=false，但双击首次轻量欢迎仍需要 demo/complete
+	if !isFirstRun() && !desktopWelcomeNeeded() {
 		return false
 	}
 	onboardingMu.Lock()
@@ -186,10 +190,15 @@ func handleOnboardingStatus(w http.ResponseWriter, r *http.Request) {
 	onboardingMu.Lock()
 	done := onboardingCompleted
 	onboardingMu.Unlock()
+	cfgMu.RLock()
+	keyAuto := cfg.Security.APIKeyGenerated && !desktopIsWeakKey(cfg.Security.APIKey)
+	cfgMu.RUnlock()
 	kernel.WriteJSON(w, map[string]interface{}{
-		"firstRun":  isFirstRun(),
-		"completed": done,
-		"version":   version,
+		"firstRun":    isFirstRun() || desktopWelcomeNeeded(),
+		"completed":   done,
+		"keyAuto":     keyAuto,
+		"welcomeDone": desktopWelcomeDone(),
+		"version":     version,
 	})
 }
 
@@ -224,8 +233,18 @@ func handleOnboardingAPIKey(w http.ResponseWriter, r *http.Request) {
 		kernel.WriteJSONStatus(w, http.StatusBadRequest, map[string]string{"error": "key 需 32-256 字符、不含空白/控制字符、且不能是默认占位值"})
 		return
 	}
+	cfgMu.RLock()
+	alreadyAuto := cfg.Security.APIKeyGenerated && !desktopIsWeakKey(cfg.Security.APIKey)
+	cfgMu.RUnlock()
+	if alreadyAuto {
+		// 首次启动已自动生成强随机密钥：引导页不再允许通过免鉴权接口改写密钥，
+		// 如需轮换请在已登录的设置页走管理员轮换接口。
+		kernel.WriteJSONStatus(w, http.StatusConflict, map[string]string{"error": "已自动生成本机安全密钥，无需手动设置；如需更换请在设置页轮换"})
+		return
+	}
 	cfgMu.Lock()
 	cfg.Security.APIKey = body.Key
+	cfg.Security.APIKeyGenerated = false
 	cfgMu.Unlock()
 	saveConfig()
 	auditLog("ONBOARDING_KEY_SET", "system", "首次启动设置管理密钥（仅本机回环开放）")
@@ -277,6 +296,7 @@ func handleOnboardingComplete(w http.ResponseWriter, r *http.Request) {
 	onboardingMu.Lock()
 	onboardingCompleted = true
 	onboardingMu.Unlock()
+	desktopMarkWelcomeDone()
 	kernel.WriteJSON(w, map[string]interface{}{"ok": true})
 }
 func handleFallback(w http.ResponseWriter, r *http.Request) {
