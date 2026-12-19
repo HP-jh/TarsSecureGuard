@@ -11,7 +11,7 @@ export interface CoreRunResult {
  * 只有 G3 真机门禁（HAP 构建 + 2in1 运行 + 权限/路径验证）全部通过后，
  * 才由 CollabNode/BeaconListener 切换到本桥接；在那之前 ArkTS 核心仍是默认路径。
  *
- * v5.6.0 起 N-API 额外暴露 runAsync（Promise，工作线程执行），
+ * v5.6.1 起 N-API 额外暴露 runAsync（Promise，工作线程执行），
  * 避免同步 run 在 60 秒超时窗口内阻塞 ArkUI 主线程。
  */
 export class GoCoreBridge {

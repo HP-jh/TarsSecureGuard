@@ -154,10 +154,10 @@ async function initModules() {
         const toggle = '<label class="switch" title="' + escHtml(m.locked ? (m.lockReason || '强制加载，不可关闭') : '开关模块') + '">' +
           '<input type="checkbox" data-module-toggle="' + escHtml(m.id) + '"' + (m.enabled ? ' checked' : '') + (m.locked ? ' disabled' : '') + '>' +
           '<span class="switch-slider"></span></label>';
-        return '<div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--c-border)">' +
-          '<div><div class="text-sm" style="font-weight:600">' + escHtml(m.name || m.id) + '</div>' +
+        return '<div class="module-row" style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--c-border)">' +
+          '<div class="module-row-main"><div class="text-sm module-row-name" style="font-weight:600">' + escHtml(m.name || m.id) + '</div>' +
           '<div class="text-xs text-muted" style="margin-top:2px">' + escHtml(m.description || '') + '</div></div>' +
-          '<div style="white-space:nowrap;display:flex;gap:8px;align-items:center">' + tags + toggle + '</div></div>';
+          '<div class="module-row-side" style="display:flex;gap:8px;align-items:center">' + tags + toggle + '</div></div>';
       }).join('');
   }).join('') : emptyRow('🧩', '没有模块信息', '后端返回为空');
   if (window._bindModuleToggles) window._bindModuleToggles(box);

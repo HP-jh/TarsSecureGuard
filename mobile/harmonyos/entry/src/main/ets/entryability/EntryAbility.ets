@@ -93,7 +93,7 @@ export default class EntryAbility extends UIAbility {
       if (taskId !== undefined && taskId.length > 0) {
         wantParam['tsg_task_id'] = taskId;
       }
-      wantParam['tsg_protocol'] = '5.6.0';
+      wantParam['tsg_protocol'] = '5.6.1';
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'onContinue snapshot unavailable');
     }

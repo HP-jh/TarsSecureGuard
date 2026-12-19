@@ -234,6 +234,10 @@ window._loadModels = async function() {
         </div>`;
       }).join('')}
     </div>`;
+    // 共享元素转场：列表行 ↔ 详情 sheet body（由 app.16 的 tsgSharedTransition 驱动）
+    el.querySelectorAll('.list-row').forEach(function(row, i) {
+      row.style.viewTransitionName = 'tsg-model-' + i;
+    });
   } catch(e) { toast('加载模型失败: ' + e.message, 'error'); }
 };
 
@@ -628,8 +632,28 @@ window._openModelDetail = function(btn) {
     rows += '<div class="detail-row"><span>' + escHtml(k) + '</span><b>' + escHtml(String(v)) + '</b></div>';
   });
   body.innerHTML = '<div class="detail-list">' + rows + '</div>';
+  body.dataset.vtIdx = String(i);
   closeAllSwipeRows();
-  openSheet(document.getElementById('model-detail'));
+  const sheet = document.getElementById('model-detail');
+  const swap = function() {
+    if (row) row.style.viewTransitionName = '';
+    body.style.viewTransitionName = i >= 0 ? 'tsg-model-' + i : '';
+    openSheet(sheet);
+  };
+  if (typeof window.tsgSharedTransition === 'function') window.tsgSharedTransition(swap);
+  else swap();
 };
-function closeModelDetail() { closeSheet(document.getElementById('model-detail')); }
+function closeModelDetail() {
+  const sheet = document.getElementById('model-detail');
+  const body = document.getElementById('model-detail-body');
+  const i = body ? body.dataset.vtIdx : '';
+  const row = i !== '' ? document.querySelector('#models-list .list-row[data-index="' + i + '"]') : null;
+  const swap = function() {
+    if (body) body.style.viewTransitionName = '';
+    if (row) row.style.viewTransitionName = 'tsg-model-' + i;
+    closeSheet(sheet);
+  };
+  if (typeof window.tsgSharedTransition === 'function') window.tsgSharedTransition(swap);
+  else swap();
+}
 window.closeModelDetail = closeModelDetail;

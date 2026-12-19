@@ -144,7 +144,12 @@ function meshLastSeen(ms) {
 
 function meshDeviceRow(p, connected) {
   const row = document.createElement('div');
-  row.className = 'mesh-device';
+  row.className = 'mesh-device mesh-device-tappable';
+  row.dataset.nodeFp = p.fingerprint || (p.card && p.card.nodeId) || '';
+  row.dataset.nodeId = (p.card && p.card.nodeId) || '';
+  row.tabIndex = 0;
+  row.setAttribute('role', 'button');
+  row.setAttribute('aria-label', '查看节点详情：' + (p.nickname || (p.card && p.card.nodeId) || '设备'));
   const avatar = document.createElement('div');
   avatar.className = 'mesh-device-avatar';
   avatar.textContent = '💻';

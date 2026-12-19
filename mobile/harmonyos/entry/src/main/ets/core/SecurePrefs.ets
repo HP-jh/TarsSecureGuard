@@ -12,7 +12,7 @@ export interface PendingResult {
 
 /**
  * 节点本地配置。
- * v5.6.0 起客户端令牌优先写入鸿蒙 Asset Store Kit（系统关键资产服务），
+ * v5.6.1 起客户端令牌优先写入鸿蒙 Asset Store Kit（系统关键资产服务），
  * Preferences 仅保存 baseUrl / name / skills / intervalSec 等非敏感配置；
  * 老版本遗留的 Preferences 明文令牌会在读取时自动迁移并清空。
  * 不支持 Asset Store 的设备会回退 Preferences，并在设置页明确显示回退状态。

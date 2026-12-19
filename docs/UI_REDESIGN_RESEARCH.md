@@ -163,3 +163,21 @@ Apple 把这次更新定义为"跨 iOS / iPadOS / macOS / watchOS / tvOS 的统�
 | 设备页轮询 | 只在“我的设备”页 5 秒轮询，离开页面立即清定时器，避免后台空转和 429 | `renderPage()` 清理 `__tsgMeshTimer` |
 
 仍未做：底部 tab bar、手势速度继承、共享元素转场、拓扑 SVG、二维码配对。它们留在方案里，不冒充已完成。
+
+
+---
+
+## 七、v5.6.1 实际落地（Windows 本机实测轮）
+
+本轮把第六节列出的“仍未做”5 项与字体/触控/溢出债务一次收口，并在 Windows 本机重新构建运行实测：
+
+| 待升级项 | v5.6.1 落地内容 | 证据 |
+|---|---|---|
+| 底部 tab bar | `PAGE_META.mobile` 标记主 tab 归属；`MOBILE_TABS` 5 项（首页 / 防护 / AI 助手 / 设备 / 我的）；≤899px 固定底栏 + `safe-area-inset-bottom`；≥900px 隐藏 | `frontend/app.1.core.js`、`frontend/index.html`、`frontend/app.css` 的 `.bottom-nav` |
+| 手势速度继承 | 新增 `app.16.gesture.js`：`bindDrag` 记录最近 120ms 采样点；sheet 松手位移 >110px 或速度 >0.55px/ms 关闭，未关闭时按手速 180–420ms 弹簧回位（Web Animations API）；手机左缘滑出侧栏、主 tab 横滑切页、首页下拉刷新；`prefers-reduced-motion` 全部禁用 | `frontend/app.16.gesture.js` |
+| 共享元素转场 | `tsgSharedTransition()` 封装 View Transitions：模型列表行 ↔ `#model-detail` body（`tsg-model-N`）；拓扑节点（SVG `<g>`）↔ `#node-detail` body（`tsg-node`）；桌面页面切换淡入 + 6px 位移，手机按 tab 方向左右平移 + 弹簧 | `frontend/app.3.chat-models.js`、`frontend/app.16.gesture.js`、`frontend/app.18.mesh-ui.js`、`frontend/app.css` |
+| 拓扑 SVG | 新增 `app.18.mesh-ui.js`：本机居中、已登记成员环绕；状态只用能力卡有效期（有效 / 临期 / 过期）与 `/api/mesh/discover` 连接态，不伪造在线；点击节点打开详情 sheet | `frontend/app.18.mesh-ui.js`、`GET /api/mesh/members`、`GET /api/mesh/discover` |
+| 二维码配对 | 新增纯 JS 零依赖二维码编码器 `app.17.qr.js`（Byte 模式、版本 1–10、ECC L/M、RS 纠错、掩码评分），用 jsQR 做往返解码验证；配对码为紧凑 `tsgpair:1:{...}`（节点/指纹/有效期，不含私钥与签名证明），扫码匹配后仍需 `POST /api/mesh/join` 对完整能力卡验签；摄像头扫码仅在安全上下文 + `BarcodeDetector` 可用时启用，否则显式禁用并写明原因；不支持时保留粘贴配对码 | `frontend/app.17.qr.js`、`frontend/app.18.mesh-ui.js` |
+| 字体 / 溢出 / 触控 | `:root` 覆盖 Apple 中心字体栈为 Windows/HarmonyOS 现代系统栈（Segoe UI Variable → HarmonyOS Sans SC / MiSans → PingFang SC / YaHei UI），补 `font-optical-sizing`、kerning、tabular-nums；`app.8` 模块行加 `.module-row*` 类，390px 不再横向溢出；≤899px 按钮/输入/切换目标 ≥44px；900–1100px 折叠成 72px 图标侧栏；补齐 `--c-text-1/2/3`、`--c-bg-soft`、`--c-accent`、`--c-warn`、`--c-green`、`--c-red` 旧变量别名 | `frontend/app.css`、`frontend/app.8.data-init.js` |
+
+验证：`bash scripts/check.sh --attacks` 全绿（含 `frontend_bundle_test` 脚本列表/800 行上限、`check-html-events.py` 内联事件 0、innerHTML ≤107、gofmt/vet/test/六目标交叉编译）。版本号统一升至 `5.6.1`。

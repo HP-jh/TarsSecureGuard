@@ -223,6 +223,37 @@ const NAV_SECTIONS = [
     { id: 'settings', icon: 'settings', label: '设置' },
   ]},
 ];
+// 手机骨架：底部 5 项 tab；PAGE_META.mobile 是唯一“主 tab 归属”声明。
+const MOBILE_TABS = [
+  { id: 'dashboard', tab: 'home', label: '首页', icon: 'dashboard' },
+  { id: 'security_hub', tab: 'security', label: '防护', icon: 'security' },
+  { id: 'chat', tab: 'chat', label: 'AI 助手', icon: 'chat' },
+  { id: 'network', tab: 'network', label: '设备', icon: 'network' },
+  { id: 'settings', tab: 'me', label: '我的', icon: 'settings' },
+];
+const MOBILE_TAB_PAGES = {
+  home: ['dashboard'],
+  security: ['security_hub', 'defense', 'sec360', 'risk', 'security', 'waf', 'audit'],
+  chat: ['chat'],
+  network: ['network'],
+  me: ['settings', 'connect', 'models', 'meter', 'fallback', 'kb', 'mcp', 'connectors', 'search', 'modules', 'governance', 'persona', 'agents', 'orchestration', 'logs', 'about', 'policy', 'opsapi'],
+};
+function mobileTabForPage(pageId) {
+  // PAGE_META.mobile.tab 是唯一声明源；查不到时才回退到兼容分组表
+  if (typeof PAGE_META !== 'undefined') {
+    const meta = PAGE_META.find(function(m) { return m.id === pageId; });
+    if (meta && meta.mobile && meta.mobile.tab) return meta.mobile.tab;
+  }
+  for (const tab of MOBILE_TABS) {
+    if ((MOBILE_TAB_PAGES[tab.tab] || []).indexOf(pageId) >= 0) return tab.tab;
+  }
+  return 'home';
+}
+function mobileTabIndex(pageId) {
+  const tab = mobileTabForPage(pageId);
+  for (let i = 0; i < MOBILE_TABS.length; i++) if (MOBILE_TABS[i].tab === tab) return i;
+  return -1;
+}
 
 // ===================== Router =====================
 // 每个页面记住自己的滚动位置，切回来还在原处；页面切换优先走 View Transitions，
@@ -234,14 +265,16 @@ function applyRoute(pageId) {
   renderNav();
   renderPage();
   // 关闭移动端侧边栏
-  document.getElementById('sidebar').classList.remove('open');
-  document.getElementById('sidebar-mask').style.display = 'none';
+  closeSidebar();
 }
 
 function navigateTo(pageId) {
   const prev = State.get('currentPage');
   if (prev && prev !== pageId) pageScrollMemory[prev] = window.scrollY;
   const targetY = pageScrollMemory[pageId] || 0;
+  const oldIdx = mobileTabIndex(prev), newIdx = mobileTabIndex(pageId);
+  const dir = oldIdx >= 0 && newIdx >= 0 && newIdx < oldIdx ? 'back' : 'forward';
+  document.documentElement.dataset.vtDir = dir;
   const canTransition = !!document.startViewTransition && !prefersReducedMotion && prev !== pageId;
   if (!canTransition) {
     applyRoute(pageId);
@@ -254,11 +287,24 @@ function navigateTo(pageId) {
   window.scrollTo(0, 0);
 }
 
+function closeSidebar() {
+  const sb = document.getElementById('sidebar');
+  const mask = document.getElementById('sidebar-mask');
+  if (sb) sb.classList.remove('open');
+  if (mask) { mask.classList.remove('show'); mask.style.opacity = ''; }
+  document.body.classList.remove('sidebar-open');
+}
 function toggleSidebar() {
   const sb = document.getElementById('sidebar');
   const mask = document.getElementById('sidebar-mask');
-  sb.classList.toggle('open');
-  mask.style.display = sb.classList.contains('open') ? 'block' : 'none';
+  if (!sb) return;
+  const open = !sb.classList.contains('open');
+  sb.classList.toggle('open', open);
+  if (mask) {
+    mask.classList.toggle('show', open);
+    mask.style.opacity = open ? '1' : '';
+  }
+  document.body.classList.toggle('sidebar-open', open);
 }
 
 // ===================== Render: Navigation =====================
@@ -272,14 +318,40 @@ function renderNav() {
       const active = item.id === current ? ' active' : '';
       const badge = item.badge ? `<span class="nav-badge">${item.badge}</span>` : '';
       const ariaCurrent = active ? ' aria-current="page"' : '';
-      html += `<button type="button" class="nav-item${active}"${ariaCurrent} data-tsg-click="nav" data-tsg-arg="${escHtml(item.id)}"><span class="nav-icon">${ICONS[item.icon] || ''}</span>${item.label}${badge}</button>`;
+      html += `<button type="button" class="nav-item${active}"${ariaCurrent} title="${item.label}" aria-label="${item.label}" data-tsg-click="nav" data-tsg-arg="${escHtml(item.id)}"><span class="nav-icon">${ICONS[item.icon] || ''}</span><span class="nav-label">${item.label}</span>${badge}</button>`;
     }
     html += '</div>';
   }
   // 不把 28 个页面全塞进侧栏：常用 8 项之外，统一从一个"全部功能"入口找。
-  html += `<button type="button" class="nav-item nav-more" data-tsg-click="openCommandPalette">
-    <span class="nav-icon">${ICONS.search || ''}</span>全部功能<span class="nav-more-hint">Ctrl K</span></button>`;
+  html += `<button type="button" class="nav-item nav-more" title="全部功能" aria-label="全部功能" data-tsg-click="openCommandPalette">
+    <span class="nav-icon">${ICONS.search || ''}</span><span class="nav-label">全部功能</span><span class="nav-more-hint">Ctrl K</span></button>`;
   nav.innerHTML = html;
+  renderBottomNav(current);
+}
+
+function renderBottomNav(current) {
+  const nav = document.getElementById('bottom-nav');
+  if (!nav) return;
+  const activeTab = mobileTabForPage(current);
+  nav.replaceChildren();
+  MOBILE_TABS.forEach(function(tab) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bottom-tab' + (tab.tab === activeTab ? ' active' : '');
+    btn.dataset.tsgClick = 'nav';
+    btn.dataset.tsgArg = tab.id;
+    btn.setAttribute('aria-label', tab.label);
+    if (tab.tab === activeTab) btn.setAttribute('aria-current', 'page');
+    const ico = document.createElement('span');
+    ico.className = 'bottom-tab-icon';
+    ico.insertAdjacentHTML('afterbegin', ICONS[tab.icon] || '');
+    const label = document.createElement('span');
+    label.className = 'bottom-tab-label';
+    label.textContent = tab.label;
+    btn.appendChild(ico);
+    btn.appendChild(label);
+    nav.appendChild(btn);
+  });
 }
 window._nav = navigateTo;
 window.toggleSidebar = toggleSidebar;
@@ -288,36 +360,36 @@ window.toggleSidebar = toggleSidebar;
 // 一处声明，渲染宏标题、面包屑、命令面板索引都从这里取，避免三处各写一份走偏。
 const PAGE_META = [
   // 常用（侧栏只展示这一组）
-  { id: 'dashboard', label: '首页', crumb: '今天的状态与常用入口', group: '常用', icon: 'dashboard' },
-  { id: 'network', label: '我的团队', crumb: '身份、职业与多设备通知', group: '常用', icon: 'network' },
-  { id: 'security_hub', label: '安全防护', crumb: '体检、拦截记录和风险判定', group: '常用', icon: 'security' },
-  { id: 'chat', label: 'AI 助手', crumb: '直接提问，或让助手调用工具', group: '常用', icon: 'chat' },
+  { id: 'dashboard', label: '首页', crumb: '今天的状态与常用入口', group: '常用', icon: 'dashboard', mobile: { tab: 'home', order: 1 } },
+  { id: 'network', label: '我的团队', crumb: '身份、职业与多设备通知', group: '常用', icon: 'network', mobile: { tab: 'network', order: 4 } },
+  { id: 'security_hub', label: '安全防护', crumb: '体检、拦截记录和风险判定', group: '常用', icon: 'security', mobile: { tab: 'security', order: 2 } },
+  { id: 'chat', label: 'AI 助手', crumb: '直接提问，或让助手调用工具', group: '常用', icon: 'chat', mobile: { tab: 'chat', order: 3 } },
   // 更多
-  { id: 'connect', label: '模型与连接', crumb: '接入模型、扩展工具和外部服务', group: '更多', icon: 'connect' },
-  { id: 'kb', label: '知识与工具', crumb: '搜索、知识库与可调用的工具', group: '更多', icon: 'kb' },
-  { id: 'audit', label: '安全记录', crumb: '可验证的操作与拦截记录', group: '更多', icon: 'audit' },
-  { id: 'settings', label: '设置', crumb: '密钥、界面和高级选项', group: '更多', icon: 'settings' },
+  { id: 'connect', label: '模型与连接', crumb: '接入模型、扩展工具和外部服务', group: '更多', icon: 'connect', mobile: { tab: 'me' } },
+  { id: 'kb', label: '知识与工具', crumb: '搜索、知识库与可调用的工具', group: '更多', icon: 'kb', mobile: { tab: 'me' } },
+  { id: 'audit', label: '安全记录', crumb: '可验证的操作与拦截记录', group: '更多', icon: 'audit', mobile: { tab: 'security' } },
+  { id: 'settings', label: '设置', crumb: '密钥、界面和高级选项', group: '更多', icon: 'settings', mobile: { tab: 'me', order: 5 } },
   // 以下页面仍可通过“全部功能”和命令面板进入
-  { id: 'defense', label: '防护设置', crumb: '五层防护的开关与状态', group: '高级', icon: 'security' },
-  { id: 'opsapi', label: '接口能力', crumb: '高级：只有接口、没有独立页面的能力', group: '高级', icon: 'policy' },
-  { id: 'policy', label: '权限与配额', crumb: '谁能做什么、每天用多少', group: '高级', icon: 'policy' },
-  { id: 'sec360', label: '一键体检', crumb: '检查这台电脑的防护状态', group: '安全', icon: 'security' },
-  { id: 'risk', label: '风险判定', crumb: '哪些请求被拦下、为什么', group: '安全', icon: 'risk' },
-  { id: 'security', label: '防护状态', crumb: '各项防护是否正常', group: '安全', icon: 'security' },
-  { id: 'waf', label: '拦截记录', crumb: '被规则挡住的请求', group: '安全', icon: 'waf' },
-  { id: 'models', label: '模型管理', crumb: '本机模型与云端模型', group: '模型', icon: 'models' },
-  { id: 'meter', label: '用量与费用', crumb: '模型调用花了多少', group: '模型', icon: 'meter' },
-  { id: 'fallback', label: '备用模型', crumb: '主模型失败时用哪个', group: '模型', icon: 'fallback' },
-  { id: 'search', label: '网页搜索', crumb: '搜索来源与抓取', group: '工具', icon: 'search' },
-  { id: 'mcp', label: '扩展工具', crumb: '通过 MCP 接入的工具', group: '工具', icon: 'mcp' },
-  { id: 'connectors', label: '外部服务', crumb: '飞书、Notion 等外部系统', group: '工具', icon: 'connectors' },
-  { id: 'governance', label: '共享状态', crumb: '配额与团队共享信息', group: '高级', icon: 'governance' },
-  { id: 'logs', label: '运行日志', crumb: '系统运行信息', group: '高级', icon: 'logs' },
-  { id: 'modules', label: '功能开关', crumb: '打开或关闭功能模块', group: '高级', icon: 'modules' },
-  { id: 'about', label: '关于', crumb: '版本与桌面客户端', group: '高级', icon: 'about' },
-  { id: 'agents', label: '自动化助手', crumb: '让多个助手分工', group: '高级', icon: 'agents' },
-  { id: 'persona', label: '职业模板', crumb: '按职业预设能力与模型', group: '高级', icon: 'persona' },
-  { id: 'orchestration', label: '关键点与画布', crumb: '编排关键点链路，画布直连智能体', group: '高级', icon: 'policy' },
+  { id: 'defense', label: '防护设置', crumb: '五层防护的开关与状态', group: '高级', icon: 'security' , mobile: { tab: 'me' } },
+  { id: 'opsapi', label: '接口能力', crumb: '高级：只有接口、没有独立页面的能力', group: '高级', icon: 'policy' , mobile: { tab: 'me' } },
+  { id: 'policy', label: '权限与配额', crumb: '谁能做什么、每天用多少', group: '高级', icon: 'policy' , mobile: { tab: 'me' } },
+  { id: 'sec360', label: '一键体检', crumb: '检查这台电脑的防护状态', group: '安全', icon: 'security' , mobile: { tab: 'security' } },
+  { id: 'risk', label: '风险判定', crumb: '哪些请求被拦下、为什么', group: '安全', icon: 'risk' , mobile: { tab: 'security' } },
+  { id: 'security', label: '防护状态', crumb: '各项防护是否正常', group: '安全', icon: 'security' , mobile: { tab: 'security' } },
+  { id: 'waf', label: '拦截记录', crumb: '被规则挡住的请求', group: '安全', icon: 'waf' , mobile: { tab: 'security' } },
+  { id: 'models', label: '模型管理', crumb: '本机模型与云端模型', group: '模型', icon: 'models' , mobile: { tab: 'me' } },
+  { id: 'meter', label: '用量与费用', crumb: '模型调用花了多少', group: '模型', icon: 'meter' , mobile: { tab: 'me' } },
+  { id: 'fallback', label: '备用模型', crumb: '主模型失败时用哪个', group: '模型', icon: 'fallback' , mobile: { tab: 'me' } },
+  { id: 'search', label: '网页搜索', crumb: '搜索来源与抓取', group: '工具', icon: 'search' , mobile: { tab: 'me' } },
+  { id: 'mcp', label: '扩展工具', crumb: '通过 MCP 接入的工具', group: '工具', icon: 'mcp' , mobile: { tab: 'me' } },
+  { id: 'connectors', label: '外部服务', crumb: '飞书、Notion 等外部系统', group: '工具', icon: 'connectors' , mobile: { tab: 'me' } },
+  { id: 'governance', label: '共享状态', crumb: '配额与团队共享信息', group: '高级', icon: 'governance' , mobile: { tab: 'me' } },
+  { id: 'logs', label: '运行日志', crumb: '系统运行信息', group: '高级', icon: 'logs' , mobile: { tab: 'me' } },
+  { id: 'modules', label: '功能开关', crumb: '打开或关闭功能模块', group: '高级', icon: 'modules' , mobile: { tab: 'me' } },
+  { id: 'about', label: '关于', crumb: '版本与桌面客户端', group: '高级', icon: 'about' , mobile: { tab: 'me' } },
+  { id: 'agents', label: '自动化助手', crumb: '让多个助手分工', group: '高级', icon: 'agents' , mobile: { tab: 'me' } },
+  { id: 'persona', label: '职业模板', crumb: '按职业预设能力与模型', group: '高级', icon: 'persona' , mobile: { tab: 'me' } },
+  { id: 'orchestration', label: '关键点与画布', crumb: '编排关键点链路，画布直连智能体', group: '高级', icon: 'policy' , mobile: { tab: 'me' } },
 ];
 
 
@@ -371,6 +443,8 @@ function renderPage() {
   // iOS 大标题：滚动后由顶栏小标题接手
   content.innerHTML = '<div class="page-head"><h1 class="large-title">' + title +
     '</h1><p class="page-sub">' + crumb + '</p></div>' + renderer();
+  content.dataset.page = page;
+  document.body.dataset.page = page;
   scheduleTabThumbs();
 
   // 页面加载后初始化
@@ -401,4 +475,5 @@ function renderPage() {
     orchestration: initOrchestration,
   };
   if (inits[page]) setTimeout(inits[page], 50);
+  window.dispatchEvent(new CustomEvent('tsg:page', { detail: { page: page } }));
 }

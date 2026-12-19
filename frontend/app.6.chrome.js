@@ -406,11 +406,7 @@ window.humanErrMsg = humanErrMsg;
 let keyDlgReturnFocus = null;
 
 // ===================== iOS Sheet（底部抽屉）=====================
-// 拖动手柄跟手位移；松手位移 > 110px 或速度 > 0.55px/ms 才关，否则弹回原位。
-// 减动效环境下不做位移动画，直接开关。
-const SHEET_DISMISS_PX = 110;
-const SHEET_DISMISS_V = 0.55;
-
+// 拖动与速度继承由 app.16.gesture.js 统一接管（bindDrag + animate），这里只负责开合。
 function openSheet(wrap) {
   if (!wrap || !wrap.hidden) return;
   keyDlgReturnFocus = document.activeElement;
@@ -442,53 +438,7 @@ function closeSheet(wrap, instant) {
   setTimeout(finish, 220);
 }
 
-// 拖动：pointerdown 在抓手或抽屉顶部 44px 内才接管，避免抢输入框的选区手势
-function initSheetDrag(wrap) {
-  const panel = wrap && wrap.querySelector('.sheet');
-  if (!panel || panel.dataset.dragReady === '1') return;
-  panel.dataset.dragReady = '1';
-  let startY = 0, startT = 0, dy = 0, active = false, pointerId = null;
-  const backdrop = wrap.querySelector('.sheet-backdrop');
-
-  function onDown(e) {
-    const grab = e.target.closest('.sheet-grab');
-    const topZone = !grab && e.target.closest('.sheet-head');
-    if (!grab && !topZone) return;
-    active = true; pointerId = e.pointerId;
-    startY = e.clientY; startT = e.timeStamp; dy = 0;
-    panel.classList.add('dragging');
-    panel.classList.remove('settle');
-    try { panel.setPointerCapture(pointerId); } catch (err) { /* 老浏览器忽略 */ }
-  }
-  function onMove(e) {
-    if (!active) return;
-    dy = Math.max(0, e.clientY - startY);
-    panel.style.transform = 'translateY(' + dy + 'px)';
-    if (backdrop) backdrop.style.opacity = String(Math.max(0.15, 1 - dy / 260));
-  }
-  function onUp(e) {
-    if (!active) return;
-    active = false;
-    const dt = Math.max(1, e.timeStamp - startT);
-    const v = dy / dt;
-    if (dy > SHEET_DISMISS_PX || v > SHEET_DISMISS_V) {
-      closeSheet(wrap);
-      return;
-    }
-    panel.classList.remove('dragging');
-    panel.classList.add('settle');
-    panel.style.transform = '';
-    if (backdrop) backdrop.style.opacity = '1';
-    setTimeout(function() { panel.classList.remove('settle'); }, 420);
-  }
-  panel.addEventListener('pointerdown', onDown);
-  panel.addEventListener('pointermove', onMove);
-  panel.addEventListener('pointerup', onUp);
-  panel.addEventListener('pointercancel', onUp);
-}
-
 document.querySelectorAll('.sheet-wrap').forEach(function(w) {
-  initSheetDrag(w);
   w.addEventListener('click', function(e) {
     if (e.target.closest('[data-sheet-close]')) closeSheet(w);
   });

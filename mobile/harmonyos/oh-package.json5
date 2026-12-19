@@ -1,7 +1,7 @@
 {
   "modelVersion": "5.0.0",
   "name": "tarssecureguard_harmony",
-  "version": "5.6.0",
+  "version": "5.6.1",
   "description": "TarsSecureGuard HarmonyOS companion node and PC console",
   "dependencies": {},
   "devDependencies": {}

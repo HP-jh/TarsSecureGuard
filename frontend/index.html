@@ -69,6 +69,19 @@
   </div>
 </div>
 
+<div id="node-detail" class="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="node-detail-title" hidden>
+  <div class="sheet-backdrop" data-sheet-close></div>
+  <div class="sheet" tabindex="-1">
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <div class="sheet-head">
+      <h3 id="node-detail-title">节点详情</h3>
+      <button type="button" class="sheet-x" aria-label="关闭" data-sheet-close>✕</button>
+    </div>
+    <div class="sheet-copy" id="node-detail-body"></div>
+    <div class="sheet-actions"><button class="btn btn-primary" type="button" data-sheet-close>关闭</button></div>
+  </div>
+</div>
+
 <!-- Command Palette (Ctrl/Cmd+K) -->
 <div class="cmdk" id="cmdk" hidden role="dialog" aria-modal="true" aria-label="命令面板">
   <div class="cmdk-backdrop" data-tsg-click="closeCommandPalette"></div>
@@ -85,7 +98,9 @@
 </div>
 
 <!-- Sidebar Mask (mobile) -->
-<div id="sidebar-mask" style="position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;display:none" data-tsg-click="toggleSidebar"></div>
+<div id="sidebar-mask" class="sidebar-mask" data-tsg-click="toggleSidebar"></div>
+<!-- 下拉刷新提示（总览页触摸手势） -->
+<div id="ptr-indicator" class="ptr-indicator" aria-hidden="true">下拉刷新</div>
 
 <div class="app">
   <!-- ========== Sidebar ========== -->
@@ -105,9 +120,9 @@
     <div class="sidebar-footer">
       <div class="user-info">
         <div class="user-avatar">A</div>
-        <div>
-          <div style="font-weight:600;color:var(--c-text-primary)">Admin</div>
-          <div style="font-size:11px" class="text-muted">本地管理</div>
+        <div class="user-meta">
+          <div class="user-name">Admin</div>
+          <div class="user-role text-muted">本地管理</div>
         </div>
       </div>
     </div>
@@ -155,6 +170,9 @@
   </div>
 </div>
 
+<!-- 手机底部 5 项 tab（桌面隐藏；与 PAGE_META.mobile 同源） -->
+<nav class="bottom-nav" id="bottom-nav" aria-label="底部导航"></nav>
+
 <!-- ========== JavaScript Application ========== -->
 <script src="/app.1.core.js"></script>
 <script src="/app.2.dashboard.js"></script>
@@ -173,5 +191,8 @@
 <script src="/app.14.kb-workspace.js"></script>
 <script src="/app.14b.kb-graph3d.js"></script>
 <script src="/app.15.voice-dictation.js"></script>
+<script src="/app.16.gesture.js"></script>
+<script src="/app.17.qr.js"></script>
+<script src="/app.18.mesh-ui.js"></script>
 </body>
 </html>

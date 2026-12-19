@@ -179,7 +179,7 @@ func TestFrontendSheetDismissable(t *testing.T) {
 		`function initSheetDrag(wrap)`,
 		`SHEET_DISMISS_PX`,
 		`SHEET_DISMISS_V`,
-		`panel.setPointerCapture(pointerId)`,
+		`el.setPointerCapture(pointerId)`,
 		`data-sheet-close`,
 	} {
 		if !strings.Contains(html, want) {
