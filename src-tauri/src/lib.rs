@@ -339,7 +339,9 @@ pub fn run() {
                 let mut first_run_detected = false;
                 let mut ready = false;
                 if spawn_ok {
-                    for _ in 0..100 {
+                    // 与前端 desktopBootstrap 的 180 秒等待保持一致：Windows 冷启动可能被安全软件
+                    // 扫描拖到 2 分钟以上才监听，过早关掉加载窗会让控制台以空密钥打开并弹旧式密钥框。
+                    for _ in 0..600 {
                         let (ok, fr) = gateway_health_with_first_run();
                         if ok {
                             ready = true;
@@ -355,7 +357,7 @@ pub fn run() {
                     first_run_detected = fr;
                 }
                 if !ready {
-                    // 30 秒内引擎未就绪：托盘标红，但主窗口照常打开显示离线态，不让加载窗卡死。
+                    // 180 秒内引擎未就绪：托盘标红，但主窗口照常打开显示离线态，不让加载窗卡死。
                     set_tray_error(handle.clone(), true);
                 }
 

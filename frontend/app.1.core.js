@@ -42,31 +42,46 @@ const API_BASE = IS_DESKTOP ? 'http://127.0.0.1:18889' : '';
 
 // 桌面壳把 gateway-key.txt 里的自动生成密钥通过 IPC 下发；同时等本机网关 /health 就绪，
 // 避免窗口先加载、引擎后启动造成的“离线”假象。v5.8.0 起不再回退公开默认密钥。
+// v5.8.2：Windows 冷启动可能因安全软件扫描让 sidecar 超过 45 秒才监听，
+// 原 45 秒上限会让页面带着空密钥渲染并弹出旧式“密钥录入”兜底框；现延长到 180 秒并持续重取密钥。
+const DESKTOP_BOOT_WAIT_MS = 180000;
+async function desktopPullKey() {
+  if (!IS_DESKTOP) return false;
+  const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
+  if (!invoke) return false;
+  try {
+    const info = await invoke('desktop_bootstrap');
+    if (info && info.api_key) {
+      State.set('apiKey', info.api_key);
+      localStorage.setItem('tsg_api_key', info.api_key);
+      return true;
+    }
+  } catch (e) { /* 壳未就绪：等下一轮重试 */ }
+  return false;
+}
 async function desktopBootstrap() {
   if (!IS_DESKTOP) return;
-  const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
-  async function pullKey() {
-    if (!invoke) return false;
-    try {
-      const info = await invoke('desktop_bootstrap');
-      if (info && info.api_key) {
-        State.set('apiKey', info.api_key);
-        localStorage.setItem('tsg_api_key', info.api_key);
-        return true;
-      }
-    } catch (e) { /* 壳未就绪：等健康检查通过后再取一次 */ }
-    return false;
-  }
-  await pullKey();
-  const deadline = Date.now() + 45000;
+  await desktopPullKey();
+  const deadline = Date.now() + DESKTOP_BOOT_WAIT_MS;
   while (Date.now() < deadline) {
+    if (!State.get('apiKey')) await desktopPullKey();
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 2500);
+    let healthy = false;
     try {
       const r = await fetch(API_BASE + '/health', { cache: 'no-store', signal: ctl.signal });
-      if (r.ok) { if (!State.get('apiKey')) await pullKey(); return; }
+      healthy = r.ok;
     } catch (e) { /* 引擎还没监听或单次探活超时，继续等 */ }
     finally { clearTimeout(timer); }
+    if (healthy) {
+      // 健康后再重试几次取密钥，覆盖“已监听但 key 文件刚写完”的极短窗口。
+      for (let i = 0; i < 10 && !State.get('apiKey'); i++) {
+        await desktopPullKey();
+        if (State.get('apiKey')) break;
+        await new Promise(res => setTimeout(res, 200));
+      }
+      return;
+    }
     await new Promise(res => setTimeout(res, 400));
   }
 }
@@ -182,6 +197,8 @@ const API = {
   async _getOnce(path, retried) {
     const r = await fetch(this._url(path), { headers: this._headers() });
     if (r.status === 401) {
+      // 桌面端优先向壳重新取一次自动密钥（sidecar 晚就绪时 State 里可能还是空值）。
+      if (!retried && IS_DESKTOP && await desktopPullKey()) return this._getOnce(path, true);
       if (!retried && await clientAutoBootstrap()) return this._getOnce(path, true);
       if (State.get('firstRun')) { window._onbShow && window._onbShow(); return Promise.reject(await this._fail(r)); }
       askGatewayKey(); throw await this._fail(r);
@@ -214,10 +231,11 @@ const API = {
     this._epoch++;
     this._cache = {};
   },
-  async post(path, body) {
+  async post(path, body, retried) {
     const r = await fetch(this._url(path), { method: 'POST', headers: this._headers(), body: JSON.stringify(body || {}) });
     if (r.status === 401) {
-      if (await clientAutoBootstrap()) return this.post(path, body);
+      if (!retried && IS_DESKTOP && await desktopPullKey()) return this.post(path, body, true);
+      if (!retried && await clientAutoBootstrap()) return this.post(path, body, true);
       if (State.get('firstRun')) { window._onbShow && window._onbShow(); throw await this._fail(r); }
       askGatewayKey(); throw await this._fail(r);
     }
