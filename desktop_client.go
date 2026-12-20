@@ -46,6 +46,9 @@ var (
 	desktopLockPath  string
 	desktopLockOwned bool
 
+	desktopLockHeartbeatStop chan struct{}
+	desktopLockHeartbeatTick = 5 * time.Second
+
 	desktopPairMu sync.Mutex
 	desktopPairs  = map[string]desktopPairEntry{}
 )
@@ -259,6 +262,9 @@ func desktopTryWake(p int) string {
 		return ""
 	}
 	req.Header.Set("Content-Type", "application/json")
+	// 显式声明自身 UA：Go 默认的 go-http-client 会命中本机 WAF 扫描器规则，
+	// 导致二次启动唤醒被 403 拦截，进而误判旧实例已退出。
+	req.Header.Set("User-Agent", "TarsSecureGuard-Desktop/"+version)
 	resp, err := client.Do(req)
 	if err != nil {
 		return ""
@@ -279,7 +285,8 @@ func desktopTryWake(p int) string {
 // desktopClaimInstance 单实例守卫：
 //   - 抢到锁 → 返回 (false, "")，本实例继续启动；
 //   - 已有存活实例 → 唤醒并返回 (true, 登录URL)，调用方应打开浏览器后退出；
-//   - 陈旧锁（>15s 且没人应答）→ 清理后重试。
+//   - 陈旧锁（>15s 且没人应答）→ 清理后重试；持锁期间每 5s 刷新 mtime，
+//     避免冷启动较慢时被第二个进程误判为陈旧锁。
 func desktopClaimInstance() (alreadyRunning bool, wakeURL string) {
 	if !desktopModeRequested() {
 		return false, ""
@@ -295,6 +302,7 @@ func desktopClaimInstance() (alreadyRunning bool, wakeURL string) {
 			_ = f.Close()
 			desktopLockPath = lockPath
 			desktopLockOwned = true
+			desktopStartLockHeartbeat(lockPath)
 			return false, ""
 		}
 		// 已有锁：先尝试唤醒
@@ -318,8 +326,38 @@ func desktopClaimInstance() (alreadyRunning bool, wakeURL string) {
 	return true, ""
 }
 
+// desktopStartLockHeartbeat 定期刷新锁文件 mtime，表明持锁进程仍存活（含启动阶段）。
+func desktopStartLockHeartbeat(lockPath string) {
+	if desktopLockHeartbeatStop != nil {
+		close(desktopLockHeartbeatStop)
+	}
+	stop := make(chan struct{})
+	desktopLockHeartbeatStop = stop
+	interval := desktopLockHeartbeatTick
+	if interval <= 0 {
+		interval = 5 * time.Second
+	}
+	go func() {
+		t := time.NewTicker(interval)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				now := time.Now()
+				_ = os.Chtimes(lockPath, now, now)
+			}
+		}
+	}()
+}
+
 // desktopReleaseInstance 进程退出时释放自己持有的锁。
 func desktopReleaseInstance() {
+	if desktopLockHeartbeatStop != nil {
+		close(desktopLockHeartbeatStop)
+		desktopLockHeartbeatStop = nil
+	}
 	if desktopLockOwned && desktopLockPath != "" {
 		_ = os.Remove(desktopLockPath)
 		desktopLockOwned = false

@@ -5,7 +5,7 @@
 > 分层方案（哪层搬什么、按什么顺序、怎么验收）不在这里，见
 > `docs/adr/0012-root-layering-plan.md`。
 
-> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 207 · 顶层 var 489 · init 5 · 行数 57231（行数只记录不校验）
+> 结构快照（门禁校验，改结构后跑 `python3 scripts/gen-layer-map.py --write`）：文件 207 · 顶层 var 491 · init 5 · 行数 57269（行数只记录不校验）
 
 ## 一、为什么不能按文件搬
 
@@ -81,7 +81,7 @@
 | `_` | `protocol_exec.go` | 163 |
 | `cfg` | `runtime_globals.go` | 84 |
 | `cfgMu` | `runtime_globals.go` | 69 |
-| `version` | `runtime_globals.go` | 55 |
+| `version` | `runtime_globals.go` | 56 |
 | `tools` | `tools.go` | 39 |
 | `kb` | `knowledge_base.go` | 18 |
 | `logs` | `runtime_globals.go` | 14 |
@@ -165,6 +165,7 @@
 | `audit_anchor_index.go` | 484 | 4 | 0 | 8 |
 | `canvas_schedule.go` | 480 | 4 | 0 | 5 |
 | `semantic_guard.go` | 448 | 7 | 0 | 21 |
+| `desktop_client.go` | 442 | 10 | 0 | 23 |
 | `collab_client_http.go` | 440 | 0 | 0 | 10 |
 | `waf_scan.go` | 440 | 4 | 0 | 6 |
 | `whitelist.go` | 440 | 5 | 0 | 6 |
@@ -174,7 +175,6 @@
 | `client_bootstrap.go` | 416 | 1 | 0 | 10 |
 | `tenant_config.go` | 409 | 4 | 0 | 5 |
 | `agent_bridge_http.go` | 407 | 1 | 0 | 8 |
-| `desktop_client.go` | 404 | 8 | 0 | 23 |
 | `mesh_team.go` | 404 | 4 | 0 | 6 |
 | `perm_tier.go` | 402 | 6 | 0 | 3 |
 | `waf_rules.go` | 399 | 7 | 0 | 9 |

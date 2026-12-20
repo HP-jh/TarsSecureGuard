@@ -18,9 +18,10 @@
 
 ### Fixed
 - 修复 `/api/admin/config` 修改 V3Config 段（`semanticGuard.degrade`、`mesh.*`、`permTier.*` 等）后只落盘 `cfg` 却未重建 `v3cfg` 运行时快照的问题：配置接口返回 `applied=1` 后热路径立即看到新值（由 v5.8.1 E2E 切换语义护栏模式时发现）。
+- 修复 Windows 真机暴露的二次启动单实例问题：`desktopTryWake` 使用显式 `TarsSecureGuard-Desktop/<version>` UA，避免被本机 WAF 的 `go-http-client` 扫描器规则 403 拦截；持锁进程每 5s 刷新锁文件 mtime，冷启动较慢时不会被第二个进程误判为陈旧锁并抢锁启动。
 
 ### Changed
-- **根包减债（P1）**：语义降级规则与模式视图抽入 `internal/semanticguard`，独立窗口查找/启动抽入 `internal/desktopui`，仓库地址校验抽入 `internal/mcphub`，外部锚定服务与发布清单逻辑落在 `internal/*`；根包非测试文件 208→207、行数 57,246→57,231（新增功能后仍净减）。
+- **根包减债（P1）**：语义降级规则与模式视图抽入 `internal/semanticguard`，独立窗口查找/启动抽入 `internal/desktopui`，仓库地址校验抽入 `internal/mcphub`，外部锚定服务与发布清单逻辑落在 `internal/*`；根包非测试文件 208→207（净减 1 个文件）；补入真机单实例唤醒/锁心跳修复后行数 57,246→57,269（净增 23 行）。
 
 ## [v5.8.0] - 2026-12-19
 
