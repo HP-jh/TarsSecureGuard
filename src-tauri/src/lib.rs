@@ -141,12 +141,35 @@ fn read_gateway_key(dir: &std::path::Path) -> Option<String> {
     v.get("security")?.get("apiKey")?.as_str().map(|s| s.to_string())
 }
 
+// 端口上实际在跑的网关可能不是本壳拉起的 sidecar（例如用户先双击了独立版 EXE，
+// 数据目录在 D:\...\ui-v5.5.98-live），此时 app_data_dir 里的密钥与它对不上。
+// /api/client/bootstrap 只认回环来源，原生壳请求不带 Origin/Sec-Fetch-Site，可直接取到当前网关的真实密钥。
+fn fetch_loopback_gateway_key() -> Option<String> {
+    let resp = ureq::get(&format!("http://127.0.0.1:{GATEWAY_PORT}/api/client/bootstrap"))
+        .set("User-Agent", DESKTOP_UA)
+        .set("Accept", "application/json")
+        .timeout(Duration::from_secs(3))
+        .call()
+        .ok()?;
+    let v: serde_json::Value = resp.into_json().ok()?;
+    let key = v.get("api_key")?.as_str()?.trim().to_string();
+    if key.is_empty() {
+        None
+    } else {
+        Some(key)
+    }
+}
+
 // 桌面 UI 启动引导：WebView 里的页面由 tauri://localhost 提供，
 // 必须拿到网关真实基址与密钥，否则相对 /api/* 会打空。
 #[tauri::command]
 fn desktop_bootstrap(app: tauri::AppHandle) -> serde_json::Value {
     let dir = app.path().app_data_dir().unwrap_or_default();
-    let key = read_gateway_key(&dir).unwrap_or_default();
+    // 优先向正在监听的网关取真实密钥（兼容独立版先启动的场景），
+    // 网关尚未就绪时再回退本地应用目录的 gateway-key.txt / config.json。
+    let key = fetch_loopback_gateway_key()
+        .or_else(|| read_gateway_key(&dir))
+        .unwrap_or_default();
     serde_json::json!({
         "api_base": format!("http://127.0.0.1:{GATEWAY_PORT}"),
         "api_key": key,
@@ -158,7 +181,7 @@ fn desktop_bootstrap(app: tauri::AppHandle) -> serde_json::Value {
 // 托盘“暂停/恢复防护”走管理 API：必须带鉴权头，否则会被 401 拒绝。
 fn post_admin_config(app: &tauri::AppHandle, path: &str, value: &str) {
     let dir = app.path().app_data_dir().unwrap_or_default();
-    let Some(token) = read_gateway_key(&dir) else { return };
+    let Some(token) = fetch_loopback_gateway_key().or_else(|| read_gateway_key(&dir)) else { return };
     let body = serde_json::json!({ path: value }).to_string();
     let url = format!("http://127.0.0.1:{GATEWAY_PORT}/api/admin/config");
     let _ = ureq::post(&url)
