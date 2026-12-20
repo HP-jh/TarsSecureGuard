@@ -6,6 +6,17 @@
 
 ---
 
+## [v5.8.2] - 2026-12-20
+
+### Fixed
+- 修复根包测试的顺序依赖：`TestAgentPlanModelUnavailableFallsBack` 在 `modStates` 原无 `chatApi` 键时，把零值 `false` 显式恢复回去，导致后续 `TestCanvasHTTPCrudAndRunDry` 在 `go test -shuffle=1797737654055795896` 下被 `agent.plan` 以“依赖模块 chatApi 已关闭”拒绝；现按“原本是否存在该键”精确恢复（不存在则删除）。
+- 画布测试夹具改为快照/恢复整个 `modStates` 并显式保障 `chatApi` 开启，新增失败诊断输出 `chatApi` 与 `agent.plan` 原因，避免同类状态污染再次难以定位。
+
+### Changed
+- **Tauri 桌面客户端稳定性**：健康探活与更新检查统一使用编译期版本派生的 `TarsSecureGuard-Desktop/<version>` UA（避免被本机 WAF 按空 UA/旧版本扫描器规则拦截）；`/health` 探活改为循环读取最多 8 KB，避免首包被截断导致漏判 `first_run`；sidecar 意外退出时托盘标红并发送 `sidecar-exited` 事件；sidecar 启动失败不再空等 30 秒，超时未就绪也会托盘标红；主窗口启动时默认隐藏，待引擎就绪后再显示，避免加载窗背后露出空白控制台。
+- 前端桌面引导的 `/health` 探活增加 2.5 秒单次超时，避免连接挂起拖住整个启动引导。
+- 版本号统一升至 `5.8.2`（根包、Tauri 壳与 HarmonyOS Go 核同步）。
+
 ## [v5.8.1] - 2026-12-20
 
 ### Added

@@ -17,11 +17,11 @@ func TestGenerateVerifyAndTamper(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("ignored"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	m, err := Generate(dir, Options{Version: "5.8.1", Commit: "abc123"})
+	m, err := Generate(dir, Options{Version: "5.8.2", Commit: "abc123"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Version != "v5.8.1" || len(m.Artifacts) != 2 || m.Artifacts[0].Name != "tsg-full-linux-amd64" {
+	if m.Version != "v5.8.2" || len(m.Artifacts) != 2 || m.Artifacts[0].Name != "tsg-full-linux-amd64" {
 		t.Fatalf("unexpected manifest: %+v", m)
 	}
 	if m.CGOEnabled || len(m.SmokeChecklist) < 5 {
@@ -32,7 +32,7 @@ func TestGenerateVerifyAndTamper(t *testing.T) {
 	}
 	// 两次生成逐字节一致（可复现清单）
 	b1, _ := os.ReadFile(filepath.Join(dir, "release-manifest.json"))
-	if _, err := Generate(dir, Options{Version: "5.8.1", Commit: "abc123"}); err != nil {
+	if _, err := Generate(dir, Options{Version: "5.8.2", Commit: "abc123"}); err != nil {
 		t.Fatal(err)
 	}
 	b2, _ := os.ReadFile(filepath.Join(dir, "release-manifest.json"))
@@ -48,7 +48,7 @@ func TestGenerateVerifyAndTamper(t *testing.T) {
 		t.Fatalf("tampered artifact should fail verify: %+v", res)
 	}
 	// 篡改校验和文件同样被抓到
-	if _, err := Generate(dir, Options{Version: "5.8.1", Commit: "abc123"}); err != nil {
+	if _, err := Generate(dir, Options{Version: "5.8.2", Commit: "abc123"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, ChecksumFileName), []byte("deadbeef  tsg-full-linux-amd64\n"), 0o644); err != nil {

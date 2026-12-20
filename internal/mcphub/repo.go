@@ -1,6 +1,6 @@
 package mcphub
 
-// repo.go —— 目标仓库地址清洗与协议校验（v5.8.1 从根包 mcp_discover_probe.go 抽离）。
+// repo.go —— 目标仓库地址清洗与协议校验（v5.8.2 从根包 mcp_discover_probe.go 抽离）。
 
 import (
 	"errors"

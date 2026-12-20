@@ -1,4 +1,4 @@
-// Package desktopui 封装“双击即用”独立应用窗口的查找与启动（v5.8.1 从根包抽离）。
+// Package desktopui 封装“双击即用”独立应用窗口的查找与启动（v5.8.2 从根包抽离）。
 // 只使用标准库；优先 Edge/Chrome/Chromium 的 --app 模式，沿用默认浏览器配置。
 package desktopui
 

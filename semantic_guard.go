@@ -440,7 +440,7 @@ func sharePct(a, b uint64) float64 {
 	return float64(a) / float64(b) * 100
 }
 
-// semanticGuardModeView 返回当前语义防护模式（v5.8.1；说明文本在 internal/semanticguard）。
+// semanticGuardModeView 返回当前语义防护模式（v5.8.2；说明文本在 internal/semanticguard）。
 func semanticGuardModeView() map[string]interface{} {
 	c := sgGetConfig()
 	return semanticguard.ModeView(c.Enabled, c.Degrade, strings.TrimSpace(c.EngineURL) != "")

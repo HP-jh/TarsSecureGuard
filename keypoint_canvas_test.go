@@ -38,18 +38,18 @@ func setupKeypointCanvasTest(t *testing.T) {
 	cfg.Security.DefaultKeyAllowed = nil
 	cfgMu.Unlock()
 	modMu.Lock()
-	oldMod := modStates["keypointOrchestration"]
-	oldModelLib := modStates["modelLibrary"]
-	oldPersonaMod := modStates["persona"]
+	oldModStates := make(map[string]bool, len(modStates))
+	for k, v := range modStates {
+		oldModStates[k] = v
+	}
+	modStates["chatApi"] = true
 	modStates["keypointOrchestration"] = true
 	modStates["modelLibrary"] = true
 	modStates["persona"] = true
 	modMu.Unlock()
 	t.Cleanup(func() {
 		modMu.Lock()
-		modStates["keypointOrchestration"] = oldMod
-		modStates["modelLibrary"] = oldModelLib
-		modStates["persona"] = oldPersonaMod
+		modStates = oldModStates
 		modMu.Unlock()
 		cfgMu.Lock()
 		cfg.Keypoint = oldKeypoint
@@ -539,7 +539,20 @@ func TestCanvasHTTPCrudAndRunDry(t *testing.T) {
 	w = httptest.NewRecorder()
 	handleCanvasRun(w, req)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"dryRun":true`) {
-		t.Fatalf("dryRun 运行失败: %d %s", w.Code, w.Body.String())
+		reason := "missing"
+		for _, st := range resolveKeypointPlanWith("student", &saveResp.Flow).Steps {
+			if st.ID == "agent.plan" {
+				reason = st.Reason
+				if reason == "" {
+					if st.ModuleEnabled {
+						reason = "enabled"
+					} else {
+						reason = "module disabled"
+					}
+				}
+			}
+		}
+		t.Fatalf("dryRun 运行失败: %d %s chatApi=%v agent.plan=%s", w.Code, w.Body.String(), moduleEnabledByID("chatApi"), reason)
 	}
 	reqNoGoal := httptest.NewRequest(http.MethodPost, "/api/agent/canvas/run", strings.NewReader(`{"canvasId":"`+flowID+`"}`))
 	reqNoGoal.Header.Set("X-API-Key", m1TestKey)

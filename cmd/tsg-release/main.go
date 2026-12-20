@@ -1,4 +1,4 @@
-// tsg-release —— v5.8.1 发布信任链命令行：生成/校验 release-manifest.json、SHA256SUMS 与 SBOM。
+// tsg-release —— v5.8.2 发布信任链命令行：生成/校验 release-manifest.json、SHA256SUMS 与 SBOM。
 package main
 
 import (
@@ -11,7 +11,7 @@ import (
 )
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: tsg-release manifest -dir dist -version 5.8.1 [-commit SHA] [-exclude name,...] | verify -dir dist")
+	fmt.Fprintln(os.Stderr, "usage: tsg-release manifest -dir dist -version 5.8.2 [-commit SHA] [-exclude name,...] | verify -dir dist")
 }
 
 func main() {

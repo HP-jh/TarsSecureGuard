@@ -1,6 +1,6 @@
 package release
 
-// release.go —— v5.8.1 发布信任链：确定性清单、SHA256SUMS、CycloneDX SBOM 与校验器。
+// release.go —— v5.8.2 发布信任链：确定性清单、SHA256SUMS、CycloneDX SBOM 与校验器。
 //
 // 只依赖标准库、不联网、不读环境秘密；同一目录/参数生成逐字节一致的清单，
 // 方便与签名链（SHA256SUMS 的 Ed25519 + ML-DSA 分离签名）配合复核。

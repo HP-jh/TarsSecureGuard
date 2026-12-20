@@ -60,10 +60,13 @@ async function desktopBootstrap() {
   await pullKey();
   const deadline = Date.now() + 45000;
   while (Date.now() < deadline) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 2500);
     try {
-      const r = await fetch(API_BASE + '/health', { cache: 'no-store' });
+      const r = await fetch(API_BASE + '/health', { cache: 'no-store', signal: ctl.signal });
       if (r.ok) { if (!State.get('apiKey')) await pullKey(); return; }
-    } catch (e) { /* 引擎还没监听，继续等 */ }
+    } catch (e) { /* 引擎还没监听或单次探活超时，继续等 */ }
+    finally { clearTimeout(timer); }
     await new Promise(res => setTimeout(res, 400));
   }
 }

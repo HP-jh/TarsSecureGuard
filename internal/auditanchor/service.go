@@ -1,6 +1,6 @@
 package auditanchor
 
-// service.go —— 外部锚定服务层（v5.8.1）：配置快照由调用方以函数注入，
+// service.go —— 外部锚定服务层（v5.8.2）：配置快照由调用方以函数注入，
 // HTTP 投递、本地 JSONL、状态文件与状态视图都在本包，根包只留接线与 HTTP 门面。
 
 import (

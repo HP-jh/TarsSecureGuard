@@ -1,6 +1,6 @@
 package main
 
-// audit_external_anchor.go —— v5.8.1 可选审计外部锚定的根包门面。
+// audit_external_anchor.go —— v5.8.2 可选审计外部锚定的根包门面。
 // 签名、JSONL 日志、HTTP 投递与状态视图在 internal/auditanchor；这里只负责
 // 读取根包配置/审计密钥/本地锚点，并暴露 HTTP 接口与后台 worker。
 // 默认关闭，不改变本地审计链和既有验签行为。

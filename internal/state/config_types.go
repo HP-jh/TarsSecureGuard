@@ -16,7 +16,7 @@ type AuditCfg struct {
 	Anchor        AuditAnchorCfg `json:"anchor"`
 }
 
-// AuditAnchorCfg 可选审计外部锚定（v5.8.1，默认关闭）。
+// AuditAnchorCfg 可选审计外部锚定（v5.8.2，默认关闭）。
 // Enabled=true 且 URL 为空时只写本地签名检查点；URL 非空时额外 POST 到外部服务。
 type AuditAnchorCfg struct {
 	Enabled         bool   `json:"enabled"`

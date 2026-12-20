@@ -94,12 +94,18 @@ func TestAgentPlanModelUnavailableFallsBack(t *testing.T) {
 	withUsersForPlan(t, []User{{Name: "bot", Role: "agent", APIKey: "plan-key-agent3", Enabled: true}})
 	// 关掉 chatApi 模块：模型规划不可用，但接口必须给出模板/手工路径而不是 500
 	modMu.Lock()
-	old := modStates["chatApi"]
+	old, hadOld := modStates["chatApi"]
 	modStates["chatApi"] = false
 	modMu.Unlock()
 	defer func() {
 		modMu.Lock()
-		modStates["chatApi"] = old
+		// 不能把“原本没有这个键”恢复成显式的 false：零值恢复会关闭 chatApi，
+		// 让后续依赖 agent.plan 的测试在 -shuffle 顺序下随机失败。
+		if hadOld {
+			modStates["chatApi"] = old
+		} else {
+			delete(modStates, "chatApi")
+		}
 		modMu.Unlock()
 	}()
 

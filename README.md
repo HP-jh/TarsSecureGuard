@@ -17,7 +17,7 @@
 中间是一条绕不过去的防护链；全部塞进一个 <b>零依赖、静态编译</b>的单文件里。
 </p>
 
-<img alt="Version" src="https://img.shields.io/badge/version-5.8.1-success">
+<img alt="Version" src="https://img.shields.io/badge/version-5.8.2-success">
 <img alt="Go" src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
@@ -69,7 +69,7 @@ tsg doctor     # 体检：端口、模型、语言运行时、防火墙
 
 - **31 家 provider，实机常测的只有 5 家**（DeepSeek / Qwen / 豆包 / Ollama / LM Studio），其余按官方文档写、待验证。
 - **没有代码签名。** 卡巴斯基那类启发式引擎仍可能拦它，处置步骤见 [docs/AV_COMPAT.md](docs/AV_COMPAT.md)。
-- **本地审计哈希链不是“不可伪造”。** 有宿主机最高权限的人仍可重算；v5.8.1 提供默认关闭的可选外部签名锚定，但只有外部接收方独立留存时才形成新的信任边界。
+- **本地审计哈希链不是“不可伪造”。** 有宿主机最高权限的人仍可重算；v5.8.2 提供默认关闭的可选外部签名锚定，但只有外部接收方独立留存时才形成新的信任边界。
 
 完整的九条在[能力边界对账表](#-能力边界对账表)——那张表不是免责声明，是使用说明书的一部分。
 
@@ -161,7 +161,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 ### 6. 工程密度：能数的才算
 
-- 主树 **603 个 Go 文件、116,201 行、240 条接口路由索引、1,144 个测试函数**（v5.8.1 实测，详见 `docs/spec/_facts.md`）；
+- 主树 **603 个 Go 文件、116,201 行、240 条接口路由索引、1,144 个测试函数**（v5.8.2 实测，详见 `docs/spec/_facts.md`）；
 - `check.sh` 一条命令跑 **19 项**：gofmt、vet、零依赖、代码标准、配置发布、路由索引、接口文档、前端事件、杀软误报面、结构账本、全量测试、测试顺序无关、六目标交叉编译、事实表、规范回归、攻击回归、模块独立编译、WAF 扫描基准；
 - **攻击回归 45 条**，发版前必跑；全仓 `go test -race ./...` 当前全绿（根包 31.9s）；
 - 零引用代码不留：v5.0 删掉了 `kingdom/phylum`（1,517 行）、`internal/errors`、`internal/pipeline` 和 20 个从未被调用的函数。
@@ -190,7 +190,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 | v5.5.94 | 模型库与流式整合：统一模型库与 HF 索引自动更新、三档模型驱动网关策略、协议统一执行与真实 SSE 流式、全局锁拆分、安全链与稳定性遗留项收口 | 功能 + 稳定 |
 | v5.5.98 | 模块与插件化：不可变安全/核心模块锁定、设置页模块开关与外部插件 schema 自动表单、知识库 Markdown 与 Obsidian/Notion 导出 | 扩展 + 体验 |
 
-根包现在 207 个文件、57,269 行（v5.8.1 事实表）；v5.8.1 把语义降级规则、窗口启动、仓库地址校验、外部锚定服务与发布清单抽进 `internal/*`，根包在新增功能的情况下文件数仍净减 1；真机修复单实例唤醒与锁心跳后行数较 v5.8.0 基线净增 23 行。剩余根包债务继续按“纯逻辑进 internal、根包留门面”推进。
+根包现在 207 个文件、57,269 行（v5.8.2 事实表）；v5.8.2 把语义降级规则、窗口启动、仓库地址校验、外部锚定服务与发布清单抽进 `internal/*`，根包在新增功能的情况下文件数仍净减 1；真机修复单实例唤醒与锁心跳后行数较 v5.8.0 基线净增 23 行。剩余根包债务继续按“纯逻辑进 internal、根包留门面”推进。
 
 ## 🧪 能力边界对账表
 
@@ -204,7 +204,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 | **语义防护开箱就能挡** | 默认无本地小模型引擎时走规则降级（有审计与响应头标记），不是模型判定；只有严格模式（`semanticGuard.degrade=false`）才会灰区 503。 |
 | **31 家 provider 都跑通了** | 实机常测的是 DeepSeek、Qwen、豆包、Ollama、LM Studio，其余按官方文档写、待验证。 |
 | **七平台一样好用** | Linux / macOS / Windows x64 正经支持；Windows ARM64 与 Android（Termux）是能编能启，离好用有距离。 |
-| **哈希链不可伪造** | 本地链与锚点可被宿主机最高权限者重算；v5.8.1 提供默认关闭的可选外部签名检查点（本地 JSONL 或 HTTP 推送），但只有接收方独立留存才形成新边界，且默认未启用。 |
+| **哈希链不可伪造** | 本地链与锚点可被宿主机最高权限者重算；v5.8.2 提供默认关闭的可选外部签名检查点（本地 JSONL 或 HTTP 推送），但只有接收方独立留存才形成新边界，且默认未启用。 |
 | **有 SLA、有客服** | 没有。发版跟着作者的作业量走。 |
 | **装了就不会被误杀** | 没有代码签名。卡巴斯基那类启发式仍可能拦，处置步骤见 [docs/AV_COMPAT.md](docs/AV_COMPAT.md)。 |
 

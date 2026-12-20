@@ -13,6 +13,8 @@ use tauri_plugin_shell::ShellExt;
 
 const GATEWAY_PORT: u16 = 18889;
 const HEALTH_PATH: &str = "/health";
+// 显式 UA：本机 WAF 对空 UA / Go 默认 UA 可能按扫描器规则拦截（v5.8.1 真机踩过）。
+const DESKTOP_UA: &str = concat!("TarsSecureGuard-Desktop/", env!("CARGO_PKG_VERSION"));
 
 static SIDECAR_CHILD: std::sync::LazyLock<Arc<Mutex<Option<CommandChild>>>> =
     std::sync::LazyLock::new(|| Arc::new(Mutex::new(None)));
@@ -27,14 +29,27 @@ fn gateway_health_with_first_run() -> (bool, bool) {
     };
     let _ = s.set_read_timeout(Some(Duration::from_secs(2)));
     let req = format!(
-        "GET {HEALTH_PATH} HTTP/1.1\r\nHost: 127.0.0.1:{GATEWAY_PORT}\r\nConnection: close\r\n\r\n"
+        "GET {HEALTH_PATH} HTTP/1.1\r\nHost: 127.0.0.1:{GATEWAY_PORT}\r\nUser-Agent: {DESKTOP_UA}\r\nAccept: application/json\r\nConnection: close\r\n\r\n"
     );
     if s.write_all(req.as_bytes()).is_err() {
         return (false, false);
     }
-    let mut buf = [0u8; 1024];
-    let n = s.read(&mut buf).unwrap_or(0);
-    let text = String::from_utf8_lossy(&buf[..n]);
+    // 单次 read 可能只拿到响应头或半截 JSON；循环读到 EOF 或上限，避免漏掉 first_run。
+    let mut buf: Vec<u8> = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 2048];
+    loop {
+        match s.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                buf.extend_from_slice(&chunk[..n]);
+                if buf.len() >= 8192 {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let text = String::from_utf8_lossy(&buf);
     let ok = text.starts_with("HTTP/1.1 200") || text.starts_with("HTTP/1.0 200");
     let first_run = ok && text.contains("\"first_run\":true");
     (ok, first_run)
@@ -158,7 +173,7 @@ async fn check_update(_app: tauri::AppHandle) -> Result<Option<serde_json::Value
     let result = tauri::async_runtime::spawn_blocking(move || {
         let resp = ureq::get("https://api.github.com/repos/HP-jh/TarsSecureGuard/releases/latest")
             .set("Accept", "application/vnd.github+json")
-            .set("User-Agent", "TarsSecureGuard-Desktop/5.0.0")
+            .set("User-Agent", DESKTOP_UA)
             .call()
             .map_err(|e| e.to_string())?;
         let json: serde_json::Value = resp.into_json().map_err(|e| e.to_string())?;
@@ -296,12 +311,18 @@ pub fn run() {
                 let _ = std::fs::create_dir_all(&data_dir);
                 let _ = std::env::set_current_dir(&data_dir);
 
+                let mut spawn_ok = false;
                 match handle.shell().sidecar("tsg") {
                     Ok(cmd) => match cmd.env("TSG_APP_DIR", &data_dir).args(["--no-browser"]).spawn() {
                         Ok((mut rx, child)) => {
+                            spawn_ok = true;
                             *SIDECAR_CHILD.lock().unwrap() = Some(child);
+                            let monitor = handle.clone();
                             std::thread::spawn(move || {
                                 while let Some(_ev) = rx.blocking_recv() {}
+                                // sidecar 意外退出时把托盘变红并通知前端，避免“窗口开着但引擎已死”的假在线。
+                                set_tray_error(monitor.clone(), true);
+                                let _ = monitor.emit("sidecar-exited", ());
                             });
                         }
                         Err(e) => {
@@ -316,13 +337,26 @@ pub fn run() {
                 }
 
                 let mut first_run_detected = false;
-                for _ in 0..100 {
-                    let (ok, fr) = gateway_health_with_first_run();
-                    if ok {
-                        first_run_detected = fr;
-                        break;
+                let mut ready = false;
+                if spawn_ok {
+                    for _ in 0..100 {
+                        let (ok, fr) = gateway_health_with_first_run();
+                        if ok {
+                            ready = true;
+                            first_run_detected = fr;
+                            break;
+                        }
+                        std::thread::sleep(Duration::from_millis(300));
                     }
-                    std::thread::sleep(Duration::from_millis(300));
+                } else {
+                    // 启动 sidecar 失败时仍给已在运行的外部网关一个机会。
+                    let (ok, fr) = gateway_health_with_first_run();
+                    ready = ok;
+                    first_run_detected = fr;
+                }
+                if !ready {
+                    // 30 秒内引擎未就绪：托盘标红，但主窗口照常打开显示离线态，不让加载窗卡死。
+                    set_tray_error(handle.clone(), true);
                 }
 
                 close_window(&handle, "loading");

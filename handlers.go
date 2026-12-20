@@ -521,7 +521,7 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if applied > 0 {
-			// v5.8.1：V3Config 段（semanticGuard / audit / mesh / permTier 等）运行时读的是
+			// v5.8.2：V3Config 段（semanticGuard / audit / mesh / permTier 等）运行时读的是
 			// v3cfg 快照；改完 cfg 必须从同一份 JSON 重建快照，否则配置接口返回 applied=1
 			// 但热路径仍读到旧值（E2E 发现：切 semanticGuard.degrade 后安全总览不变）。
 			loadV3Config(data)

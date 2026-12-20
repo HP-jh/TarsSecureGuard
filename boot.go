@@ -121,7 +121,7 @@ func runGateway() {
 	// 优雅退出：SIGINT/SIGTERM 先停 worker 再排空在途请求，最后刷审计
 	installGracefulShutdown(server)
 	logMsg(fmt.Sprintf("Listening on http://127.0.0.1:%d", port))
-	// v5.8.1：可选审计外部锚定 worker（默认关闭；只读配置，不改本地审计链）
+	// v5.8.2：可选审计外部锚定 worker（默认关闭；只读配置，不改本地审计链）
 	go externalAnchorWorker()
 	// v2.0.0 模块后台工作者：随模块开关启停（context 取消即停，热重载切换无泄漏）
 	moduleWorkerFns["autoStartModel"] = func(ctx context.Context) {

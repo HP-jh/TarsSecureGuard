@@ -22,7 +22,7 @@ func runCLI(t *testing.T, args []string, stdin string) (int, map[string]any) {
 
 func TestCLIVersionCommand(t *testing.T) {
 	code, out := runCLI(t, []string{"version"}, "")
-	if code != 0 || out["ok"] != true || out["version"] != "5.8.1" {
+	if code != 0 || out["ok"] != true || out["version"] != "5.8.2" {
 		t.Fatalf("code=%d out=%+v", code, out)
 	}
 }
