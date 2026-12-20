@@ -23,6 +23,10 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 if (-not $Version) {
     $Version = (git describe --tags --always --dirty 2>$null)
 }
+if (-not $Version) {
+    $line = Select-String -Path (Join-Path (Get-Location) "runtime_globals.go") -Pattern '^var version = "(.+)"' | Select-Object -First 1
+    if ($line -and $line.Matches.Count -gt 0) { $Version = $line.Matches[0].Groups[1].Value }
+}
 
 # No git (zip download, source tarball) is normal, not an error: leave the
 # version alone and let runtime_globals.go supply it. Injecting "dev" here
@@ -50,3 +54,10 @@ if ($LASTEXITCODE -ne 0) {
 
 $size = [math]::Round((Get-Item $target).Length / 1MB, 1)
 Write-Host "built $target  version=$Version  size=${size}MB  cgo=0 trimpath=on buildvcs=off"
+
+# v5.8.1 发布信任链：生成 SHA256SUMS / SBOM.cdx.json / release-manifest.json
+& go run ./cmd/tsg-release manifest -dir $Out -version $Version -os windows -arch amd64
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "RELEASE MANIFEST FAILED" -ForegroundColor Red
+    exit $LASTEXITCODE
+}

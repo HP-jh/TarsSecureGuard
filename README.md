@@ -14,17 +14,17 @@
 
 <p>
 左边接 13 种 AI 客户端，右边接 24 家云端模型 + 7 种本地运行时，<br/>
-中间是一条绕不过去的防护链；全部塞进一个 <b>12.3 MB、零依赖</b>的单文件里。
+中间是一条绕不过去的防护链；全部塞进一个 <b>零依赖、静态编译</b>的单文件里。
 </p>
 
-<img alt="Version" src="https://img.shields.io/badge/version-5.8.0-success">
+<img alt="Version" src="https://img.shields.io/badge/version-5.8.1-success">
 <img alt="Go" src="https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white">
 <img alt="Deps" src="https://img.shields.io/badge/dependencies-0-brightgreen">
 <img alt="Providers" src="https://img.shields.io/badge/providers-24%20cloud%20%2B%207%20local-blue">
-<img alt="Routes" src="https://img.shields.io/badge/routes-224-blueviolet">
-<img alt="Tests" src="https://img.shields.io/badge/tests-1031%20funcs-lightgrey">
+<img alt="Routes" src="https://img.shields.io/badge/routes-240-blueviolet">
+<img alt="Tests" src="https://img.shields.io/badge/tests-1144%20funcs-lightgrey">
 <img alt="License" src="https://img.shields.io/badge/license-MIT-orange">
-<img alt="Binary" src="https://img.shields.io/badge/binary-12.3%20MB%20single%20file-informational">
+<img alt="Binary" src="https://img.shields.io/badge/binary-single%20file%20static-informational">
 
 </div>
 
@@ -34,7 +34,7 @@
 
 | | |
 |---|---|
-| **它是什么** | 一个 12.3 MB 的单文件程序。拷过去、改个名、双击就跑；不用装 Python、数据库、Redis，也不用在目标机上装运行时。 |
+| **它是什么** | 一个零依赖的单文件 Go 静态二进制。拷过去就能跑；不用装 Python、数据库、Redis，也不用在目标机上装运行时。 |
 | **它替你做什么** | 所有 AI 客户端只填一个地址，所有模型从它这儿出去。中间拦注入、记审计、按租户限流。 |
 | **它不做什么** | 不是模型，不是聊天界面，不是 API 转售平台。 |
 | **它最不一样的地方** | 防护默认开，而且**代码里没有"关掉它"的分支**。 |
@@ -60,7 +60,7 @@ tsg            # 启动，面板打开 http://127.0.0.1:18889
 tsg doctor     # 体检：端口、模型、语言运行时、防火墙
 ```
 
-> ⚠️ **跑起来先做两件事**：① 把 `security.apiKey` 从 `CHANGE-ME-GENERATE-UUID` 改掉；② 决定 `semanticGuard` 是接引擎还是关掉，否则聊天会 503。
+> ⚠️ **跑起来先知道两件事**：① 桌面客户端首次启动会自动生成强随机管理密钥并写入 `gateway-key.txt`（0600），公开默认密钥通道已关闭；手动部署请在启动前替换默认密钥。② 语义护栏默认在无本地小模型引擎时走保守规则降级（响应头 `X-TSG-Degraded: rules`）；只有显式关闭 `semanticGuard.degrade` 的严格模式才会让灰区请求返回 503。
 > 端口：管理 `18889`，本地模型 `18890`。MCP：`./tarssecureguard --mcp-stdio`。
 
 ## 🧭 先说它做不到的
@@ -69,7 +69,7 @@ tsg doctor     # 体检：端口、模型、语言运行时、防火墙
 
 - **31 家 provider，实机常测的只有 5 家**（DeepSeek / Qwen / 豆包 / Ollama / LM Studio），其余按官方文档写、待验证。
 - **没有代码签名。** 卡巴斯基那类启发式引擎仍可能拦它，处置步骤见 [docs/AV_COMPAT.md](docs/AV_COMPAT.md)。
-- **哈希链没有外部锚点。** 有写权限的人可以整链重算，外部签名还没做。
+- **本地审计哈希链不是“不可伪造”。** 有宿主机最高权限的人仍可重算；v5.8.1 提供默认关闭的可选外部签名锚定，但只有外部接收方独立留存时才形成新的信任边界。
 
 完整的九条在[能力边界对账表](#-能力边界对账表)——那张表不是免责声明，是使用说明书的一部分。
 
@@ -144,13 +144,14 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 全仓 **165 类审计动作**，从 `WAF_BLOCK` 到 `POLICY_VIOLATION` 到 `MODULE_TOGGLE`，统一进链。v5.5.80–81 把入口与链本体搬进 `internal/core/audit`，链格式零变化，旧文件照样验。
 
-### 4. 语义护栏 fail-closed：宁可拦在门外，不放行半句可疑话
+### 4. 语义护栏：静态 deny 永远先行，灰区默认规则降级、可切严格 503
 
 - 静态 deny 规则（越狱、身份覆盖、危险命令）**AI 不可推翻**；
-- 灰区才送本地小模型判定，引擎挂了直接 **503**，绝不放行；
+- 灰区优先送本地小模型判定；引擎未配置或不可用时，默认按保守规则打分（命中特征写审计，响应头 `X-TSG-Degraded: rules`），不是整站 503；
+- 管理员可在设置页或 `POST /api/admin/config` 切换 `semanticGuard.degrade`：`true` 为规则降级，`false` 为严格模式（灰区无引擎即 503）；`GET /api/admin/security/status` 会返回当前模式说明；
 - **AI 只能加严**：想把 block 改成 allow，会直接写一条 `POLICY_VIOLATION` 审计。
 
-代价很硬：没配引擎时灰区请求全部 503。新机器要么接一个 0.5B–1.5B 的小模型，要么关掉这个模块（静态 deny 仍生效）。这不是 bug，是默认值选得偏保守。
+规则降级是启发式兜底，不等价于模型判定；需要确定性 fail-closed 语义时主动切严格模式并接入本地小模型引擎。
 
 ### 5. 连接广度：13 客户端 × 31 家 provider，一行 stdio 即插即护
 
@@ -160,7 +161,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 ### 6. 工程密度：能数的才算
 
-- 主树 **518 个 Go 文件、93,236 行、212 条注册路由、1035 个测试函数**，由 `scripts/spec-facts.sh` 现场统计，README 不手写数字；
+- 主树 **603 个 Go 文件、116,201 行、240 条接口路由索引、1,144 个测试函数**（v5.8.1 实测，详见 `docs/spec/_facts.md`）；
 - `check.sh` 一条命令跑 **19 项**：gofmt、vet、零依赖、代码标准、配置发布、路由索引、接口文档、前端事件、杀软误报面、结构账本、全量测试、测试顺序无关、六目标交叉编译、事实表、规范回归、攻击回归、模块独立编译、WAF 扫描基准；
 - **攻击回归 45 条**，发版前必跑；全仓 `go test -race ./...` 当前全绿（根包 31.9s）；
 - 零引用代码不留：v5.0 删掉了 `kingdom/phylum`（1,517 行）、`internal/errors`、`internal/pipeline` 和 20 个从未被调用的函数。
@@ -189,7 +190,7 @@ GET /api/admin/audit/verify?date=2026-12-12
 | v5.5.94 | 模型库与流式整合：统一模型库与 HF 索引自动更新、三档模型驱动网关策略、协议统一执行与真实 SSE 流式、全局锁拆分、安全链与稳定性遗留项收口 | 功能 + 稳定 |
 | v5.5.98 | 模块与插件化：不可变安全/核心模块锁定、设置页模块开关与外部插件 schema 自动表单、知识库 Markdown 与 Obsidian/Notion 导出 | 扩展 + 体验 |
 
-根包现在 181 个文件、45,696 行（v5.5.98 事实表）；超过 800 行的文件 2 个（`model_library.go` 958 行、`chat.go` 823 行，门禁上限 4），已记入优化账本作为下一轮纯移动拆分候选；分层目标仍是把 HTTP 面、核心逻辑、适配器分开，剩余的知识库族与侧车族在后续版本搬完。
+根包现在 207 个文件、57,231 行（v5.8.1 事实表）；v5.8.1 把语义降级规则、窗口启动、仓库地址校验、外部锚定服务与发布清单抽进 `internal/*`，根包在新增功能的情况下仍净减 1 个文件、15 行。剩余根包债务继续按“纯逻辑进 internal、根包留门面”推进。
 
 ## 🧪 能力边界对账表
 
@@ -200,10 +201,10 @@ GET /api/admin/audit/verify?date=2026-12-12
 | **两层 WAF 叠着，双保险** | 第一重（WAF 规则与扫描文件）会拦；第二重（影子流水线）只写审计、不阻断。这是设计而非缺陷：它负责用零误报成本攒证据。**真阻断只有一层。** |
 | **蜜令牌在保护你** | `injectHoneyToken` 与 `checkHoneyToken` 两头都已接线，抓取回传者会在中间件被标记并联动 IP 信誉。 |
 | **mTLS 默认开着** | 恰相反：只在 `config.mtls.enabled=true` **且**证书齐备时才切 TLS 监听，否则保持回环 HTTP。默认部署形态不会被意外改变。 |
-| **语义防护开箱就能挡** | 需要自备本地小模型引擎；没配时灰区一律 503。 |
+| **语义防护开箱就能挡** | 默认无本地小模型引擎时走规则降级（有审计与响应头标记），不是模型判定；只有严格模式（`semanticGuard.degrade=false`）才会灰区 503。 |
 | **31 家 provider 都跑通了** | 实机常测的是 DeepSeek、Qwen、豆包、Ollama、LM Studio，其余按官方文档写、待验证。 |
 | **七平台一样好用** | Linux / macOS / Windows x64 正经支持；Windows ARM64 与 Android（Termux）是能编能启，离好用有距离。 |
-| **哈希链不可伪造** | 链头没有外部锚点，有写权限的人可整链重算。要外部签名或把链头哈希外发才行，**未做**。 |
+| **哈希链不可伪造** | 本地链与锚点可被宿主机最高权限者重算；v5.8.1 提供默认关闭的可选外部签名检查点（本地 JSONL 或 HTTP 推送），但只有接收方独立留存才形成新边界，且默认未启用。 |
 | **有 SLA、有客服** | 没有。发版跟着作者的作业量走。 |
 | **装了就不会被误杀** | 没有代码签名。卡巴斯基那类启发式仍可能拦，处置步骤见 [docs/AV_COMPAT.md](docs/AV_COMPAT.md)。 |
 
@@ -211,14 +212,16 @@ GET /api/admin/audit/verify?date=2026-12-12
 
 ## 🥊 和谁比
 
-| 对手 | 强项 | 它不干的事 |
-|---|---|---|
-| LiteLLM | provider 覆盖最广、生态成熟 | Python + Postgres + Redis，整套近 1GB；安全不是默认卖点 |
-| New API / One API | 国产模型全、计费链路完整 | 定位是 API 转售运营，要 MySQL + Redis |
-| OmniRoute | local-first、多路由 | 偏聚合路由，安全治理不是核心 |
-| Ollama / LM Studio + OpenWebUI | 装了就能用 | 它们是**运行时**，不是治理网关 |
+按部署约束与生态位比较，不评价未实测的竞品细节（完整口径见 [docs/POSITIONING.md](docs/POSITIONING.md)）：
 
-不拼 provider 数量，占一个被忽视的生态位：**零配置 + 单文件 + 防护默认开 + 本地优先 + stdio 即插即护**。别人要部署三件套才能拿到的东西，你解压就有。
+| 类别 | 典型强项 | TSG 的取舍 |
+|---|---|---|
+| LiteLLM 类模型网关 | provider 覆盖与生态成熟 | 不拼生态广度；主打零依赖单文件、防护默认开、本地优先 |
+| New API / One API 类分发平台 | 计费与多租户运营链路 | TSG 不是 API 转售平台，计费不是核心 |
+| 本地运行时（Ollama / LM Studio）+ WebUI | 装了就能用 | 它们是运行时与界面，TSG 是前面的治理入口 |
+| 通用安全代理/WAF | 规则与流量治理成熟 | TSG 把 AI 协议、语义分级、审计链与 MCP 接在一处，但仍是单机优先的小工程 |
+
+占的生态位：**零配置 + 单文件 + 防护默认开 + 本地优先 + MCP 即插即护**。
 
 ## 🤝 如果你愿意帮一把
 

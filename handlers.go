@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -194,11 +195,12 @@ func handleOnboardingStatus(w http.ResponseWriter, r *http.Request) {
 	keyAuto := cfg.Security.APIKeyGenerated && !desktopIsWeakKey(cfg.Security.APIKey)
 	cfgMu.RUnlock()
 	kernel.WriteJSON(w, map[string]interface{}{
-		"firstRun":    isFirstRun() || desktopWelcomeNeeded(),
-		"completed":   done,
-		"keyAuto":     keyAuto,
-		"welcomeDone": desktopWelcomeDone(),
-		"version":     version,
+		"firstRun":      isFirstRun() || desktopWelcomeNeeded(),
+		"completed":     done,
+		"keyAuto":       keyAuto,
+		"welcomeDone":   desktopWelcomeDone(),
+		"semanticGuard": semanticGuardModeView(),
+		"version":       version,
 	})
 }
 
@@ -372,6 +374,25 @@ func validateConfigValue(path string, val interface{}) bool {
 	switch path {
 	case "security.mode":
 		return s == "normal" || s == "strict"
+	case "semanticGuard.degrade":
+		_, ok := val.(bool)
+		return ok
+	case "audit.anchor.enabled":
+		_, ok := val.(bool)
+		return ok
+	case "audit.anchor.url":
+		s, ok := val.(string)
+		if !ok || len(s) > 2048 || strings.ContainsAny(s, "\r\n\x00") {
+			return false
+		}
+		if strings.TrimSpace(s) == "" {
+			return true // 空 URL = 仅本地签名检查点
+		}
+		u, err := url.Parse(s)
+		return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+	case "audit.anchor.intervalMinutes":
+		f, ok := val.(float64)
+		return ok && f >= 1 && f <= 1440 && f == float64(int(f))
 	case "security.firewall.policy":
 		return s == fwPolicyPassive || s == fwPolicyDynamicBan || s == fwPolicyOSLink
 	case "security.firewall.banDuration":
@@ -500,6 +521,10 @@ func handleConfig(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if applied > 0 {
+			// v5.8.1：V3Config 段（semanticGuard / audit / mesh / permTier 等）运行时读的是
+			// v3cfg 快照；改完 cfg 必须从同一份 JSON 重建快照，否则配置接口返回 applied=1
+			// 但热路径仍读到旧值（E2E 发现：切 semanticGuard.degrade 后安全总览不变）。
+			loadV3Config(data)
 			// 档位类配置变更后立即对齐（不等热重载轮询）；
 			// 必须在 cfgMu.Unlock() 之后调用——reconcile 内部会再取读锁，持写锁时调用会自死锁
 			saveConfig()

@@ -198,6 +198,8 @@ func registerTenantRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/admin/v322/status", handleV322Status)
 	mux.HandleFunc("/api/admin/audit/verify", handleAuditVerify)
 	mux.HandleFunc("/api/admin/audit/export", handleAuditExport)
+	// v5.8.1 可选审计外部锚定：GET 状态 / POST 立即生成并投递签名检查点
+	mux.HandleFunc("/api/admin/audit/anchor/external", handleAuditExternalAnchor)
 	// v3.2.2 治理层端点：共享记忆 / 共享信息 / 上下文组装（contextGov 模块）
 	mux.HandleFunc("/api/context/memory", moduleRoute("contextGov", handleSharedMemoryREST))
 	mux.HandleFunc("/api/context/info", moduleRoute("contextGov", handleSharedInfoREST))

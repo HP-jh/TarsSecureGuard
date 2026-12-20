@@ -6,6 +6,22 @@
 
 ---
 
+## [v5.8.1] - 2026-12-20
+
+### Added
+- **语义护栏模式显式化（P0）**：`GET /api/admin/security/status` 与 `GET /api/onboarding/status` 新增 `semanticGuard` 视图（`mode` / `label` / `description` / `enabled` / `degrade` / `engineConfigured`），设置页显示当前模式并可直接切换；`POST /api/admin/config` 白名单新增布尔项 `semanticGuard.degrade`（`true`=规则降级，`false`=严格模式灰区 503）；首次引导展示当前安全模式说明。修复安全总览前端读取 `waf`/`semantic` 字段与实际返回不一致的问题。
+- **状态存储抽象（P1）**：新增 `internal/state.JSONStore` 接口与 `LocalFileStore` 本地文件适配器（临时文件 fsync + 原子重命名、键逃逸校验、体积上限、0600），MCP 自动发现索引与外部锚定状态文件已改走该适配器。
+- **可选审计外部锚定（P2）**：新增默认关闭的 `audit.anchor.*` 配置与 `internal/auditanchor` 包（由审计 HMAC 钥派生 Ed25519 签名钥、检查点 `prevDigest` 链、JSONL 日志、HTTP 投递与状态视图）；新增 `GET|POST /api/admin/audit/anchor/external` 与后台 worker，不影响本地审计链与既有验签。
+- **发布信任链（P1）**：新增 `internal/release` 与 `cmd/tsg-release`，生成确定性 `SHA256SUMS`、CycloneDX 1.5 `SBOM.cdx.json`、`release-manifest.json`（含 smoke 清单）并可逐项校验；`scripts/build.sh`、`scripts/build.ps1` 与 Release workflow 统一接入，新增 `docs/RELEASE_TRUST_CHAIN.md`。
+- **定位与公开口径校正（P2）**：新增 `docs/POSITIONING.md`（能力矩阵、常见误读、对外写作口径），校正 README 中“无模型必 503”“哈希链无外部锚点”“与竞品对比”等过期或夸大口径；配置文档补充 `semanticGuard.degrade` 与 `audit.anchor.*`。
+- 版本号统一升至 `5.8.1`（根包、Tauri 壳、HarmonyOS Go 核与版本断言同步）。
+
+### Fixed
+- 修复 `/api/admin/config` 修改 V3Config 段（`semanticGuard.degrade`、`mesh.*`、`permTier.*` 等）后只落盘 `cfg` 却未重建 `v3cfg` 运行时快照的问题：配置接口返回 `applied=1` 后热路径立即看到新值（由 v5.8.1 E2E 切换语义护栏模式时发现）。
+
+### Changed
+- **根包减债（P1）**：语义降级规则与模式视图抽入 `internal/semanticguard`，独立窗口查找/启动抽入 `internal/desktopui`，仓库地址校验抽入 `internal/mcphub`，外部锚定服务与发布清单逻辑落在 `internal/*`；根包非测试文件 208→207、行数 57,246→57,231（新增功能后仍净减）。
+
 ## [v5.8.0] - 2026-12-19
 
 ### Added

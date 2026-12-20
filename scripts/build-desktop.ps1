@@ -36,7 +36,7 @@ if (-not $SkipSidecar) {
       $env:CGO_ENABLED = "0"
       $env:GOOS = "windows"
       $env:GOARCH = "amd64"
-      & go build -trimpath -ldflags "-s -w" -o (Join-Path $binDir $sidecarName) .
+      & go build -trimpath -buildvcs=false -ldflags "-s -w" -o (Join-Path $binDir $sidecarName) .
       if ($LASTEXITCODE -ne 0) { throw "go build 失败" }
     } finally {
       Pop-Location

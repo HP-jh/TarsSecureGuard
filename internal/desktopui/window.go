@@ -1,8 +1,6 @@
-package main
-
-// desktop_window.go —— v5.8.0 双击即用的独立应用窗口。
-// 优先用本机 Edge/Chrome 的 --app 模式打开无地址栏窗口（沿用默认浏览器配置，不创建新 profile），
-// 找不到时再尝试已安装的 Tauri 客户端，最后回退系统默认浏览器。
+// Package desktopui 封装“双击即用”独立应用窗口的查找与启动（v5.8.1 从根包抽离）。
+// 只使用标准库；优先 Edge/Chrome/Chromium 的 --app 模式，沿用默认浏览器配置。
+package desktopui
 
 import (
 	"os"
@@ -10,7 +8,8 @@ import (
 	"runtime"
 )
 
-func appWindowBrowsers() []string {
+// Browsers 返回当前平台可能可用的 Chromium 系浏览器路径（不保证存在）。
+func Browsers() []string {
 	switch runtime.GOOS {
 	case "windows":
 		var out []string
@@ -40,9 +39,9 @@ func appWindowBrowsers() []string {
 	}
 }
 
-// tryOpenAppWindow 以 Chromium --app 模式启动独立窗口；成功返回 true。
-func tryOpenAppWindow(targetURL string) bool {
-	for _, bin := range appWindowBrowsers() {
+// TryOpenAppWindow 以 Chromium --app 模式启动独立窗口；成功返回 true。
+func TryOpenAppWindow(targetURL string) bool {
+	for _, bin := range Browsers() {
 		if bin == "" {
 			continue
 		}
@@ -55,22 +54,6 @@ func tryOpenAppWindow(targetURL string) bool {
 			go func() { _ = cmd.Wait() }()
 			return true
 		}
-	}
-	return false
-}
-
-// openDesktopSurface 优先独立应用窗口；存在显式 --launch-client 或未找到 Chromium 时回退 Tauri/默认浏览器。
-func openDesktopSurface(targetURL string) bool {
-	if launchClient {
-		if detectDesktopClient() && launchDesktopClient() {
-			return true
-		}
-	}
-	if tryOpenAppWindow(targetURL) {
-		return true
-	}
-	if detectDesktopClient() && launchDesktopClient() {
-		return true
 	}
 	return false
 }

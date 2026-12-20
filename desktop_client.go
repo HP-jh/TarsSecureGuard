@@ -18,6 +18,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/desktopui"
 	"net"
 	"net/http"
 	"os"
@@ -382,4 +383,21 @@ func desktopWelcomeNeeded() bool {
 		return false
 	}
 	return !desktopWelcomeDone()
+}
+
+// openDesktopSurface v5.8.0：优先独立应用窗口（internal/desktopui）；存在显式
+// --launch-client 或未找到 Chromium 时回退 Tauri/默认浏览器。
+func openDesktopSurface(targetURL string) bool {
+	if launchClient {
+		if detectDesktopClient() && launchDesktopClient() {
+			return true
+		}
+	}
+	if desktopui.TryOpenAppWindow(targetURL) {
+		return true
+	}
+	if detectDesktopClient() && launchDesktopClient() {
+		return true
+	}
+	return false
 }

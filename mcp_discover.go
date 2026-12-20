@@ -17,6 +17,7 @@ import (
 
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"github.com/HP-jh/TarsSecureGuard/internal/mcphub"
+	"github.com/HP-jh/TarsSecureGuard/internal/state"
 )
 
 type mcpScanEntry struct {
@@ -81,13 +82,14 @@ func shortRandomHex(n int) string {
 	return hex.EncodeToString(b)
 }
 
+func mcpDiscoverIndexStore() state.JSONStore {
+	return &state.LocalFileStore{Dir: mcpDiscoverRoot(), Mode: 0o600}
+}
+
 func loadMCPDiscoverIndexLocked() mcpDiscoverIndex {
 	idx := mcpDiscoverIndex{Packages: []mcpInstalledPackage{}}
-	data, err := os.ReadFile(mcpDiscoverIndexPath())
-	if err != nil {
-		return idx
-	}
-	if err := json.Unmarshal(data, &idx); err != nil {
+	ok, err := mcpDiscoverIndexStore().Load("index.json", &idx)
+	if err != nil || !ok {
 		return mcpDiscoverIndex{Packages: []mcpInstalledPackage{}}
 	}
 	if idx.Packages == nil {
@@ -97,22 +99,8 @@ func loadMCPDiscoverIndexLocked() mcpDiscoverIndex {
 }
 
 func saveMCPDiscoverIndexLocked(idx mcpDiscoverIndex) error {
-	root := mcpDiscoverRoot()
-	if err := os.MkdirAll(root, 0o755); err != nil {
-		return fmt.Errorf("创建固定目录失败: %w", err)
-	}
-	data, err := json.MarshalIndent(idx, "", "  ")
-	if err != nil {
-		return fmt.Errorf("序列化索引失败: %w", err)
-	}
-	tmp := filepath.Join(root, ".index-"+shortRandomHex(4)+".tmp")
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return fmt.Errorf("写入索引失败: %w", err)
-	}
-	_ = os.Chmod(tmp, 0o600)
-	if err := os.Rename(tmp, mcpDiscoverIndexPath()); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("替换索引失败: %w", err)
+	if err := mcpDiscoverIndexStore().Save("index.json", idx); err != nil {
+		return fmt.Errorf("保存 MCP 发现索引失败: %w", err)
 	}
 	return nil
 }
@@ -196,7 +184,7 @@ func handleMCPDiscoverScan(w http.ResponseWriter, r *http.Request) {
 	}
 	var root, source, sourceType, gitHead, tempDir string
 	if repoURL != "" {
-		source = sanitizeRepoSource(repoURL)
+		source = mcphub.SanitizeRepoSource(repoURL)
 		sourceType = "git"
 		cloned, head, err := cloneRepo(r.Context(), repoURL, mcpDiscoverScanCacheDir())
 		if err != nil {

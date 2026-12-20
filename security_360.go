@@ -717,6 +717,7 @@ func handleSecurity360Summary(w http.ResponseWriter, r *http.Request) {
 	// 不再是"我有多安全"。两个数并列会出现互相打脸，所以由 grade 当门面。
 	ladder := defenseLadderPayload()
 	kernel.WriteJSON(w, map[string]interface{}{
+		"semanticGuard":         semanticGuardModeView(),
 		"score":                 score,
 		"coverageLabel":         "检查项覆盖率（不是安全评级）",
 		"grade":                 ladder["grade"],

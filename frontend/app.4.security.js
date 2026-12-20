@@ -355,9 +355,14 @@ async function refreshSecurityPane() {
     const d = await API.get('/api/admin/security/status');
     const box = document.getElementById('security-content');
     if (!box) return;
-    box.innerHTML = '<p class="text-sm">请求拦截 ' + (d.waf !== false ? '开启' : '关闭') +
-      ' · 语义防护 ' + (d.semantic ? '开启' : '关闭（无模型时降级）') +
-      ' · 拦截 ' + fmtInt(d.blocked) + ' 次 · 威胁 ' + fmtInt(d.threats) + ' 条</p>';
+    const sem = d.semanticGuard || {};
+    const wafOn = (d.wafEnabled !== undefined ? d.wafEnabled : d.waf) !== false;
+    const semLabel = sem.label || (d.semantic ? '已开启' : '未开启');
+    const blocked = (d.wafBlockCount !== undefined ? d.wafBlockCount : d.blocked);
+    box.innerHTML = '<p class="text-sm">请求拦截 ' + (wafOn ? '开启' : '关闭') +
+      ' · 语义防护 ' + escHtml(semLabel) +
+      ' · 拦截 ' + fmtInt(blocked) + ' 次' +
+      (sem.description ? '<br><span class="text-xs text-muted">' + escHtml(sem.description) + '</span>' : '') + '</p>';
   } catch (e) {
     const box = document.getElementById('security-content');
     if (box) box.innerHTML = emptyRow('⚠️', '刷新失败：' + (e && e.message ? e.message : e));

@@ -3,7 +3,7 @@
 > 本文件由 `scripts/gen-route-index.py` 从 `routes.go` 生成，`scripts/check.sh` 会校验它与代码一致。
 > 要改路由：先改 `routes.go`，再跑一次生成脚本。手改本文件会在门禁里直接失败。
 
-共 239 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
+共 240 条路由，按注册函数分组。方法约束在各处理器内部实现（`kernel.RequireMethod`），
 本索引不做方法推断——宁可少写，也不写错。
 
 ## registerRoutes
@@ -168,6 +168,7 @@
 | `/api/admin/v322/status` | `handleV322Status` |
 | `/api/admin/audit/verify` | `handleAuditVerify` |
 | `/api/admin/audit/export` | `handleAuditExport` |
+| `/api/admin/audit/anchor/external` | `handleAuditExternalAnchor` |
 | `/api/context/memory` | `moduleRoute("contextGov", handleSharedMemoryREST)` |
 | `/api/context/info` | `moduleRoute("contextGov", handleSharedInfoREST)` |
 | `/api/context/build` | `moduleRoute("contextGov", handleContextBuildREST)` |

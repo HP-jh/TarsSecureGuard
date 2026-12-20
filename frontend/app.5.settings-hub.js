@@ -48,9 +48,10 @@ function renderSettings() {
         <div><div class="text-sm" style="font-weight:600">请求拦截防护</div><div class="text-xs text-muted">自动挡住危险请求（始终开启）</div></div>
         <label class="switch"><input type="checkbox" checked disabled><span class="switch-slider"></span></label>
       </div>
-      <div class="flex items-center justify-between mb-4">
-        <div><div class="text-sm" style="font-weight:600">语义防护</div><div class="text-xs text-muted">AI 语义检测分级分流</div></div>
-        <label class="switch"><input type="checkbox" checked disabled><span class="switch-slider"></span></label>
+      <div class="flex items-center justify-between mb-4" style="gap:12px">
+        <div><div class="text-sm" style="font-weight:600">语义防护</div>
+          <div class="text-xs text-muted" id="semantic-mode-note">正在读取当前模式…</div></div>
+        <label class="switch" title="开启=无模型时降级为保守规则；关闭=严格模式，灰区直接 503"><input type="checkbox" id="sg-degrade-toggle" data-tsg-change="semanticDegrade"><span class="switch-slider"></span></label>
       </div>
       <div class="flex items-center justify-between mb-4">
         <div><div class="text-sm" style="font-weight:600">PII 脱敏</div><div class="text-xs text-muted">响应中自动脱敏个人信息</div></div>
@@ -201,9 +202,40 @@ function startNotifyWatch() {
   setTimeout(notifyTick, 1500);
 }
 
+async function initSemanticModeCard() {
+  const note = document.getElementById('semantic-mode-note');
+  const chk = document.getElementById('sg-degrade-toggle');
+  if (!note && !chk) return;
+  try {
+    const d = await API.get('/api/admin/security/status');
+    const sem = d.semanticGuard || {};
+    const on = sem.enabled !== false;
+    if (chk) { chk.disabled = !on; chk.checked = !!sem.degrade; }
+    if (note) {
+      const engine = sem.engineConfigured ? '已配置本地小模型引擎' : '尚未配置本地小模型引擎';
+      note.textContent = (sem.label || (on ? '规则降级模式' : '已关闭')) + ' · ' + engine + '。' + (sem.description || '');
+    }
+  } catch (e) {
+    if (note) note.textContent = '读取语义防护模式失败：' + (e && e.message ? e.message : e);
+  }
+}
+window._toggleSemanticDegrade = async function(el) {
+  const want = !!el.checked;
+  try {
+    const r = await API.post('/api/admin/config', { 'semanticGuard.degrade': want });
+    if (!r || r.applied !== 1) throw new Error('配置未生效');
+    toast(want ? '已切换为规则降级模式：无模型时按保守规则判定' : '已切换为严格模式：无模型时灰区请求返回 503', 'success');
+    await initSemanticModeCard();
+  } catch (e) {
+    el.checked = !want;
+    toast('切换失败：' + (e && e.message ? e.message : e), 'error');
+  }
+};
+
 async function initSettings() {
   updateNotifyUi();
   initUpdateCard();
+  initSemanticModeCard();
   if (window._initModuleSettingsCard) window._initModuleSettingsCard();
   initHardwareCard(); // 设置页刚渲染出来，先把通知权限的真实状态填进去
   const box = document.getElementById('provider-list');

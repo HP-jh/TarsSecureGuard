@@ -308,6 +308,7 @@ const TSG_ACTIONS = {
     loadLogs: el => window._loadLogs(),
     modelLibraryAutoUpdate: el => window._modelLibraryAutoUpdate(el),
     permL3: el => window._permL3(el.value),
+    semanticDegrade: el => window._toggleSemanticDegrade(el),
     setLang: el => setLang(el.value),
     toggleNotify: el => window._toggleNotify(el),
   },

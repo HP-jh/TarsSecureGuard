@@ -28,7 +28,7 @@
 | 知识库 | 根包 `knowledgebase.go` | `(*KnowledgeBase).Put/Get/List(category,minLevel)/Delete` | 分级（public/internal/confidential）加密存储 | 不要在别处再写一个"记忆"存储 |
 | 能力令牌 | 根包 `agentintent.go` | `capIssue(user,role,cmd,intent)`、`capVerify(...)`、`capRevokeJTI/User/All` | HMAC 签名 + 四要素绑定 + 次数上限 + 可吊销 | 不要用长期 API Key 代替一次性授权 |
 | 意图声明 | 根包 `agentintent_http.go` | `POST /api/agent/intent` | 先声明再执行，声明进审计 | 不要让写类命令免声明执行 |
-| 语义护栏 | 根包 `semanticguard.go` | 静态 deny → 灰区模型判定 | 静态规则 AI 不可推翻，灰区才送模型 | 不要把静态 deny 交给模型裁量 |
+| 语义护栏 | 根包 `semanticguard.go` + `internal/semanticguard` | 静态 deny → 灰区模型判定；无引擎默认规则降级（可切严格 503） | 静态规则 AI 不可推翻，降级只得更保守并写审计 | 不要把静态 deny 交给模型裁量 |
 | 路由与角色矩阵 | 根包 `tenant.go` / `routes.go` | `rbacCheck(id, method, path)`、`routeClass`、`requireRole` | 角色×端点类逐格 allow/deny，代码层硬编码 | 不要在 handler 里发明新的权限判定 |
 | 模块开关 | 根包 | `moduleEnabledByID(id)`、`moduleRoute` | 功能按模块开关，关掉即不起作用 | 不要用配置字符串自己判断 |
 | 组网设计（未落地） | `docs/MESH_DESIGN.md` | 设计稿，无代码 | SWIM 成员 + 能力卡 + 批采样/晚绑定/DRF 调度，复用本地六层闸门 | 不要新建第二条执行路径，不要默认开 mesh |

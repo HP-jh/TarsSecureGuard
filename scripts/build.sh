@@ -28,6 +28,8 @@ fail=0
 # 版本注入：优先取环境变量，其次 git describe；都没有就用源码里的常量。
 # -trimpath / -buildvcs=false 与 Release 保持一致：产物不带本机路径与 git 脏状态。
 VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || true)}"
+#[allow: 无 git 源码包回退到 runtime_globals.go 的版本常量]
+[ -z "$VERSION" ] && VERSION="$(sed -n 's/^var version = "\(.*\)"/\1/p' runtime_globals.go | head -1)"
 VERSION="${VERSION#v}"   # 程序自己会加 v 前缀，这里统一存裸版本号
 LDFLAGS="-s -w"
 if [ -n "$VERSION" ]; then
@@ -104,6 +106,13 @@ for prof in "${PROFILES[@]}"; do
 done
 
 [ "$WITH_MESH" -eq 1 ] && build_mesh_sidecar dist
+
+if [ $fail -eq 0 ]; then
+  # v5.8.1 发布信任链：同目录生成 SHA256SUMS、SBOM 与 release-manifest.json
+  "$GO" run ./cmd/tsg-release manifest -dir dist -version "$VERSION" -os "$os" -arch "$arch" >/tmp/tsg_release_manifest.log 2>&1 || {
+    echo "FAIL  release manifest 生成失败"; head -5 /tmp/tsg_release_manifest.log; fail=1
+  }
+fi
 
 [ $fail -eq 0 ] && echo "ALL PASS" || echo "HAS FAILURE"
 exit $fail

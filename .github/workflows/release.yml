@@ -213,11 +213,9 @@ jobs:
               cp "$f" "release-assets/${name}"
             done
           done
-          # 生成 SHA256SUMS（用客户端约定的 SHA256SUMS-<tag>.txt 命名，并同步留一份历史名兼容）
-          cd release-assets
-          sha256sum tsg-* > "SHA256SUMS-${TAG}.txt"
-          cp "SHA256SUMS-${TAG}.txt" SHA256SUMS.txt
-          cd ..
+          # v5.8.1 发布信任链：统一生成 SHA256SUMS-<tag>.txt / SHA256SUMS.txt /
+          # SBOM.cdx.json / release-manifest.json（与客户端工具同源，确定性输出）
+          go run ./cmd/tsg-release manifest -dir release-assets -version "$TAG" -commit "${GITHUB_SHA}" -os multi -arch multi
           ls -la release-assets/
       - name: Sign SHA256SUMS (Ed25519)
         id: sign

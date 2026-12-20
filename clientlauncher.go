@@ -10,6 +10,7 @@ package main
 
 import (
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/desktopui"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
 	"github.com/HP-jh/TarsSecureGuard/internal/platform"
 	"net/http"
@@ -158,7 +159,7 @@ func openBrowserOrClient(targetURL string) {
 			return
 		}
 		logMsg("[client-launcher] 客户端调起失败，回退到应用窗口/浏览器")
-	} else if tryOpenAppWindow(targetURL) {
+	} else if desktopui.TryOpenAppWindow(targetURL) {
 		return
 	}
 	if detectDesktopClient() && launchDesktopClient() {

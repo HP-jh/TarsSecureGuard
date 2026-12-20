@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,41 +40,9 @@ type ProbeResult struct {
 	Error           string                 `json:"error,omitempty"`
 }
 
-func sanitizeRepoSource(raw string) string {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	if err == nil && u.User != nil {
-		u.User = nil
-		return u.String()
-	}
-	return strings.TrimSpace(raw)
-}
-
-func validateGitURL(raw string) error {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return errors.New("仓库地址为空")
-	}
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme == "" {
-		return errors.New("只支持 http(s)/ssh/git 仓库地址或本机目录路径")
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "https", "http", "ssh", "git":
-	default:
-		return errors.New("不支持的仓库协议: " + u.Scheme)
-	}
-	if u.Host == "" {
-		return errors.New("仓库地址缺少主机名")
-	}
-	if strings.ContainsAny(raw, "\n\r\x00") {
-		return errors.New("仓库地址含非法字符")
-	}
-	return nil
-}
-
 // cloneRepo 浅克隆到临时目录；返回目录与 git HEAD（如果可读）。超时 90 秒、无终端交互。
 func cloneRepo(ctx context.Context, repoURL, scanCacheDir string) (string, string, error) {
-	if err := validateGitURL(repoURL); err != nil {
+	if err := mcphub.ValidateGitURL(repoURL); err != nil {
 		return "", "", err
 	}
 	gitPath, err := exec.LookPath("git")

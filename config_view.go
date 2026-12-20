@@ -59,6 +59,10 @@ var configPathAllowSet = map[string]bool{
 	"cloud.deepseek.apiKey": true, "cloud.deepseek.baseUrl": true, "cloud.deepseek.name": true,
 	"search.apiKey": true, "search.engine": true,
 	"security.mode": true, "security.auditLogEnabled": true,
+	// v5.8.1：语义防护引擎不可用时是否降级为规则判定（true=规则降级，false=严格 503）
+	"semanticGuard.degrade": true,
+	// v5.8.1：可选审计外部锚定（默认关闭；仅写本地签名检查点或推送到 HTTP 端点）
+	"audit.anchor.enabled": true, "audit.anchor.url": true, "audit.anchor.intervalMinutes": true,
 	// v5.5.98：模型库自动更新与模型驱动网关策略
 	"modelLibrary.autoUpdate": true, "modelLibrary.updateHours": true,
 	"modelLibrary.maxModels": true, "modelLibrary.query": true,

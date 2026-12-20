@@ -8,30 +8,30 @@
 
 | 指标 | 实测值 | 口径 |
 |---|---:|---|
-| Go 文件（全仓，含 crownext） | 650 | `*.go`，排除 `.git` / `target` / `node_modules` |
-| Go 文件（主树，不含 crownext） | 587 | 同上 |
-| Go 行数（全仓） | 123,797 | 物理行 |
-| Go 行数（主树） | 114,377 | 物理行 |
-| Go 包（`go list ./...`） | 37 | 含 `pkg/*` 与实验线 |
-| 测试函数（主树） | 1131 | `func Test*`，不含 crownext |
-| 测试函数（全仓） | 1278 | 含实验线 |
+| Go 文件（全仓，含 crownext） | 666 | `*.go`，排除 `.git` / `target` / `node_modules` |
+| Go 文件（主树，不含 crownext） | 603 | 同上 |
+| Go 行数（全仓） | 125,632 | 物理行 |
+| Go 行数（主树） | 116,212 | 物理行 |
+| Go 包（`go list ./...`） | 42 | 含 `pkg/*` 与实验线 |
+| 测试函数（主树） | 1144 | `func Test*`，不含 crownext |
+| 测试函数（全仓） | 1291 | 含实验线 |
 | TestV / TestM 命名测试 | 195 | 版本化/里程碑测试 |
-| HTTP 路由注册（主树） | 259 | `mux.HandleFunc(` |
-| HTTP 路由注册（全仓） | 281 | 含实验线 |
+| HTTP 路由注册（主树） | 260 | `mux.HandleFunc(` |
+| HTTP 路由注册（全仓） | 282 | 含实验线 |
 | 审计动作码（唯一） | 261 | `auditLog("UPPER_CASE")` 去重 |
 | Provider 档案 | 31 | `providers/*.json` |
-| 含中文的 Go 文件 | 555 | 主树 |
+| 含中文的 Go 文件 | 571 | 主树 |
 
 ## 债务计数（用于回归门禁）
 
 | 指标 | 实测值 | 说明 |
 |---|---:|---|
-| `WriteJSONStatus` | 489 | 统一 JSON 出口 |
-| 裸 `w.WriteHeader(` | 58 | 手工状态码 |
+| `WriteJSONStatus` | 494 | 统一 JSON 出口 |
+| 裸 `w.WriteHeader(` | 62 | 手工状态码 |
 | `http.Error(` | 30 | 文本错误响应 |
-| `fmt.Errorf(` | 538 | 错误构造 |
-| 其中带 `%w` | 264 | 可 `errors.Is/As` 的包装 |
-| `fmt.Print*`（生产代码） | 50 | 含 CLI 正常输出 |
+| `fmt.Errorf(` | 557 | 错误构造 |
+| 其中带 `%w` | 283 | 可 `errors.Is/As` 的包装 |
+| `fmt.Print*`（生产代码） | 52 | 含 CLI 正常输出 |
 | `r.Context()` | 35 | 请求上下文使用 |
 | `context.Background()` | 37 | 后台任务合理，HTTP 链路需审 |
 | `os.Environ()`（生产代码） | 0 | 目标为 0；子进程走 `platform.MinimalEnv` |
@@ -55,8 +55,8 @@
 | `chat.go` | 838 |
 | `llm_stream.go` | 783 |
 | `keypoint_orchestration.go` | 764 |
+| `handlers.go` | 762 |
 | `model_lib.go` | 760 |
-| `protocol_exec.go` | 749 |
 
 ## 构建边界
 

@@ -118,6 +118,10 @@
 | `rateLimit.maxReq` | 0 表示用默认 | 120 次/窗 |
 | `semanticGuard.grayIpPerMin` | 0 表示用默认 | 5 次/分 |
 | `semanticGuard.cacheTtlMin` | 0 表示用默认 | 60 分钟 |
+| `semanticGuard.degrade` | 布尔；`true` 规则降级，`false` 严格模式（无引擎灰区 503）；可经 `/api/admin/config` 修改 | `true` |
+| `audit.anchor.enabled` | 布尔；可选审计外部锚定开关；可经 `/api/admin/config` 修改 | `false` |
+| `audit.anchor.url` | http(s) URL 或留空（仅写本地签名检查点）；禁止换行 | `""` |
+| `audit.anchor.intervalMinutes` | 1–1440，后台检查点间隔 | `60` |
 | `tier1.cacheTtlSeconds` | 0 表示用默认（并按 60-3600 夹取） | 300 秒 |
 | `resource.memLimitMB` | 0 表示自动推导 | min(物理内存 10%, 384MB)；eco 档 128MB |
 

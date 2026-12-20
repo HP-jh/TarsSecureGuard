@@ -12,7 +12,16 @@ import (
 
 type AuditCfg struct {
 	// RetentionDays 审计文件保留天数；0 = 永久保留（默认）
-	RetentionDays int `json:"retentionDays"`
+	RetentionDays int            `json:"retentionDays"`
+	Anchor        AuditAnchorCfg `json:"anchor"`
+}
+
+// AuditAnchorCfg 可选审计外部锚定（v5.8.1，默认关闭）。
+// Enabled=true 且 URL 为空时只写本地签名检查点；URL 非空时额外 POST 到外部服务。
+type AuditAnchorCfg struct {
+	Enabled         bool   `json:"enabled"`
+	URL             string `json:"url"`
+	IntervalMinutes int    `json:"intervalMinutes"` // 0 = 默认 60；范围 1-1440
 }
 
 // ---- 来自 config.go ----

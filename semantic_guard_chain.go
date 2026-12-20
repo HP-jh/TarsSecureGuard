@@ -12,6 +12,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/HP-jh/TarsSecureGuard/internal/semanticguard"
 	"time"
 
 	"github.com/HP-jh/TarsSecureGuard/internal/guard"
@@ -145,4 +146,15 @@ func sgLevelOf(v sgVerdict) guard.Level {
 	default:
 		return guard.Block
 	}
+}
+
+// sgDegradeDecide 在引擎不可用时给出规则判定（阈值与规则在 internal/semanticguard）。
+// 来源统一标记 degrade:rules，可统计、可回溯；低于阈值按正常对话放行。
+func sgDegradeDecide(text, fp string) sgDecision {
+	score, hits := semanticguard.Score(text)
+	reason := fmt.Sprintf("规则降级判定 score=%d hits=%v", score, hits)
+	if score >= semanticguard.DecisionThreshold {
+		return sgDecision{Verdict: sgBlock, Reason: reason, Source: "degrade:rules", Fp: fp}
+	}
+	return sgDecision{Verdict: sgAllow, Reason: reason, Source: "degrade:rules", Fp: fp}
 }

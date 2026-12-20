@@ -561,7 +561,8 @@ function onboardShow() {
     '<button class="btn btn-ghost btn-sm" data-tsg-click="onbSkip">先跳过</button>' +
     '<button class="btn btn-primary" data-tsg-click="onbSaveKey">保存并继续 →</button></div></div>' +
     '<div id="onb-s2" style="display:none"><div class="text-sm" id="onb-h2" style="font-weight:600;margin-bottom:6px">一键启用常用功能</div>' +
-    '<p class="text-xs text-muted" id="onb-p2" style="margin-bottom:8px">自动把常用能力打开：对话、云端模型、网页搜索、请求拦截、监控看板。样样都能一键关掉。</p>' +
+    '<p class="text-xs text-muted" id="onb-p2" style="margin-bottom:6px">自动把常用能力打开：对话、云端模型、网页搜索、请求拦截、监控看板。样样都能一键关掉。</p>' +
+    '<p class="text-xs" id="onb-sec-mode" style="margin-bottom:8px;color:var(--c-text-2)">正在读取当前安全模式…</p>' +
     '<p class="text-xs" id="onb-e2" style="color:var(--c-accent-red);margin-bottom:6px"></p>' +
     '<div style="display:flex;justify-content:space-between;margin-top:14px">' +
     '<button class="btn btn-ghost btn-sm" id="onb-back2" data-tsg-click="onbBack" data-tsg-arg="1">← 返回</button>' +
@@ -573,6 +574,7 @@ function onboardShow() {
     '<button class="btn btn-primary" data-tsg-click="onbFinish">进入控制台 →</button></div></div>' +
     '</div>';
   document.body.appendChild(wrap);
+  refreshOnbSemanticMode();
   // v5.8.0 双击即用：密钥已自动生成并填充，跳过手设密码步骤，只保留轻量欢迎与一键常用功能。
   if (State.get('clientAutoKey')) {
     const sub = onbEl('onb-sub'); if (sub) sub.textContent = '已自动生成本机安全密钥并登录 · 2 步完成常用设置';
@@ -586,6 +588,19 @@ function onboardShow() {
     return;
   }
   onbStep = 1;
+}
+async function refreshOnbSemanticMode() {
+  const el = onbEl('onb-sec-mode');
+  if (!el) return;
+  try {
+    const d = await API.get('/api/onboarding/status');
+    const sem = d && d.semanticGuard;
+    if (sem && el.isConnected) {
+      el.textContent = '当前语义防护：' + (sem.label || '') + '。' + (sem.description || '');
+    }
+  } catch (e) {
+    if (el.isConnected) el.textContent = '安全模式说明暂时读取不到，不影响继续使用。';
+  }
 }
 function onbGo(step) {
   onbStep = step;

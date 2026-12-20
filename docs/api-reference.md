@@ -1046,3 +1046,16 @@ MCP/插件生态运行态：已安装、已启用、运行中的适配器汇总�
 - `POST /api/admin/mcp/discover/install`：复制仓库到固定目录、改写启动路径、先做原始 `initialize → tools/list` 探测，再写入 `mcp.externalServers` 并走网关真实 `tools/list` 调用验证；失败如实标记 `failed` 且不保留注册。
 - `POST /api/admin/mcp/discover/test`：按包 ID 经网关重新测试 `tools/list` 并更新状态。
 - `POST /api/admin/mcp/discover/remove`：仅删除固定落地目录内的包，并同步移除对应外部 MCP 注册。
+
+## 31. 语义护栏模式显式化与可选审计外部锚定（v5.8.1）
+
+### 语义护栏模式
+- `GET /api/admin/security/status` 新增 `semanticGuard` 对象：`mode`（`rule_degrade` / `strict_fail_closed` / `off`）、`label`、`description`、`enabled`、`degrade`、`engineConfigured`，用于安全总览与设置页显示当前口径。
+- `GET /api/onboarding/status` 同样返回 `semanticGuard`，首次引导页据此展示当前模式说明。
+- `POST /api/admin/config` 白名单新增 `semanticGuard.degrade`（布尔）：`true` 为规则降级（默认，无本地小模型引擎时走保守规则并写 `SEMANTIC_DEGRADED` 审计、响应头 `X-TSG-Degraded: rules`）；`false` 为严格模式，无引擎时灰区请求返回 503。
+
+### 可选审计外部锚定
+模块默认关闭，不改变本地审计链与既有验签结果（详见 `docs/AUDIT_EXTERNAL_ANCHOR.md`）：
+- `GET /api/admin/audit/anchor/external`：需要 `global_admin` 或 `global_auditor`。返回 `externalAnchor`：`enabled`、`mode`（`disabled` / `local_signed` / `remote_push`）、`urlConfigured`、`intervalMinutes`、`checkpointCount`、`lastCheckpoint`、`lastDelivery`。
+- `POST /api/admin/audit/anchor/external`：需要 `global_admin`。立即生成（同一本地锚点则复用）Ed25519 签名检查点并写入 `state/audit-external-anchors.jsonl`；配置了 `audit.anchor.url` 时 POST 到该 http(s) 端点。投递失败返回 HTTP 502 并附带状态，本地留档保留。
+- `POST /api/admin/config` 白名单新增 `audit.anchor.enabled`（布尔）、`audit.anchor.url`（http(s) URL 或空串）、`audit.anchor.intervalMinutes`（1–1440，后台检查点间隔）。

@@ -23,6 +23,7 @@ import (
 	"github.com/HP-jh/TarsSecureGuard/internal/guard"
 	"github.com/HP-jh/TarsSecureGuard/internal/injection"
 	"github.com/HP-jh/TarsSecureGuard/internal/kernel"
+	"github.com/HP-jh/TarsSecureGuard/internal/semanticguard"
 	"io"
 	"net/http"
 	"strings"
@@ -79,14 +80,10 @@ var sgStaticAllow = []string{
 }
 
 // sgNormalize 归一化：小写、去多余空白（中英文均处理）
-func sgNormalize(s string) string {
-	low := strings.ToLower(s)
-	fields := strings.Fields(low)
-	if len(fields) == 0 {
-		return ""
-	}
-	return strings.Join(fields, " ")
-}
+func sgNormalize(s string) string { return semanticguard.Normalize(s) }
+
+// sgDegradeScore 保留根包名字给历史测试/审计调用，实际规则打分在 internal/semanticguard。
+func sgDegradeScore(text string) (int, []string) { return semanticguard.Score(text) }
 
 // sgFingerprint 归一化文本指纹（SHA-256，取前 16 位展示）
 func sgFingerprint(s string) string {
@@ -441,4 +438,10 @@ func sharePct(a, b uint64) float64 {
 		return 0
 	}
 	return float64(a) / float64(b) * 100
+}
+
+// semanticGuardModeView 返回当前语义防护模式（v5.8.1；说明文本在 internal/semanticguard）。
+func semanticGuardModeView() map[string]interface{} {
+	c := sgGetConfig()
+	return semanticguard.ModeView(c.Enabled, c.Degrade, strings.TrimSpace(c.EngineURL) != "")
 }
